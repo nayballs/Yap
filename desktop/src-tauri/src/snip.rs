@@ -57,6 +57,7 @@ pub mod ocr;
 pub mod overlay;
 pub mod pick;
 pub mod thumbs;
+pub mod tray;
 pub mod turn;
 pub mod vision;
 pub mod waiting;
@@ -133,15 +134,16 @@ pub struct Last {
     /// From the release to the image saved.
     pub save_ms: f64,
     pub focused: bool,
-    /// The (last) picture kept for Chat.
+    /// The (last) picture kept for Chat, or put on the bar's tray.
     pub image: Option<crate::chat::chats::ChatImage>,
-    /// **Every picture kept for Chat, in order** (Shift held as you let go
-    /// keeps one and snips another: `overlay::Select`); `image` is the last.
+    /// **Every picture that went to Chat, in order**: the shots that waited on
+    /// the bar (Shift held as you let go: `tray.rs`), then this one; `image`
+    /// is the last. A shot put on the tray: just it.
     pub images: Vec<crate::chat::chats::ChatImage>,
     pub conversation_id: Option<u64>,
     /// What was taken: "box" | "monitor" | "window".
     pub kind: Option<overlay::Kind>,
-    /// What it was for: "chat" | "copy" | "save".
+    /// What it was for: "chat" | "copy" | "save" | "keep" (the bar's tray).
     pub action: Option<overlay::Action>,
     /// What was taken, in virtual-desktop pixels.
     pub rect: Option<Rect>,
@@ -388,7 +390,8 @@ fn run(app: &AppHandle, origin: Origin) -> Result<(), String> {
     *CURRENT.lock().unwrap_or_else(|p| p.into_inner()) =
         Some(Snip { generation, frames, conversation, foreground, started, origin });
     let done_app = app.clone();
-    let opts = overlay::Options { focus, interactive: !faking(), hidden: faking(), windows };
+    // (The shots waiting on the bar, Shift held as you let go before: the hint and label say how many.)
+    let opts = overlay::Options { focus, interactive: !faking(), hidden: faking(), windows, waiting: tray::count() };
     let shown = overlay::open(
         screens,
         opts,
@@ -465,24 +468,29 @@ fn finish(app: &AppHandle, generation: u64, outcome: overlay::Outcome) {
             last.reason = why.into();
             set_last(last);
         }
-        overlay::Outcome::Snipped { rect, kind, action, kept } => {
+        overlay::Outcome::Snipped { rect, kind, action } => {
             let t = Instant::now();
             last.kind = Some(kind);
             last.action = Some(action);
             last.rect = Some(rect);
             // A snip for Chat goes on the clipboard too, once Chat is up (its last picture).
             let mut to_copy: Option<Picture> = None;
+            // Where it goes: this snip's chat — or, with shots waiting on the bar, theirs (`tray.rs`).
+            let mut conversation = snip.conversation;
+            let mut origin = snip.origin;
             let result = cut(&snip, &rect).and_then(|(rgba, w, h)| {
                 last.size = Some((w, h));
                 match action {
+                    // Shift held as you let go: onto the bar's tray, the screen live again for the next.
+                    overlay::Action::Keep => Ok(vec![keep(&rgba, w, h)?.0]),
                     overlay::Action::Chat => {
-                        // The ones kept before it (Shift held as you let go), in order, then it.
-                        let mut images = Vec::with_capacity(kept.len() + 1);
-                        for (r, _) in &kept {
-                            let (rgba, w, h) = cut(&snip, r)?;
-                            images.push(keep(&rgba, w, h)?.0);
-                        }
                         let (image, png) = keep(&rgba, w, h)?;
+                        // The shots waiting on the bar (Shift held as you let go before), in order, then it.
+                        let (mut images, waited_in, waited_from) = tray::take(app);
+                        if !images.is_empty() {
+                            conversation = waited_in;
+                            origin = waited_from.unwrap_or(origin);
+                        }
                         to_copy = Some(Picture { rgba, w, h, png });
                         images.push(image);
                         Ok(images)
@@ -521,13 +529,19 @@ fn finish(app: &AppHandle, generation: u64, outcome: overlay::Outcome) {
                     last.outcome = "snipped".into();
                     last.image = images.last().cloned();
                     last.images = images.clone();
-                    last.conversation_id = snip.conversation;
+                    last.conversation_id = conversation;
                     set_last(last);
-                    if images.is_empty() {
+                    if action == overlay::Action::Keep {
+                        // On the bar's tray: back to the app you were in, for the next.
+                        if let Some(image) = images.into_iter().next() {
+                            tray::add(app, image, snip.conversation, snip.origin);
+                        }
+                        give_focus_back(snip.foreground);
+                    } else if images.is_empty() {
                         // Copied or saved: back to the app you were in.
                         give_focus_back(snip.foreground);
                     } else {
-                        hand_to_chat(app, images, snip.conversation, snip.origin, to_copy);
+                        hand_to_chat(app, images, conversation, origin, to_copy);
                     }
                 }
                 Err(e) => {
@@ -597,8 +611,9 @@ pub(crate) fn keep_as(rgba: &[u8], w: u32, h: u32, source: &str) -> Result<(crat
 }
 
 /// The main window up on Chat with the images in its message box, in
-/// order (waiting there, `snip/waiting.rs`: one snip's, or several kept
-/// with Shift), and the copies for the selected model made meanwhile. Then,
+/// order (waiting there, `snip/waiting.rs`: one snip's, or the shots that
+/// waited on the bar's tray with it), and the copies for the selected model
+/// made meanwhile. Then,
 /// off this thread: the last picture on the clipboard too ("Copy every snip
 /// to the clipboard"), and — a spoken "snip" — the question listened for
 /// ([`listens_after`]).

@@ -27,7 +27,10 @@
   //   cards     26 px above the pill: Yap's notices while its window isn't
   //             focused, one at a time (notices/policy.rs picks it; the rest wait);
   //             the reading card (voice/read_aloud.rs) nearest the pill while Yap
-  //             reads aloud, bar on or off, a notice above it.
+  //             reads aloud, bar on or off, a notice above it;
+  //   snips     the snips waiting to go to Chat (snip/tray.rs, SnipTray.svelte:
+  //             Shift held as you let go of a snip), above the reading card,
+  //             bar on or off, each popping in as it lands.
   // The window is click-through except over what this page reports as
   // interactive (`data-region`: the pill's hover zone, cards, the menu):
   // Rust watches the cursor against those rects and makes the window
@@ -38,7 +41,7 @@
   import { listen } from '@tauri-apps/api/event';
   import { invoke } from '@tauri-apps/api/core';
   import { onMount, untrack } from 'svelte';
-  import { fade, scale } from 'svelte/transition';
+  import { fade, fly, scale } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   // Motion: Reduced (Settings → General → Appearance) — the transitions
@@ -51,6 +54,7 @@
   import BarCard from './BarCard.svelte';
   import CallCard from './CallCard.svelte';
   import ReadingCard from './ReadingCard.svelte';
+  import SnipTray from './SnipTray.svelte';
   import { reading, initReading } from './reading.svelte.js';
 
   initDictation();
@@ -94,6 +98,8 @@
     overYap: false,
     // Computer use driving the PC (computer/indicator.rs): its latest action's summary, or null.
     computer: null,
+    // The snips waiting to go to Chat (snip/tray.rs): [{ id, w, h }] in order.
+    snips: [],
   });
   // The --bar-* colours (app.css): `data-bar-theme`, Match app resolved with
   // the theme of Yap's windows (lib/core/appearance.js, which also follows it as
@@ -494,6 +500,13 @@
       <div class="cardwrap" in:fade={{ duration: motionMs(120) }} out:fade={{ duration: motionMs(120) }}>
         <ReadingCard />
         <span class="strip" data-region="reading" aria-hidden="true"></span>
+      </div>
+    {/if}
+    {#if bar.snips?.length}
+      <!-- The snips waiting to go to Chat (snip/tray.rs): it rises from the pill as the first one lands. -->
+      <div class="cardwrap" in:fly={{ y: 14, duration: motionMs(240), easing: cubicOut }} out:fade={{ duration: motionMs(140) }}>
+        <SnipTray shots={bar.snips} hotkey={keys(bar.snipHotkey)} />
+        <span class="strip" data-region="snips" aria-hidden="true"></span>
       </div>
     {/if}
     {#each cards as card (card.id)}

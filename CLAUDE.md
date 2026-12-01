@@ -216,7 +216,8 @@ One folder per area (an area's `<area>.rs` lists its modules); a big module's pa
 - `computer/watch.rs` / `computer/indicator.rs` — one chat drives at a time, and Esc or the person's own mouse or keys stop it (fed by `input_hook`); "Yap is using your PC" on the bar and a border round the display.
 
 **Snip to Chat** — [snip.md](./docs/architecture/snip.md)
-- `snip.rs` — drag a box over any screen into Chat (Shift as you let go keeps it and snips another; Ctrl copies, Ctrl+S saves); never sent by itself; the `yapsnip` scheme.
+- `snip.rs` — drag a box over any screen into Chat (Shift as you let go puts it on the bar's tray, the screen live for the next; Ctrl copies, Ctrl+S saves); never sent by itself; the `yapsnip` scheme.
+- `snip/tray.rs` — the snips waiting on the Yap bar (`lib/bar/SnipTray.svelte`): each next snip a fresh capture; Send to Chat, or the next let go without Shift, puts them all in Chat's box.
 - `snip/waiting.rs` — the screenshots waiting in Chat's box, kept in Rust.
 - `snip/capture.rs` / `snip/hdr.rs` — every monitor at once; HDR → sRGB.
 - `snip/overlay.rs` / `snip/geom.rs` / `snip/pick.rs` / `snip/copy_save.rs` — the native overlay, its pure maths, the windows to pick, copy and save.
@@ -366,7 +367,7 @@ One folder per area (an area's `<area>.rs` lists its modules); a big module's pa
 - `views/MeetingsView.svelte` and `notepad/` — meetings and the notepad (`Notepad.svelte`, `stores/meetingAudio.svelte.js`; [meetings.md](./docs/architecture/meetings.md)); `components/BriefView.svelte` ([briefs](./docs/architecture/calendar.md#pre-meeting-briefs)); `components/SpeakerMenu` / `SpeakerCard`.
 - `components/ConnectCalendarDialog.svelte` — "Connect your calendar" ([calendar.md](./docs/architecture/calendar.md)).
 - `views/integrations/IntegrationsView.svelte` — local API and MCP cards ([integrations.md](./docs/architecture/integrations.md)).
-- `bar/Overlay.svelte` + `bar/` — the Yap bar's page; `bar/ReadingCard.svelte` (maths read aloud drawn: `bar/readingPieces.js`); a card's markdown body (`Card.markdown`) drawn in the bar's own colours ([yap-bar.md](./docs/architecture/yap-bar.md)).
+- `bar/Overlay.svelte` + `bar/` — the Yap bar's page; `bar/ReadingCard.svelte` (maths read aloud drawn: `bar/readingPieces.js`); `bar/SnipTray.svelte` (the snips waiting to go to Chat: `snip/tray.rs`); a card's markdown body (`Card.markdown`) drawn in the bar's own colours ([yap-bar.md](./docs/architecture/yap-bar.md)).
 - `settings/ConnectionsView.svelte`, `settings/ReportProblem.svelte`, `settings/YourData.svelte` — network receipts, Report a problem, your data ([privacy-receipts.md](./docs/architecture/privacy-receipts.md)).
 - `settings/` — Settings, always mounted in the modal: `Settings.svelte` the shell, a `*Page.svelte` per page, `configSync.svelte.js` the config copy, `hotkeyFallback.svelte.js` the in-page keys; `core/providers.js`. Every part: [frontend-settings.md](./docs/architecture/frontend-settings.md#the-module-map-split-2026-10-24).
 - `settings/MemorySection.svelte` + `stores/memory.svelte.js` — Settings → Assistant → Memory ([memory.md](./docs/architecture/memory.md)).

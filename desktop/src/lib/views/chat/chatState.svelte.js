@@ -23,12 +23,12 @@ import { openExternalLink } from '../../core/externalLinks.js';
 import { signInClaudePlan } from '../../stores/claudePlan.svelte.js';
 import { streamCall, liveAnswer, applyEvent, streamingHeight, STOPPED, SUPERSEDED } from '../../core/streaming.js';
 import { speech, initSpeech, readAloud as speakText, speakReply, stopReading as stopSpeech } from '../../stores/speech.svelte.js';
-import { DEFAULT_PROMPT, MAX_SHOTS, visionRefused, pastedImage, keepPasted, splitScreenText } from './chatImages.js';
+import { MAX_SHOTS, visionRefused, pastedImage, keepPasted, splitScreenText } from './chatImages.js';
 // (`pickedElements`, not `picked`: that's the conversations picked in the list, below.)
 import { picked as pickedElements, takePicked } from '../../stores/pickedElements.svelte.js';
 import { waitingShots, followWaitingShots, removeWaiting, clearWaiting, followPixelRatio } from './chatShots.svelte.js';
 import { questionTokens, isTooLong } from './chatBudget.js';
-import { isPicturePath, filesTokens, filesPrompt, skippedLine } from './chatFiles.js';
+import { isPicturePath, filesTokens, skippedLine } from './chatFiles.js';
 import { mentionAt, withMention, written as mentionWritten } from './chatMentions.js';
 import { fmtContext } from '../../core/aiUsage.js';
 import { SkillPicker } from '../../stores/skills.svelte.js';
@@ -2134,7 +2134,7 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
     const edit = Number.isInteger(opts?.edit) ? opts.edit : null;
     const branching = edit != null;
     const asText = opts?.asText === true;
-    // With a screenshot waiting, an empty box asks "What's this?".
+    // (From the box, or words given: a queued message, one asked out loud, an Edit.)
     const fromBox = opts?.text == null;
     // Elements picked on a page beside the chat (chat/pages/pick.rs): their blocks go with the words, their
     // pictures with the screenshots — but to a model that can't read images, the words alone. (A message from
@@ -2145,7 +2145,12 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
     const shots = noImages ? boxShots.filter((s) => s.source !== 'element') : boxShots;
     // The files attached in the box (chat/attachments.rs): sent with the box's words only.
     const sentFiles = fromBox ? files : [];
-    const text = (fromBox ? input.trim() : String(opts.text).trim()) || (shots.length || elements.length ? DEFAULT_PROMPT : sentFiles.length ? filesPrompt(sentFiles) : '');
+    // **Only what was typed or said** (1 Dec 2026, the maintainer: a pasted screenshot went as "What's this?" —
+    // "remove anything that gets auto-pasted like that"): a screenshot, a picked element or a file goes by
+    // itself with an empty box, as the Claude app sends one; no words are made up for it.
+    const text = fromBox ? input.trim() : String(opts.text).trim();
+    // (An Edit with its words taken out: its screenshots and files still go, as the message had them.)
+    const carries = shots.length > 0 || elements.length > 0 || sentFiles.length > 0 || (edit != null && (opts.from?.images?.some((i) => !i.gone) || opts.from?.attachments?.length > 0));
     // **Claude is working** (a Code chat's own session): the message waits, a bubble of its own, until Claude can
     // take it (its next step) or its turn ends. With a screenshot, a picked element, a passage or a Skill it goes
     // now, as before.
@@ -2184,7 +2189,7 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
       }
       if (state === 'taking') queuedHow = 'step';
     }
-    if (!text || sending) return;
+    if ((!text && !carries) || sending) return;
     // The model can't read the screenshot: the line above the box says so.
     if (shots.length && vision.images === false && !asText) return;
     // Too long for the model on its own: the line under the box says so,

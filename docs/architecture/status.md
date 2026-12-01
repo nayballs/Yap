@@ -1276,7 +1276,8 @@ the tray, Chat's + or saying "snip"; every monitor captured at once on
 Windows.Graphics.Capture (FP16 ÷ the SDR white level on an HDR monitor), a
 native overlay per monitor, the box saved as a PNG and put in Chat's box (the
 conversation Chat shows, else a new one; never sent by itself), the three
-one-tap prompts, Enter on an empty box for "What's this?", the model told when
+one-tap prompts (gone since), Enter on an empty box for "What's this?" (since 1 Dec 2026 the
+screenshot goes by itself, no words made up), the model told when
 it can't read images with a one-click switch, screenshots kept 30 days by
 default. **Measured** (`snip-dump`, an optimised build, two 1440p monitors,
 one HDR at 240 nits): every monitor captured in ~26 ms, the overlay on screen

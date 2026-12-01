@@ -115,10 +115,14 @@ pub fn part(url: &str, provider: &str) -> Value {
 }
 
 /// A user message's content with images: the parts and the text, in the
-/// provider's order; just the text without any. Pure.
+/// provider's order; just the text without any; just the images when there
+/// are no words (a screenshot sent by itself: no empty text part). Pure.
 pub fn content(text: &str, parts: &[Value], provider: &str) -> Value {
     if parts.is_empty() {
         return json!(text);
+    }
+    if text.trim().is_empty() {
+        return Value::Array(parts.to_vec());
     }
     let text_part = json!({ "type": "text", "text": text });
     let mut out = Vec::with_capacity(parts.len() + 1);
@@ -395,6 +399,8 @@ mod tests {
         let c = content("What's this?", &[part("data:x", "anthropic")], "anthropic");
         assert_eq!(c[0]["type"], "image_url");
         assert_eq!(c[1], json!({ "type": "text", "text": "What's this?" }));
+        // A screenshot sent by itself: the image alone, never an empty text part.
+        assert_eq!(content(" ", &[part("data:x", "groq")], "groq"), json!([part("data:x", "groq")]));
         for provider in ["groq", "gemini", "openai", "custom", "ondevice"] {
             assert_eq!(content("q", &[part("data:x", provider)], provider)[0]["type"], "image_url", "{provider}");
         }

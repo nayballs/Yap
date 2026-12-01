@@ -78,9 +78,10 @@ what's taken (overlay::Select, virtual-desktop pixels):
         · Space or Alt, then a click: a window's visible frame
         ▼
 cut at physical pixels (one monitor's frame, or put together from each)
-        ├── Shift held as you let go → kept (lit, numbered), the overlay
-        │   stays up for the next; let go without it (or Enter, Esc) → all
-        │   of them, in order (2026-11-14)
+        ├── Shift held as you let go → onto the tray on the Yap bar
+        │   (snip/tray.rs), the overlay gone, the screen live; the snip
+        │   shortcut again → a fresh capture; let go without Shift (or the
+        │   tray's Send to Chat) → all of them, in order (2026-12-01)
         ├── Ctrl held / Ctrl+C → the clipboard (PNG + DIB, out of Win+V
         │   history), focus back
         ├── Ctrl+S → the Save dialog, the folder used last
@@ -162,6 +163,8 @@ Claude Code session with the message, not to a model of Chat's
 - **`snip/turn.rs`** — a question's screenshots on their way to the model
   (below).
 - **`snip/vision.rs`** — which models read images, and the switch (below).
+- **`snip/tray.rs`** — the snips waiting on the Yap bar (Shift held as
+  you let go): [Several at once](#the-overlay-native-not-a-webview-the-spike), below.
 - **`snip/waiting.rs`** — the screenshots waiting in Chat's box, kept in
   Rust so a spoken question takes them too (below).
 - **`snip/dump.rs`** — `yap.exe snip-dump` (debug builds), the spike.
@@ -259,22 +262,37 @@ it.
   is up, Ctrl+Enter): copy; **Ctrl+S**: save; neither: Chat. The label says
   it as you hold them: "812 × 430 · Ctrl copy · Shift another", then
   "812 × 430 · Copy".
-- **Several at once** (2026-11-14; the maintainer: "take screenshot after
-  screenshot… a keybind that lets the user take multiple screenshots when
-  snip is active… all screenshots go into chat"): **Shift held as you let
-  go** keeps that shot — it stays lit with its edge and its number by its
-  top left corner, the hint says "2 taken · Snip the next (Shift for more)
-  · Enter to finish" — and the overlay waits for the next (a box, a click
-  for a monitor, a window; on any monitor). Letting go without Shift (the
-  label: "812 × 430 · 3 to Chat"), or Enter, ends it: every shot, in the
-  order taken, cut from the same frozen pictures, lands in Chat's box
-  together (`yap-snip`'s `images`; `Last.images`), and a spoken "snip"
-  then listens once for the question about them all. **Esc — or anything
-  that would cancel (right-click, another app, the monitors changing, the
-  time) — sends the ones kept** (`Select::ended`): a snip taken is never
-  lost; with none kept it cancels as ever. Once one's kept the snip is
-  Chat's (Ctrl and Ctrl+S do nothing more). Up to `overlay::MAX_KEPT` (a
-  question's own limit): the last one allowed ends it. Shift saved before;
+- **Several at once** (1 Dec 2026; the maintainer: "take a screenshot and
+  then … it queues it into a little cool window with like an animation. And
+  then you can continue taking screenshots of different things and then it
+  all goes into the chat"). From 14 Nov Shift kept the overlay up and cut
+  every shot from the same frozen pictures, so nothing new could be taken
+  ("the screen is still frozen from the first screenshot"). Now **Shift
+  held as you let go puts the shot on the Yap bar's tray**
+  (`overlay::Action::Keep`, `snip/tray.rs`; saved as a chat screenshot at
+  once, the frames freed) and the overlay goes, the focus back in the app
+  you were in: **the screen is live again** — scroll, switch windows — and
+  the snip shortcut (or ✂) takes the next, **a fresh capture**. With shots
+  waiting (`overlay::Options::waiting`) its hint says "2 waiting · Drag to
+  snip the next · Shift for more · Esc to cancel" and the label "812 × 430 ·
+  3 to Chat". **Letting go without Shift** (or Enter) lands them all in
+  Chat's box together, in order, this one last (`tray::take` in `finish`:
+  the conversation and origin of the first shot; `yap-snip`'s `images`,
+  `Last.images`), and a spoken "snip" then listens once for the question
+  about them all. **The tray** (`lib/bar/SnipTray.svelte`, `bar::Status.snips`,
+  shown bar on or off, hidden for an hour or over a fullscreen app): the
+  thumbnails at their device pixels, numbered in the order they'll go
+  ("Win + Alt + S for the next" under them), each
+  dropping in from above with a little overshoot as it lands (Motion off:
+  none); **Send to Chat** (`bar_action "snip-send"`), a shot's own ✕ on
+  hover (`snip-remove:<id>`) and the tray's ✕ (`snip-clear`), their files
+  deleted. **Esc — or anything that would cancel (right-click, another app,
+  the monitors changing, the time) — cancels that snip only**: the shots
+  waiting stay on the bar. While shots wait the snip is Chat's (Ctrl and
+  Ctrl+S do nothing more). Up to `overlay::MAX_KEPT` (a question's own
+  limit): the last one allowed goes to Chat with them, Shift or not. In
+  memory only: a restart starts with none (their PNGs swept with the chat
+  screenshots' retention). Shift saved before;
   saving is Ctrl+S's alone now (Chat comes first: the 23 Oct decision). Ctrl+C / Ctrl+S with nothing lit take the monitor
   under the pointer. Kept from the plan's "small toolbar after selecting":
   release = done stays (the 23 Oct decision, no second confirm), so the
@@ -348,7 +366,16 @@ global hook never sees keys while a Yap window has the focus.
 - The composer: the screenshot's 120 px tile (its size and ✕ on hover:
   "How a screenshot looks", below), "Ask about this screenshot…" in the
   box, the caret there (dictating into it works: Chat's mic, or the hotkey's
-  in-page fallback). **Enter on an empty box asks "What's this?"**. **Up to
+  in-page fallback). **Enter on an empty box sends the screenshot by
+  itself**, no words made up for it (1 Dec 2026, the maintainer: a pasted
+  screenshot went as "What's this?" — "remove anything that gets
+  auto-pasted like that"): `chatState.svelte.js` `send` sends only what was
+  typed or said; Rust takes a question with no words when it carries a
+  screenshot or a file (`chat/turn.rs` `answer_turn`), its parts the
+  pictures alone (`snip/turn.rs` `content`: never an empty text part; a
+  Code chat's Claude Code gets the picture and Yap's line about its file),
+  and a new chat it starts is named after what it carried (`turn.rs`
+  `untitled`: "Screenshot", "3 screenshots", a file's name). **Up to
   100 screenshots a question** (14 Nov 2026; the maintainer: "it should be as
   many as the user wants"; before, 4): as many as Claude takes in one request
   on a 200k-token model (600 above; OpenAI 1,500), each made smaller as there
@@ -850,7 +877,10 @@ doesn't show it (a screenshot never goes there).
   window under a point, the picture put together from two frames — one
   scaled — with black off them), `snip/overlay.rs` `Select` (a drag across
   monitors, a click and Enter, Space and Alt picking windows, Ctrl and
-  Shift, Ctrl+C / Ctrl+S, the label and hint), `snip/pick.rs` (which
+  Shift — onto the bar's tray, `Action::Keep` —, Ctrl+C / Ctrl+S, the
+  label and hint), `snip/tray.rs` (the first shot says where they all go, a
+  shot dropped), `bar.rs` (the tray shows and takes clicks bar on or off),
+  `snip/pick.rs` (which
   windows can be picked), `snip/copy_save.rs` (the DIB, the file name, the
   folder), `snip/attach.rs` (picture names, PNG and a BMP through Windows'
   decoder, see-through on white), `snip/ocr.rs` (the lines, the question
@@ -884,8 +914,10 @@ doesn't show it (a screenshot never goes there).
   fake windows (`e2e_snip {windows}`) on either monitor, and over none the
   monitor; a box dragged from one fake monitor into the other is put
   together from both, black below the shorter; Ctrl on release and Ctrl+C
-  copy (a pretend clipboard, `e2e_snip_clipboard`), Shift and Ctrl+S save
-  (`e2e_snip_save_path`, the folder remembered), Home still showing; a chat
+  copy (a pretend clipboard, `e2e_snip_clipboard`), Ctrl+S saves
+  (`e2e_snip_save_path`, the folder remembered), Home still showing; Shift
+  puts shots on the bar's tray, each next snip a fresh capture, all landing
+  in Chat together (the tray's Send to Chat, ✕ and a shot's ✕ too); a chat
   screenshot's menu copies and saves it; a picture pasted (a synthetic paste
   event carrying a PNG) and files dropped (`e2e_drag_drop`: Tauri's
   drag-drop event — a PNG, a JPEG through Windows' decoder, a text file

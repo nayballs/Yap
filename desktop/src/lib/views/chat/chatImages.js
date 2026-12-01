@@ -1,15 +1,11 @@
 // Chat's screenshots (Snip to Chat, desktop/src-tauri/src/snip.rs): their address
 // for an <img> — by id only: the yapsnip scheme serves
-// <data>/chat-images/<id>.png and nothing else — what Enter asks, how
-// a removed one is said, a screenshot's right-click menu (Copy image, Save
+// <data>/chat-images/<id>.png and nothing else — how a removed one is said, a screenshot's right-click menu (Copy image, Save
 // image as…: snip/copy_save.rs), a picture pasted or dropped into the box
 // (snip/attach.rs), and a question whose screenshot went as its text
 // (snip/ocr.rs: the text after SCREEN_TEXT_MARK, folded in its bubble).
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { toast } from '../../ui/toast.svelte.js';
-
-/** What Enter on an empty box sends with a screenshot. */
-export const DEFAULT_PROMPT = "What's this?";
 
 /** Screenshots one message carries, at most (snip/images.rs `MAX_PER_REQUEST`: as many as Claude takes in one request; 4 before 14 Nov 2026). */
 export const MAX_SHOTS = 100;
