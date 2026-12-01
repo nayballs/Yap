@@ -95,10 +95,15 @@ const resultOf = (call) => JSON.parse(call.content[0].text);
 // ---- the app ----
 
 const NOTEPAD_EXE = 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad_11.2410.21.0_x64__8wekyb3d8bbwe\\Notepad\\Notepad.exe';
+// A game whose shortcut runs its launcher, and its level editor: another app in the same folder.
+const GAME_DIR = 'C:\\Games\\Starfall Saga';
+const LAUNCHER_EXE = `${GAME_DIR}\\Starfall Saga Launcher.exe`;
 const START_MENU = [
   { id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', name: 'Notepad' },
   { id: 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App', name: 'Calculator' },
   { id: 'C:\\Program Files\\Vaultkeeper\\KeePass.exe', name: 'KeePass', target: 'C:\\Program Files\\Vaultkeeper\\KeePass.exe' },
+  { id: LAUNCHER_EXE, name: 'Starfall Saga', target: LAUNCHER_EXE, args: '--productcode=sfs' },
+  { id: `${GAME_DIR}\\Editor\\SagaEditor.exe`, name: 'Starfall Saga Editor', target: `${GAME_DIR}\\Editor\\SagaEditor.exe` },
 ];
 /** One 1280 × 720 display: Notepad under another app's window, and one of Yap's own. */
 const SCENE = {
@@ -196,6 +201,43 @@ test('a plan chat asks to use apps on a card; allowed, its screenshot shows only
     s.conversations.some((c) => c.messages.some((m) => m.role === 'assistant' && m.confirms?.some((k) => k.act === 'access' && k.state === 'allowed' && k.access?.apps?.[0]?.name === 'Notepad')))
   );
   await shot(main, '02-allowed-and-looked');
+});
+
+test('a game its launcher started is shown once allowed; another app in its folder stays masked', async ({ yap, main, shot }) => {
+  // The game draws its window from another exe in a folder of the launcher's (1 Dec 2026: it came back grey).
+  await yap.invoke('e2e_computer_scene', {
+    scene: {
+      displays: [{ x: 0, y: 0, w: 1280, h: 720, primary: true }],
+      windows: [
+        { x: 900, y: 400, w: 300, h: 250, own: true, class: 'Tauri Window' },
+        { x: 700, y: 60, w: 400, h: 300, exe: `${GAME_DIR}\\Editor\\SagaEditor.exe`, class: 'EditorWindow' },
+        { x: 100, y: 80, w: 700, h: 500, exe: `${GAME_DIR}\\_live_\\StarfallSaga.exe`, class: 'GameWindowClass' },
+      ],
+      cursor: [200, 200],
+    },
+  });
+  const DUMP = fresh('launcher.jsonl');
+  const SAID = 'Your game is on the main menu.';
+  await play(yap, 'launcher', [
+    turn(computerCall('m1', 'toolu_access', 'request_access', { apps: ['Starfall Saga'], reason: 'To see the game.' }, DUMP), computerCall('m2', 'toolu_shot', 'screenshot', {}, DUMP), answers('m3', SAID)),
+  ]);
+  await freshChat(main);
+  await send(main, 'What is my game showing?');
+  const card = accessCard(main);
+  await expect(card).toHaveAttribute('data-state', 'asking', { timeout: 20_000 });
+  await expect(card.getByTestId('chat-computer-apps')).toHaveText(/Starfall Saga/);
+  await card.getByRole('button', { name: 'Allow' }).click();
+  await expect(lastAnswer(main)).toHaveText(SAID, { timeout: 20_000 });
+  await expect.poll(() => jsonLines(DUMP).length).toBe(2);
+  const [access, taken] = jsonLines(DUMP);
+  expect(resultOf(access).data.granted).toEqual([expect.objectContaining({ name: 'Starfall Saga', tier: 'full' })]);
+  const seen = resultOf(taken);
+  expect(seen).toMatchObject({ success: true, data: { windows: [{ app: 'Starfall Saga', x: 100, y: 80, w: 700, h: 500 }] } });
+  expect(seen.data.masked.map((m) => m.what).sort()).toEqual(['Yap', 'not allowed']);
+  // The picture with the question, drawn before the named screenshot: the game shown, the editor and Yap grey.
+  await expect(screenshotsOfLast(main)).toHaveCount(1);
+  await expect.poll(() => screenshotsOfLast(main).first().locator('img').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await shot(main, '04-a-launchers-game-allowed');
 });
 
 test("Don't on the card lets nothing in: the screenshot after it is refused", async ({ yap, main }) => {
