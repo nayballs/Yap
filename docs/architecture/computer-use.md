@@ -57,7 +57,8 @@ The plan and its phases are in the private repo
 - `computer/grants.rs` — the apps allowed, per conversation, in memory:
   - each app's tier: browsers read only, terminals and IDEs clicks only,
     the rest full;
-  - how a window is told to be an app's (`Granted::owns`);
+  - how a window is told to be an app's (`Granted::owns`), its install
+    folders among them (`Granted::among`, `install_folder`, `Installs`);
   - which apps are never allowed (`refused`).
 - `computer/windows.rs` — the windows on screen:
   - topmost first, each with its frame, class, exe and AppUserModelID;
@@ -189,7 +190,8 @@ nothing in. No answer in 5 minutes (`access::WAIT`) is a no.
 - a password manager (`dictionary/screen_terms.rs` `password_manager`, the
   same list Yap never reads);
 - a name the Start menu doesn't have (the closest is named);
-- an app whose windows Yap can't tell apart, such as a `steam://` entry.
+- an app whose windows Yap can't tell apart, such as a `steam://` entry
+  whose game Windows' installed apps don't place (see below).
 
 **Bypass permissions** (a Code chat): the apps are allowed at once, and the
 card shows already answered ("Allowed in this chat (Bypass permissions)").
@@ -223,6 +225,38 @@ A window is an allowed app's when any of these holds:
   the same process, takes that window's. LibreOffice runs every app in one
   process and only its frames carry an id, so Calc's Windows file dialog was
   masked as "an app you haven't allowed" until then.
+- **Its exe is in the app's own install folder** (1 Dec 2026,
+  `Granted::among`). A game's shortcut often runs its launcher
+  (`Game\Game Launcher.exe --productcode=…`), and the game draws its window
+  from another exe (`Game\_retail_\Game.exe`): matched by the launcher's
+  exe alone, the game an allowed app started stayed masked grey. An app's
+  install folders are:
+  - the folder of the exe its shortcut runs (a Squirrel app's `Update.exe`
+    too: that folder is the app's);
+  - the folder Windows' installed apps (the Uninstall keys:
+    `agents::editors::installs`) give under the app's own name, which is
+    where a store's link (`steam://rungameid/…`, GOG's, the EA app's…) put
+    its game. A name given two folders is never guessed at. A test run on
+    the stand-in desktop reads none.
+
+  **Never a shared folder** (`install_folder`, pure): a drive's root or a
+  folder right in it (`C:\Tools`, `D:\Games`), anything in the Windows
+  folder, `WindowsApps`, `Common Files` or a temporary folder, a folder
+  that holds programs by what it is (`Program Files` itself, `ProgramData`,
+  `AppData\Local\Programs`, `Downloads`…), a profile folder and the folders
+  right in it. Those apps keep only their exe's own windows.
+
+  **Never another app's window there.** What every other Start-menu entry
+  has in the folder stays that entry's: its exe (a suite's mail app beside
+  its word processor), its own folder deeper in (a store's game in a
+  library under the store's folder), and its AppUserModelID (a suite that
+  runs every app from one process). Two shortcuts to one launcher (two
+  editions of a game) are the same app. A password manager's window and
+  Yap's own exe in the folder are never anyone's.
+
+Ownership is decided in one place, so the mask, the click and typing checks
+(`act::target`), `open_application`, `read_window` and the elements tools
+all follow it.
 
 Yap's own windows are never anyone's.
 
@@ -585,7 +619,12 @@ three gaps:
   stand-in desktop:
   - the frame maths (negative origins, a 4K display at 1,920 px);
   - masking (allowed over masked, masked over allowed, Yap's own);
-  - telling windows apart (packaged, Store, Squirrel, File Explorer);
+  - telling windows apart (packaged, Store, Squirrel, File Explorer, a
+    launcher's game in its install folder, a store's link placed by the
+    installed apps, the shared folders and other apps' windows never
+    counted);
+  - a game its launcher started, on the second display: looked at, clicked,
+    read by ref and brought forward (`a_game_its_launcher_started_is_seen_and_driven`);
   - the tiers, and the refusals;
   - the card's extras, and Bypass;
   - the whole of phase 1 end to end.

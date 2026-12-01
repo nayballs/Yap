@@ -736,4 +736,51 @@ pub(crate) mod tests {
         sim::set(None);
         grants::forget_all();
     }
+
+    /// The bug of 1 Dec 2026 on the stand-in desktop: a game whose shortcut
+    /// runs its launcher, allowed; its window (another exe, in a folder of
+    /// the launcher's) on the second display is looked at there, never
+    /// masked, then clicked, read by ref and brought to the front.
+    #[allow(clippy::await_holding_lock)]
+    #[tokio::test]
+    async fn a_game_its_launcher_started_is_seen_and_driven() {
+        let _one = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        grants::forget_all();
+        watch::reset();
+        let play = sim::Widget { kind: "button".into(), name: "Play".into(), x: 20, y: 40, w: 160, h: 30, ..Default::default() };
+        sim::set(Some(sim::Scene {
+            displays: vec![sim::SimDisplay { x: 0, y: 0, w: 800, h: 600, primary: true }, sim::SimDisplay { x: 800, y: 0, w: 800, h: 600, primary: false }],
+            windows: vec![
+                sim::SimWindow { x: 100, y: 100, w: 300, h: 200, own: true, class: "Tauri Window".into(), ..Default::default() },
+                sim::SimWindow { x: 1300, y: 400, w: 250, h: 150, exe: r"C:\Program Files\Example Mail\mail.exe".into(), ..Default::default() },
+                sim::SimWindow { x: 850, y: 50, w: 600, h: 450, exe: r"D:\Games\Starfall Saga\_live_\StarfallSaga.exe".into(), class: "GameWindowClass".into(), title: "Starfall Saga".into(), widgets: vec![play], ..Default::default() },
+            ],
+            cursor: Some((200, 200)),
+            ..Default::default()
+        }));
+        let target = r"D:\Games\Starfall Saga\Starfall Saga Launcher.exe";
+        let launcher = crate::apps::index::App::linked(target, "Starfall Saga", target, "--productcode=sfs");
+        let game = grants::Granted::among(&launcher, std::slice::from_ref(&launcher), &grants::Installs::default(), "");
+        grants::with(Some(78), |s| s.grant(vec![game], false, false, false));
+        let ctx = Ctx { conversation: Some(78), live: None, provider: "anthropic", base_url: "https://api.anthropic.com/v1", unattended: false, turn: "t-game" };
+        // The display with the game on it, the game shown as the app's; the other app masked.
+        let shot = one(SCREENSHOT, &json!({}), &ctx).await;
+        assert_eq!(shot.result["success"], true, "{}", shot.result);
+        assert_eq!(shot.result["data"]["display"], "Display 2");
+        assert_eq!(shot.result["data"]["windows"].as_array().map(|w| w.iter().map(|w| w["app"].clone()).collect::<Vec<_>>()), Some(vec![json!("Starfall Saga")]));
+        assert_eq!(shot.result["data"]["masked"].as_array().map(|m| m.iter().map(|m| m["what"].clone()).collect::<Vec<_>>()), Some(vec![json!("not allowed")]));
+        // A click on it is the allowed app's (Play at 870–1030 × 90–120 on the virtual desktop).
+        let click = one(act::LEFT_CLICK, &json!({ "coordinate": [100, 105] }), &ctx).await;
+        assert_eq!(click.result["success"], true, "{}", click.result);
+        assert!(sim::scene().unwrap().log.iter().any(|l| l == "pressed Play"));
+        // Its elements, and open_application raising it rather than starting the launcher again.
+        let read = one(elements::READ_WINDOW, &json!({ "app": "Starfall Saga" }), &ctx).await;
+        assert_eq!(read.result["success"], true, "{}", read.result);
+        assert!(read.result["data"]["tree"].as_str().unwrap_or("").contains("\"Play\""), "{}", read.result);
+        let opened = one(open::OPEN_APPLICATION, &json!({ "app": "Starfall Saga" }), &ctx).await;
+        assert_eq!(opened.result["displayText"], "Brought Starfall Saga to the front", "{}", opened.result);
+        sim::set(None);
+        grants::forget_all();
+        watch::reset();
+    }
 }

@@ -127,9 +127,10 @@ pub fn request_of(args: &Value) -> Request {
 }
 
 /// **The apps the names stand for** among `apps` (the Start menu's): each
-/// one found, or not allowed with why — not in the Start menu, Yap itself, a
-/// password manager, an app whose windows Yap can't tell. Pure.
-pub fn resolve(names: &[String], apps: &[App], nicknames: &[AppNickname], own_exe: &str) -> (Vec<Granted>, Vec<DeniedApp>) {
+/// one found, with its install folders (`installs` for a store's link:
+/// [`Granted::among`]), or not allowed with why — not in the Start menu, Yap
+/// itself, a password manager, an app whose windows Yap can't tell. Pure.
+pub fn resolve(names: &[String], apps: &[App], nicknames: &[AppNickname], installs: &grants::Installs, own_exe: &str) -> (Vec<Granted>, Vec<DeniedApp>) {
     use crate::apps::matching::{find, Found};
     let mut found: Vec<Granted> = Vec::new();
     let mut denied = Vec::new();
@@ -150,7 +151,7 @@ pub fn resolve(names: &[String], apps: &[App], nicknames: &[AppNickname], own_ex
             denied.push(DeniedApp { name: app.name.clone(), why: why.into() });
             continue;
         }
-        let g = Granted::of(&app);
+        let g = Granted::among(&app, apps, installs, own_exe);
         if !g.knows_its_windows() {
             denied.push(DeniedApp { name: app.name.clone(), why: "Yap can't tell this app's windows apart from others'.".into() });
             continue;
@@ -326,7 +327,7 @@ pub async fn request_for(args: &Value, ctx: &super::Ctx<'_>, teach: bool) -> Val
     let own = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
     let look_up = move || {
         let apps = crate::apps::index::apps(false);
-        resolve(&names, &apps, &nicknames, &own)
+        resolve(&names, &apps, &nicknames, &grants::Installs::on_this_pc(), &own)
     };
     // (A unit test's apps are its own thread's.)
     let (found, denied) = if cfg!(test) { look_up() } else { tauri::async_runtime::spawn_blocking(look_up).await.unwrap_or_default() };
@@ -464,13 +465,18 @@ mod tests {
             app("steam://rungameid/1", "A Game", "steam://rungameid/1"),
         ];
         let names: Vec<String> = ["notepad", "File Explorer", "Yap", "Bitwarden", "A Game", "Nothing Like It"].iter().map(|s| s.to_string()).collect();
-        let (found, denied) = resolve(&names, &apps, &[], own);
+        let (found, denied) = resolve(&names, &apps, &[], &grants::Installs::default(), own);
         assert_eq!(found.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Notepad", "File Explorer"]);
         let why = |n: &str| denied.iter().find(|d| d.name == n).map(|d| d.why.clone()).unwrap_or_default();
         assert!(why("Yap").contains("own windows"));
         assert!(why("Bitwarden").contains("password manager"));
         assert!(why("A Game").contains("can't tell"));
         assert!(why("Nothing Like It").contains("Not in the Start menu"));
+        // A store's link whose game Windows' installed apps place: allowed, told by that folder.
+        let installs = grants::Installs::of([("A Game", r"E:\Library\common\A Game")]);
+        let (found, _) = resolve(&["A Game".to_string()], &apps, &[], &installs, own);
+        assert_eq!(found.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["A Game"]);
+        assert!(found[0].owns(&crate::computer::windows::Win { exe: r"e:\library\common\a game\bin\game.exe".into(), ..Default::default() }));
     }
 
     #[test]

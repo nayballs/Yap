@@ -147,6 +147,14 @@ pub struct Installed {
     pub icon: Option<PathBuf>,
 }
 
+/// **Every install the Uninstall registry lists** (read only; blocking):
+/// computer use reads where a game a store's link starts went
+/// (`computer/grants.rs` `Installs`; a unit test reads none).
+#[cfg_attr(test, allow(dead_code))]
+pub fn installs() -> Vec<Installed> {
+    registry::installed()
+}
+
 /// Words in an install's name that may be an editor's (its folder is looked in only then).
 const INSTALL_WORDS: &[&str] = &[
     "visual studio code", "vs code", "vscode", "cursor", "windsurf", "codium", "zed", "sublime", "notepad++", "jetbrains", "intellij", "pycharm", "webstorm", "phpstorm", "rider", "goland",
