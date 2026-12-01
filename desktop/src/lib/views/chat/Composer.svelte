@@ -867,7 +867,7 @@
           </div>
         {/each}
         <!-- (No one-tap prompts beside it since 14 Nov 2026, the maintainer: "It's not needed". The box asks
-             "Ask about this screenshot…", and Enter on it empty asks "What's this?".) -->
+             "Ask about this screenshot…", and Enter on it empty sends the screenshot alone, no words made up.) -->
       </div>
       {#if chat.copiedShot && chat.attached.some((a) => a.id === chat.copiedShot)}
         <!-- "Copy every snip to the clipboard" (snip.rs): said once, quietly. -->

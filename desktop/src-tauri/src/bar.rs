@@ -254,6 +254,10 @@ struct Visibility {
     /// Text is being read aloud, or the reading card has a note
     /// (`read_aloud.rs`): the card shows, bar on or off.
     reading: bool,
+    /// Snips wait on the bar's tray (`snip/tray.rs`): it shows, bar on or
+    /// off, hidden for an hour or over a fullscreen app — they're the
+    /// person's own work under way.
+    snips: bool,
     /// Computer use is driving the PC (`computer/indicator.rs`): "Yap is
     /// using your PC · Esc to stop" shows, bar on or off, and the bar never
     /// takes a click (the model's pointer would hit it).
@@ -277,7 +281,7 @@ struct Visibility {
 /// — though a card still shows over a borderless one (Wispr's call card
 /// appears over a game), just not the idle pill.
 fn shows(v: Visibility) -> bool {
-    if v.dictation != Dictation::Idle || v.assistant || v.reading || v.computer {
+    if v.dictation != Dictation::Idle || v.assistant || v.reading || v.snips || v.computer {
         return true;
     }
     if !v.enabled {
@@ -315,7 +319,7 @@ fn seen_now(v: Visibility) -> bool {
 /// while a dictation or the assistant shows (its ✕ / ✓, Undo and ■ work
 /// with the bar off too).
 fn clickable(v: Visibility, shown: bool, on_region: bool) -> bool {
-    !v.computer && (v.enabled || v.dictation != Dictation::Idle || v.assistant || v.reading) && shown && on_region
+    !v.computer && (v.enabled || v.dictation != Dictation::Idle || v.assistant || v.reading || v.snips) && shown && on_region
 }
 
 /// A monitor change waiting out [`FOLLOW_AFTER_MS`].
@@ -388,6 +392,8 @@ struct State {
     assistant: crate::chat::assistant::Phase,
     /// The reading card is up (`read_aloud.rs`).
     reading: bool,
+    /// How many snips wait on the bar's tray (`snip/tray.rs`).
+    snips: usize,
     /// Computer use is driving the PC: the latest action's summary
     /// (`computer/indicator.rs`).
     computer: Option<String>,
@@ -457,6 +463,7 @@ impl Default for State {
             dictation: Dictation::Idle,
             assistant: crate::chat::assistant::Phase::Idle,
             reading: false,
+            snips: 0,
             computer: None,
             meeting: false,
             fullscreen: Fullscreen::None,
@@ -502,7 +509,7 @@ impl State {
     /// Something to watch the cursor for: the bar is on, or something shows
     /// with it off (a dictation, the assistant, the reading card).
     fn watching(&self) -> bool {
-        self.enabled || self.busy() || self.reading || self.computer.is_some()
+        self.enabled || self.busy() || self.reading || self.snips > 0 || self.computer.is_some()
     }
 
     fn visibility(&self, now: u64) -> Visibility {
@@ -511,6 +518,7 @@ impl State {
             dictation: self.dictation,
             assistant: self.assistant != crate::chat::assistant::Phase::Idle,
             reading: self.reading,
+            snips: self.snips > 0,
             computer: self.computer.is_some(),
             meeting: self.meeting,
             hidden: self.hidden_until > now,
@@ -578,6 +586,7 @@ fn wants_compact(s: &State, now: u64) -> bool {
         && s.front.is_none()
         && s.computer.is_none()
         && !s.reading
+        && s.snips == 0
         && !s.meeting
         && s.dictation == Dictation::Idle
         && s.assistant == crate::chat::assistant::Phase::Idle
@@ -657,6 +666,9 @@ pub struct Status {
     assistant: crate::chat::assistant::Phase,
     /// The reading card is up (its content: `yap-read`, `read_aloud.rs`).
     reading: bool,
+    /// The snips waiting on the bar's tray, in order (`snip/tray.rs`: Shift
+    /// held as you let go): its thumbnails, Send to Chat and ✕.
+    snips: Vec<crate::snip::tray::Shot>,
     /// Computer use is driving the PC: its latest action's summary
     /// (`computer/indicator.rs`), "Yap is using your PC · Esc to stop".
     computer: Option<String>,
@@ -692,6 +704,7 @@ pub fn status() -> Status {
     let first_use = pointer::status();
     let (agents, chats) = crate::agents::store::live_counts();
     let phone = crate::link::remote_phone();
+    let snips = crate::snip::tray::shown();
     let now = now_ms();
     let s = lock();
     Status {
@@ -713,6 +726,7 @@ pub fn status() -> Status {
         call,
         assistant: s.assistant,
         reading: s.reading,
+        snips,
         computer: s.computer.clone(),
         cards: s.front_card().cloned().into_iter().collect(),
         waiting: s
@@ -1369,6 +1383,19 @@ pub fn set_reading(app: &AppHandle, on: bool) {
     }
 }
 
+/// **Snips wait on the bar's tray** (`snip/tray.rs`, `n` of them): the
+/// window shows while any do, bar on or off, and takes clicks on the tray.
+pub fn set_snips(app: &AppHandle, n: usize) {
+    {
+        let mut s = lock();
+        s.snips = n;
+    }
+    // (Every change: a shot added or dropped changes the thumbnails.)
+    apply(app);
+    emit(app);
+    wake();
+}
+
 /// **Computer use is driving the PC** (`Some`: its latest action's
 /// summary) or not (`None`): the window shows while it is, bar on or off,
 /// never follows the pointer and never takes a click.
@@ -1689,6 +1716,20 @@ fn act(app: &AppHandle, action: &str) -> Result<(), String> {
         // ✂: Snip to Chat (snip.rs). The bar never took the focus, so the
         // app you're in is the one a cancel goes back to.
         "snip" => crate::snip::start(app, crate::snip::Origin::Bar),
+        // The snips waiting on the bar's tray (`snip/tray.rs`): Send to Chat,
+        // ✕ (all dropped), a shot's own ✕. The focus stays where it was (Send
+        // brings Chat up itself).
+        "snip-send" => {
+            crate::snip::tray::send(app);
+        }
+        "snip-clear" => {
+            give_focus_back();
+            crate::snip::tray::clear(app);
+        }
+        a if a.starts_with("snip-remove:") => {
+            give_focus_back();
+            crate::snip::tray::remove(app, &a["snip-remove:".len()..]);
+        }
         // The quick-note button (`bar_quick_note`): the quick note up, or
         // away while it's in front, as a tap of its shortcut. The bar never
         // took the focus, so the app you're in is the one Send goes to.
@@ -1794,7 +1835,8 @@ pub fn bar_pointer_left(app: AppHandle) {
 
 /// A bar button or menu item: "dictate" | "dictation-stop" |
 /// "dictation-cancel" | "dictation-undo" | "as-said" | "transform-undo" | "meeting" |
-/// "stop-meeting" | "read-aloud" | "read-stop" | "snip" | "quick-note" |
+/// "stop-meeting" | "read-aloud" | "read-stop" | "snip" | "snip-send" |
+/// "snip-clear" | "snip-remove:<image id>" | "quick-note" |
 /// "paste-last" | "dictate-in:<language shortcut id>" | "open-note" |
 /// "new-note" | "open" | "settings" | "hide" | "show" | "off".
 #[tauri::command]
@@ -2190,6 +2232,7 @@ mod tests {
             ("a card in front", State { front: Some("a".into()), ..idle() }),
             ("computer use", State { computer: Some("Clicks Save".into()), ..idle() }),
             ("reading aloud", State { reading: true, ..idle() }),
+            ("snips waiting", State { snips: 2, ..idle() }),
             ("a meeting", State { meeting: true, ..idle() }),
             ("a dictation", State { dictation: Dictation::Recording, ..idle() }),
             ("the Voice Assistant", State { assistant: crate::chat::assistant::Phase::Listening, ..idle() }),
@@ -2419,6 +2462,23 @@ mod tests {
         assert!(clickable(Visibility { reading: true, ..off }, true, true));
         assert!(!clickable(Visibility { reading: true, ..off }, true, false));
         assert!(!shows(off));
+    }
+
+    #[test]
+    fn snips_waiting_on_the_tray_show_and_take_clicks_bar_on_or_off() {
+        let off = Visibility { enabled: false, ..vis() };
+        for v in [
+            vis(),
+            off,
+            Visibility { hidden: true, ..vis() },
+            Visibility { fullscreen: Fullscreen::Exclusive, ..vis() },
+        ] {
+            assert!(shows(Visibility { snips: true, ..v }));
+        }
+        assert!(clickable(Visibility { snips: true, ..off }, true, true));
+        assert!(!clickable(Visibility { snips: true, ..off }, true, false));
+        // Never while computer use drives the PC (its pointer would hit them).
+        assert!(!clickable(Visibility { snips: true, computer: true, ..vis() }, true, true));
     }
 
     #[test]

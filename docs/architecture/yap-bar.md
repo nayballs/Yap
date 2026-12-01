@@ -163,7 +163,16 @@ The always-there pill above the taskbar: the `overlay` window's Rust side (regio
   the window shows, bar on or off, hidden for an hour or over a fullscreen
   app (`shows`), takes clicks on the card (`clickable`), the poller watches
   (`State::watching`), and Esc stops the reading (`escape`, before any
-  card's own Esc). An Esc watch (a low-level keyboard
+  card's own Esc). **The snips waiting to go to Chat** (1 Dec 2026,
+  `snip/tray.rs`, `set_snips`, `State.snips` / `Status.snips`: `[{id, w, h}]`
+  in order; `lib/bar/SnipTray.svelte`): Shift held as you let go of a snip
+  puts the shot there and the screen is live again for the next. The tray
+  shows above the reading card, bar on or off, hidden for an hour or over a
+  fullscreen app (`shows`), takes clicks (`clickable`, region `snips`; never
+  while computer use drives), keeps the window full size (`wants_compact`);
+  its thumbnails drop in from above as each lands; **Send to Chat**
+  (`bar_action "snip-send"`), a shot's ✕ (`snip-remove:<id>`), the tray's ✕
+  (`snip-clear`). An Esc watch (a low-level keyboard
   hook that only looks) runs only while an on-screen card offers Esc (the
   auto-start countdown, the assistant's answer) or the reading card is up. Debug-only `bar_simulate` (pretend cursor on a
   region, fake fullscreen kinds, Esc, demo cards) and `bar_debug` (the real

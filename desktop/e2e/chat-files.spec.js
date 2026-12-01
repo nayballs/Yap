@@ -19,7 +19,7 @@ import { test as base, expect, expectStore, openView, openSettings, closeSetting
 import { startFakeLlm } from './support/fake-llm.js';
 import { writePng } from './support/png.js';
 import { zip } from './support/docx.js';
-import { badgeOf, fileSize, filesTokens, isPicturePath, fileTitle, filesPrompt, skippedLine, ocrLine } from '../src/lib/views/chat/chatFiles.js';
+import { badgeOf, fileSize, filesTokens, isPicturePath, fileTitle, skippedLine, ocrLine } from '../src/lib/views/chat/chatFiles.js';
 
 // The files dropped in, a worker's own (`--repeat-each` runs copies side by side).
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'test-results', `chat-files-w${process.env.TEST_WORKER_INDEX ?? 0}`);
@@ -181,7 +181,6 @@ test('chips say a file as the Claude app does, and pictures are told apart', () 
   expect(filesTokens([{ tokens: 100 }, { tokens: 10 }])).toBe(100 + 24 + 10 + 24 + 8);
   expect(fileTitle({ name: 'o.pdf', bytes: 2048, pages: 3, tokens: 1500 })).toBe('o.pdf · 2.0 KB · 3 pages · about 1.5k tokens of text');
   expect(fileTitle({ name: 'o.pdf', gone: true })).toContain('removed');
-  expect([filesPrompt([{}]), filesPrompt([{}, {}])]).toEqual(["What's in this file?", "What's in these files?"]);
   expect(skippedLine([{ name: 'a', why: 'A.' }, { name: 'b', why: 'B.' }])).toBe('A. B.');
   // Wider reading: a presentation's badge; a scan's pages read with OCR, and any left unread.
   expect(badgeOf({ name: 'year.pptx', kind: 'powerpoint' })).toBe('PPTX');

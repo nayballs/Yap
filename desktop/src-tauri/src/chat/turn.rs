@@ -360,7 +360,10 @@ async fn answer_turn(
     stop: Option<&crate::chat::stream::Stoppable>,
 ) -> Result<ChatTurn, String> {
     let text = text.trim().to_string();
-    if text.is_empty() {
+    // A screenshot or a file goes by itself, no words made up for it (1 Dec
+    // 2026, the maintainer: "remove anything that gets auto-pasted like that"):
+    // only a message with nothing at all is refused.
+    if text.is_empty() && crate::snip::turn::images().is_empty() && crate::chat::attachments::current().is_empty() {
         return Err("Type a message first".to_string());
     }
     // No ■ from a page (the Voice Assistant, an evaluation): a switch of its
@@ -713,12 +716,17 @@ fn superseded() -> String {
 /// The conversation a turn goes to: `conversation_id`'s, or a new one named
 /// after the first message (first 50 chars, OpenWhispr's rule) — its own
 /// words: a screenshot's text sent with it (`snip::ocr`) isn't the title.
+/// A first message with no words at all is named after what it carried
+/// ([`untitled`]).
 fn turn_conversation(conversation_id: Option<u64>, text: &str) -> crate::chat::chats::Conversation {
     match conversation_id.and_then(crate::chat::chats::get) {
         Some(c) => c,
         None => {
             let text = crate::snip::ocr::question_of(text);
-            let title: String = if text.chars().count() > 50 {
+            let title: String = if text.trim().is_empty() {
+                let files: Vec<String> = crate::chat::attachments::current().into_iter().map(|f| f.name).collect();
+                untitled(crate::snip::turn::images().len(), &files)
+            } else if text.chars().count() > 50 {
                 format!("{}...", text.chars().take(50).collect::<String>())
             } else {
                 text.to_string()
@@ -737,6 +745,20 @@ fn turn_conversation(conversation_id: Option<u64>, text: &str) -> crate::chat::c
             }
             conv
         }
+    }
+}
+
+/// **A new chat's title when its first message has no words**: what it
+/// carried — "Screenshot", "3 screenshots", a file's name ("report.pdf",
+/// "report.pdf and 2 more"), else "New chat". Pure.
+pub fn untitled(images: usize, files: &[String]) -> String {
+    match (images, files) {
+        (_, [one]) if images == 0 => one.clone(),
+        (_, [first, rest @ ..]) if images == 0 => format!("{first} and {} more", rest.len()),
+        (1, []) => "Screenshot".to_string(),
+        (0, []) => "New chat".to_string(),
+        (n, []) => format!("{n} screenshots"),
+        (n, f) => format!("{} and {}", if n == 1 { "Screenshot".to_string() } else { format!("{n} screenshots") }, if f.len() == 1 { f[0].clone() } else { format!("{} files", f.len()) }),
     }
 }
 
@@ -867,6 +889,18 @@ pub async fn chat_limits() -> Limits {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_first_message_with_no_words_is_named_after_what_it_carried() {
+        let f = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(untitled(1, &[]), "Screenshot");
+        assert_eq!(untitled(3, &[]), "3 screenshots");
+        assert_eq!(untitled(0, &f(&["seed-order.pdf"])), "seed-order.pdf");
+        assert_eq!(untitled(0, &f(&["seed-order.pdf", "a.csv", "b.txt"])), "seed-order.pdf and 2 more");
+        assert_eq!(untitled(1, &f(&["seed-order.pdf"])), "Screenshot and seed-order.pdf");
+        assert_eq!(untitled(2, &f(&["a.csv", "b.txt"])), "2 screenshots and 2 files");
+        assert_eq!(untitled(0, &[]), "New chat");
+    }
 
     fn chat_on(provider: &str, base_url: &str, model: &str) -> YapConfig {
         let mut cfg = YapConfig::default();

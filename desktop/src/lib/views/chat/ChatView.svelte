@@ -71,8 +71,8 @@
   // ControlPanel's chatRequest when Chat wasn't open) in the conversation
   // Rust chose — the one open here, if the window was on screen on one; else
   // a new chat — as a thumbnail above the box, the caret in the box: type or
-  // dictate a question, tap one of the three prompts, or press Enter on an
-  // empty box for "What's this?". Nothing is ever sent by itself. A model
+  // dictate a question, or press Enter on an empty box to send it by itself
+  // (no words made up for it). Nothing is ever sent by itself. A model
   // that can't read images says so above the box with a one-click switch
   // (ai_model_status `images` / `imagesSwitch`, snip/vision.rs); Send waits
   // meanwhile. The question keeps its screenshots (chat/chats.rs `images`): a

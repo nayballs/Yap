@@ -52,9 +52,6 @@ export function filesTokens(files) {
   return list.length ? list.reduce((n, f) => n + (Number(f?.tokens) || 0) + 24, 0) + 8 : 0;
 }
 
-/** The question asked when only files are sent (an empty box). */
-export const filesPrompt = (files) => (files?.length > 1 ? "What's in these files?" : "What's in this file?");
-
 /** The line for files that weren't added: each with why, as Rust said it. */
 export function skippedLine(skipped) {
   const list = (Array.isArray(skipped) ? skipped : []).filter((s) => s?.why);

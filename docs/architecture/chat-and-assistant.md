@@ -4642,7 +4642,8 @@ already takes (`chat/attachments.rs`, `views/chat/FileChip.svelte`,
   (`chat_attachment_remove`), a click opens it. One still being read past
   400 ms (a scan's OCR takes seconds) shows "Reading…" (chatState's
   `readingFiles`, `chat-file-reading`). The empty box asks "Ask about this
-  file…"; Enter on it empty asks "What's in this file?". At most 20 a
+  file…"; Enter on it empty sends the files by themselves, no words made
+  up (1 Dec 2026; "What's in this file?" before). At most 20 a
   question.
 - **What's read** (`attachments::read`): text and code by their bytes (UTF-8,
   UTF-16 with its mark; a NUL byte or many control characters early on is

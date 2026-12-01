@@ -35,17 +35,20 @@
 //! - **Ctrl** held as you let go (or Ctrl+C while the box is up): **copy**
 //!   instead of Chat; **Ctrl+S**: **save** — the box's label says so as you
 //!   hold Ctrl ("812 × 430 · Copy");
-//! - **Shift** held as you let go (14 Nov 2026, the maintainer: "take
-//!   screenshot after screenshot… a keybind that lets the user take multiple
-//!   screenshots when snip is active"): **that one is kept and the overlay
-//!   stays up** for the next — lit, numbered — up to [`MAX_KEPT`]; letting
-//!   go without Shift, or Enter, sends them all to Chat together, in order.
-//!   Once one's kept the snip is Chat's: Ctrl and Ctrl+S do nothing more.
-//!   (Shift saved before; saving is Ctrl+S's alone now: Chat comes first.)
+//! - **Shift** held as you let go (1 Dec 2026, the maintainer: "take a
+//!   screenshot and then … it queues it into a little cool window … and then
+//!   you can continue taking screenshots of different things"; 14 Nov it kept
+//!   the overlay up over the same frozen picture, so nothing new could be
+//!   taken): **that one goes to the tray on the Yap bar** ([`Action::Keep`],
+//!   `snip/tray.rs`) and the overlay goes — the screen is live again, and the
+//!   snip shortcut takes the next, a fresh capture. With shots waiting
+//!   ([`Options::waiting`]) letting go without Shift, or Enter, sends them all
+//!   to Chat with this one, in order; up to [`MAX_KEPT`]. While shots wait the
+//!   snip is Chat's: Ctrl and Ctrl+S do nothing more. (Shift saved before;
+//!   saving is Ctrl+S's alone: Chat comes first.)
 //! - **Esc**, right-click or the snip shortcut again cancel; another app
-//!   taking the focus, or the monitors changing, cancel too — **with shots
-//!   kept, any of them sends those** ([`Select::ended`]): a snip taken is
-//!   never lost.
+//!   taking the focus, or the monitors changing, cancel too — this snip only:
+//!   the shots waiting on the bar stay there.
 //!
 //! All of it runs on its own UI thread (`snip-ui`) with a message loop; the
 //! rest of Yap talks to it through [`open`] / [`close`].
@@ -74,6 +77,9 @@ pub enum Action {
     Copy,
     /// Saved as a PNG where you choose (Ctrl+S).
     Save,
+    /// Onto the tray on the Yap bar, for more (Shift held as you let go:
+    /// `snip/tray.rs`); the screen is live again for the next.
+    Keep,
 }
 
 /// What was taken.
@@ -91,9 +97,8 @@ pub enum Kind {
 /// How a snip ended.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
-    /// What was taken, in virtual-desktop physical pixels: the last one, and
-    /// those kept before it (Shift held as you let go), in order — for Chat.
-    Snipped { rect: Rect, kind: Kind, action: Action, kept: Vec<(Rect, Kind)> },
+    /// What was taken, in virtual-desktop physical pixels, and what for.
+    Snipped { rect: Rect, kind: Kind, action: Action },
     /// Esc, right-click, the shortcut again, another app, the monitors.
     Cancelled(&'static str),
 }
@@ -112,9 +117,12 @@ pub struct Options {
     /// The windows a click can pick (Space / Alt), topmost first, in
     /// virtual-desktop pixels (`pick.rs`; a test's own).
     pub windows: Vec<Rect>,
+    /// Shots already waiting on the Yap bar (`snip/tray.rs`): the hint and
+    /// the label say how many, and this snip is Chat's.
+    pub waiting: usize,
 }
 
-/// Ctrl held: copy; else Chat (Shift keeps it and snips another:
+/// Ctrl held: copy; else Chat (Shift puts it on the bar for more:
 /// [`Select::released`]; Ctrl+S saves). Pure.
 pub fn action_for(ctrl: bool) -> Action {
     if ctrl {
@@ -124,8 +132,9 @@ pub fn action_for(ctrl: bool) -> Action {
     }
 }
 
-/// **The most shots one snip keeps** (Shift held as you let go): as many as a
-/// question carries (`images::MAX_PER_REQUEST`). The last one allowed ends it.
+/// **The most shots that wait on the bar** (Shift held as you let go): as many
+/// as a question carries (`images::MAX_PER_REQUEST`). The last one allowed
+/// goes to Chat with them, Shift or not.
 pub const MAX_KEPT: usize = super::images::MAX_PER_REQUEST;
 
 /// A key the overlay acts on.
@@ -152,9 +161,6 @@ pub enum Step {
     Redraw,
     /// Picking windows went on or off: repaint, and show the hint again.
     Mode,
-    /// A shot kept (Shift held as you let go): it stays lit and numbered,
-    /// the hint says how many, the overlay waits for the next.
-    Kept,
     Done(Outcome),
 }
 
@@ -176,8 +182,8 @@ pub struct Select {
     pub alt: bool,
     pub ctrl: bool,
     pub shift: bool,
-    /// The shots kept so far (Shift held as you let go), in order.
-    pub kept: Vec<(Rect, Kind)>,
+    /// Shots already waiting on the Yap bar ([`Options::waiting`]).
+    pub waiting: usize,
     drag: Option<(i32, i32)>,
     pointer: Option<(i32, i32)>,
     target: Option<(Rect, Kind)>,
@@ -270,7 +276,7 @@ impl Select {
 
     /// The left button came up: a click takes the monitor (or the window
     /// picked), a drag its box — or nothing, a box too thin to snip. With
-    /// Shift held it's kept, and the overlay waits for the next ([`Self::take`]).
+    /// Shift held it goes to the bar for more ([`Self::take`]).
     pub fn released(&mut self, at: (i32, i32), ctrl: bool, shift: bool) -> Step {
         let Some(start) = self.drag.take() else { return Step::Nothing };
         self.pointer = Some(at);
@@ -292,47 +298,37 @@ impl Select {
         Step::Redraw
     }
 
-    /// **A shot taken**: with Shift held (and room for another), kept — the
-    /// overlay waits for the next; else the snip is done with it and every
-    /// one kept before it. Once one's kept the snip is Chat's (Ctrl does
+    /// **A shot taken**: with Shift held (and room for another), onto the
+    /// bar's tray ([`Action::Keep`]) — the overlay goes, the screen is live
+    /// for the next; else for Chat (with the shots waiting) or, with none
+    /// waiting, as Ctrl says. While shots wait the snip is Chat's (Ctrl does
     /// nothing more).
     fn take(&mut self, rect: Rect, kind: Kind, ctrl: bool, shift: bool) -> Step {
-        let chat_run = !self.kept.is_empty();
-        if shift && (chat_run || !ctrl) && self.kept.len() + 1 < MAX_KEPT {
-            self.kept.push((rect, kind));
-            self.refresh();
-            return Step::Kept;
-        }
-        let action = if chat_run { Action::Chat } else { action_for(ctrl) };
-        Step::Done(Outcome::Snipped { rect, kind, action, kept: std::mem::take(&mut self.kept) })
-    }
-
-    /// **The snip ends with what's kept** (Esc, Enter with nothing lit,
-    /// anything that would cancel it): those shots go to Chat — a snip taken
-    /// is never lost. Nothing kept: cancelled, `why`.
-    pub fn ended(&mut self, why: &'static str) -> Outcome {
-        match self.kept.pop() {
-            Some((rect, kind)) => Outcome::Snipped { rect, kind, action: Action::Chat, kept: std::mem::take(&mut self.kept) },
-            None => Outcome::Cancelled(why),
-        }
+        let chat_run = self.waiting > 0;
+        let action = if shift && (chat_run || !ctrl) && self.waiting + 1 < MAX_KEPT {
+            Action::Keep
+        } else if chat_run {
+            Action::Chat
+        } else {
+            action_for(ctrl)
+        };
+        Step::Done(Outcome::Snipped { rect, kind, action })
     }
 
     /// A key.
     pub fn key(&mut self, key: Key) -> Step {
         let done = |s: &Select, action: Action| {
             let (rect, kind) = s.current();
-            Step::Done(Outcome::Snipped { rect, kind, action, kept: Vec::new() })
+            Step::Done(Outcome::Snipped { rect, kind, action })
         };
-        let chat_run = !self.kept.is_empty();
+        let chat_run = self.waiting > 0;
         match key {
-            Key::Escape => Step::Done(self.ended("escape")),
-            // Shots kept: what's lit joins them (nothing lit: just them), into Chat.
-            Key::Enter if chat_run => match self.target {
-                Some((rect, kind)) => self.take(rect, kind, false, false),
-                None => Step::Done(self.ended("enter")),
-            },
+            // (This snip only: the shots waiting on the bar stay there.)
+            Key::Escape => Step::Done(Outcome::Cancelled("escape")),
+            // Shots waiting: what's lit (or the monitor under the pointer) goes to Chat with them.
+            Key::Enter if chat_run => done(self, Action::Chat),
             Key::Enter => done(self, action_for(self.ctrl)),
-            // (Shots kept: the snip is Chat's.)
+            // (Shots waiting: the snip is Chat's.)
             Key::Copy | Key::Save if chat_run => Step::Nothing,
             Key::Copy => done(self, Action::Copy),
             Key::Save => done(self, Action::Save),
@@ -365,13 +361,13 @@ impl Select {
 /// The lit box's label: its size in physical pixels, and what letting go
 /// with Ctrl or Shift does — "812 × 430 · Ctrl copy · Shift another", or,
 /// while one's held, "812 × 430 · Copy" / "812 × 430 · Another"; with
-/// `kept` shots, how many go to Chat as you let go ("812 × 430 · 3 to
-/// Chat"), or "Another" with Shift. Pure.
-pub fn label_text(r: &Rect, ctrl: bool, shift: bool, kept: usize) -> String {
+/// `waiting` shots on the bar, how many go to Chat as you let go ("812 × 430
+/// · 3 to Chat"), or "Another" with Shift. Pure.
+pub fn label_text(r: &Rect, ctrl: bool, shift: bool, waiting: usize) -> String {
     let size = size_text(r);
-    let room = kept + 1 < MAX_KEPT;
-    if kept > 0 {
-        return if shift && room { format!("{size}  \u{b7}  Another") } else { format!("{size}  \u{b7}  {} to Chat", kept + 1) };
+    let room = waiting + 1 < MAX_KEPT;
+    if waiting > 0 {
+        return if shift && room { format!("{size}  \u{b7}  Another") } else { format!("{size}  \u{b7}  {} to Chat", waiting + 1) };
     }
     match (ctrl, shift) {
         (true, _) => format!("{size}  \u{b7}  Copy"),
@@ -389,13 +385,14 @@ pub fn hint_text(picking_windows: bool) -> &'static str {
     }
 }
 
-/// **The hint once shots are kept**: how many, and how to go on or finish —
-/// "2 taken  ·  Snip the next (Shift for more)  ·  Enter to finish". Pure.
-pub fn kept_hint(kept: usize) -> String {
-    if kept + 1 >= MAX_KEPT {
-        format!("{kept} taken  \u{b7}  Snip the last one  \u{b7}  Enter to finish")
+/// **The hint with shots waiting on the bar**: how many, and what letting go
+/// does — "2 waiting  ·  Drag to snip the next  ·  Shift for more  ·  Esc to
+/// cancel". Pure.
+pub fn waiting_hint(waiting: usize) -> String {
+    if waiting + 1 >= MAX_KEPT {
+        format!("{waiting} waiting  \u{b7}  Snip the last one  \u{b7}  Esc to cancel")
     } else {
-        format!("{kept} taken  \u{b7}  Snip the next (Shift for more)  \u{b7}  Enter to finish")
+        format!("{waiting} waiting  \u{b7}  Drag to snip the next  \u{b7}  Shift for more  \u{b7}  Esc to cancel")
     }
 }
 
@@ -774,10 +771,6 @@ mod win {
         label: Option<(Rect, String, Pill)>,
         /// The hint and its alpha (255 → 0 as it fades).
         hint: Option<(Rect, Pill, u8)>,
-        /// The shots kept so far (Shift held as you let go), in this
-        /// window's own pixels, each lit with its edge — and its number's
-        /// pill on the screen holding most of it.
-        kept: Vec<(Rect, Option<(Rect, Pill)>)>,
     }
 
     struct Session {
@@ -851,7 +844,7 @@ mod win {
                 unsafe {
                     let _ = DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &off as *const i32 as *const _, 4);
                 }
-                wins.push(Win { hwnd, screen: None, bright: None, dim: None, scratch: None, sel: None, label: None, hint: None, kept: Vec::new() });
+                wins.push(Win { hwnd, screen: None, bright: None, dim: None, scratch: None, sel: None, label: None, hint: None });
             }
         });
     }
@@ -934,6 +927,8 @@ mod win {
             wins.iter().take(screens.len()).map(|w| w.hwnd).collect()
         });
         let mut select = Select::new(screens.iter().map(place_of).collect(), opts.windows.clone(), focus);
+        select.waiting = opts.waiting;
+        let first_hint = if opts.waiting > 0 { waiting_hint(opts.waiting) } else { HINT.to_string() };
         if opts.interactive && !opts.hidden {
             if let Some(at) = cursor() {
                 select.place_pointer(at);
@@ -943,8 +938,8 @@ mod win {
         let hidden = opts.hidden;
         SESSION.with(|s| *s.borrow_mut() = Some(Session { opts, done: Some(done), started: t0, select }));
         OPEN.store(true, Ordering::SeqCst);
-        show_hint(focus, HINT);
-        let opts = Options { focus, interactive, hidden, windows: Vec::new() };
+        show_hint(focus, &first_hint);
+        let opts = Options { focus, interactive, hidden, windows: Vec::new(), waiting: 0 };
         // Placed, styled and painted while cloaked.
         for (hwnd, s) in hwnds.iter().zip(&screens) {
             let m = &s.monitor;
@@ -994,11 +989,9 @@ mod win {
 
     /// **The snip ends another way than its own** (Esc's window message,
     /// right-click, Alt+F4, the shortcut again, another app, the monitors, the
-    /// time, a newer snip): the shots kept go to Chat ([`Select::ended`]);
-    /// none kept, cancelled.
+    /// time, a newer snip): cancelled — the shots waiting on the bar stay.
     fn end(why: &'static str) {
-        let outcome = SESSION.with(|s| s.borrow_mut().as_mut().map(|s| s.select.ended(why))).unwrap_or(Outcome::Cancelled(why));
-        finish(outcome);
+        finish(Outcome::Cancelled(why));
     }
 
     /// End the session: windows hidden and cloaked, bitmaps freed, `done` told.
@@ -1016,7 +1009,6 @@ mod win {
                 win.hint = None;
                 win.sel = None;
                 win.screen = None;
-                win.kept.clear();
             }
             wins.iter().map(|w| w.hwnd).collect()
         });
@@ -1177,10 +1169,7 @@ mod win {
                         }
                         let _ = DeleteObject(brush.into());
                     };
-                    // The shots kept so far, then the box being dragged.
-                    for (k, _) in &win.kept {
-                        lit(*k);
-                    }
+                    // The box being dragged.
                     if let Some(sel) = win.sel {
                         lit(sel);
                     }
@@ -1192,12 +1181,6 @@ mod win {
                         let f = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: AC_SRC_ALPHA as u8 };
                         let _ = AlphaBlend(dst.dc, part.x - r.x, part.y - r.y, part.w, part.h, src.dc, part.x - at.x, part.y - at.y, part.w, part.h, f);
                     };
-                    // Each kept shot's number.
-                    for (_, number) in &win.kept {
-                        if let Some((at, p)) = number {
-                            blend(scratch, at, &p.dib, 255);
-                        }
-                    }
                     if let Some((at, _, p)) = &win.label {
                         blend(scratch, at, &p.dib, 255);
                     }
@@ -1241,14 +1224,14 @@ mod win {
     /// The selection changed: every screen's part of the lit box, the
     /// label on the screen holding most of it, what to repaint.
     fn redraw_all() {
-        let Some((target, ctrl, shift, kept)) = SESSION.with(|s| s.borrow().as_ref().map(|s| (s.select.target(), s.select.ctrl, s.select.shift, s.select.kept.len())))
+        let Some((target, ctrl, shift, waiting)) = SESSION.with(|s| s.borrow().as_ref().map(|s| (s.select.target(), s.select.ctrl, s.select.shift, s.select.waiting)))
         else {
             return;
         };
         let rect = target.map(|(r, _)| r);
         let places: Vec<Rect> = WINDOWS.with(|w| w.borrow().iter().map(|x| x.screen.as_ref().map(place_of).unwrap_or_default()).collect());
         let label_on = rect.and_then(|r| super::super::geom::main_monitor(&r, &places));
-        let text = rect.map(|r| label_text(&r, ctrl, shift, kept));
+        let text = rect.map(|r| label_text(&r, ctrl, shift, waiting));
         let dirty_rects: Vec<(HWND, Rect, Rect)> = WINDOWS.with(|w| {
             let mut wins = w.borrow_mut();
             let mut out = Vec::new();
@@ -1293,52 +1276,6 @@ mod win {
             invalidate(hwnd, &before);
             invalidate(hwnd, &after);
         }
-    }
-
-    /// **A shot was kept**: every window's part of the kept shots (lit, and
-    /// each one's number by its top left corner on the screen holding most
-    /// of it), repainted whole; the hint says how many.
-    fn sync_kept() {
-        let Some((kept, pointer, places_all)) = SESSION.with(|s| s.borrow().as_ref().map(|s| (s.select.kept.clone(), s.select.pointer(), s.select.places.clone()))) else {
-            return;
-        };
-        let places: Vec<Rect> = WINDOWS.with(|w| w.borrow().iter().map(|x| x.screen.as_ref().map(place_of).unwrap_or_default()).collect());
-        let hwnds: Vec<HWND> = WINDOWS.with(|w| {
-            let mut wins = w.borrow_mut();
-            let mut out = Vec::new();
-            for (i, win) in wins.iter_mut().enumerate() {
-                let Some((place, scale)) = win.screen.as_ref().map(|s| (place_of(s), s.monitor.scale)) else { continue };
-                win.kept = kept
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(n, (r, _))| {
-                        let local = Rect::new(r.x - place.x, r.y - place.y, r.w, r.h);
-                        if local.intersect(&Rect::new(0, 0, place.w, place.h)).is_empty() {
-                            return None;
-                        }
-                        let number = (super::super::geom::main_monitor(r, &places) == Some(i))
-                            .then(|| pill(&(n + 1).to_string(), scale, 13.0))
-                            .flatten()
-                            .map(|p| {
-                                let inset = super::super::geom::scaled(6.0, scale);
-                                let part = local.intersect(&Rect::new(0, 0, place.w, place.h));
-                                (Rect::new(part.x + inset, part.y + inset, p.dib.w, p.dib.h), p)
-                            });
-                        Some((local, number))
-                    })
-                    .collect();
-                out.push(win.hwnd);
-            }
-            out
-        });
-        for hwnd in hwnds {
-            unsafe {
-                let _ = InvalidateRect(Some(hwnd), None, false);
-            }
-        }
-        redraw_all();
-        let screen = super::super::geom::monitor_at(&places_all, pointer.0, pointer.1).unwrap_or(0);
-        show_hint(screen, &kept_hint(kept.len()));
     }
 
     fn hide_hint(hwnd: HWND) {
@@ -1403,7 +1340,6 @@ mod win {
                 }
                 set_cursor();
             }
-            Some(Step::Kept) => sync_kept(),
             Some(Step::Done(outcome)) => {
                 unsafe {
                     let _ = ReleaseCapture();
@@ -1588,14 +1524,14 @@ mod tests {
         assert_eq!(label_text(&r, true, false, 0), "812 × 430  ·  Copy");
         assert_eq!(label_text(&r, false, true, 0), "812 × 430  ·  Another");
         assert_eq!(label_text(&r, true, true, 0), "812 × 430  ·  Copy", "Ctrl wins");
-        // With shots kept: how many go to Chat as you let go, or another with Shift (Ctrl does nothing more).
+        // With shots waiting on the bar: how many go to Chat as you let go, or another with Shift (Ctrl does nothing more).
         assert_eq!(label_text(&r, false, false, 2), "812 × 430  ·  3 to Chat");
         assert_eq!(label_text(&r, true, true, 2), "812 × 430  ·  Another");
         assert_eq!(label_text(&r, false, true, MAX_KEPT - 1), format!("812 × 430  ·  {MAX_KEPT} to Chat"), "the last one allowed");
         assert_eq!(hint_text(false), HINT);
         assert_eq!(hint_text(true), WINDOW_HINT);
-        assert_eq!(kept_hint(1), "1 taken  ·  Snip the next (Shift for more)  ·  Enter to finish");
-        assert_eq!(kept_hint(MAX_KEPT - 1), format!("{} taken  ·  Snip the last one  ·  Enter to finish", MAX_KEPT - 1));
+        assert_eq!(waiting_hint(1), "1 waiting  ·  Drag to snip the next  ·  Shift for more  ·  Esc to cancel");
+        assert_eq!(waiting_hint(MAX_KEPT - 1), format!("{} waiting  ·  Snip the last one  ·  Esc to cancel", MAX_KEPT - 1));
     }
 
     /// The e2e suite's two fake monitors, and two windows on the first: a
@@ -1610,16 +1546,8 @@ mod tests {
 
     fn snipped(step: Step) -> (Rect, Kind, Action) {
         match step {
-            Step::Done(Outcome::Snipped { rect, kind, action, kept }) if kept.is_empty() => (rect, kind, action),
+            Step::Done(Outcome::Snipped { rect, kind, action }) => (rect, kind, action),
             other => panic!("not one snip: {other:?}"),
-        }
-    }
-
-    /// A finished snip's shots, in order (those kept, then the last), and what for.
-    fn shots(step: Step) -> (Vec<Rect>, Action) {
-        match step {
-            Step::Done(Outcome::Snipped { rect, action, kept, .. }) => (kept.iter().map(|(r, _)| *r).chain(std::iter::once(rect)).collect(), action),
-            other => panic!("not a snip: {other:?}"),
         }
     }
 
@@ -1631,63 +1559,45 @@ mod tests {
     }
 
     #[test]
-    fn shift_as_you_let_go_keeps_it_and_snips_another_then_they_all_go_to_chat() {
-        // Shift: kept, the overlay waits; let go without it: done, every one in order, for Chat.
+    fn shift_as_you_let_go_puts_it_on_the_bar_and_the_next_snip_sends_them_all() {
+        // Shift: onto the bar's tray, the overlay done (the screen live again for the next).
         let mut s = select();
-        assert_eq!(drag(&mut s, (40, 40), (240, 140), true), Step::Kept);
-        assert_eq!(s.kept, [(Rect::new(40, 40, 200, 100), Kind::Box)]);
-        assert_eq!(s.target(), None, "the next box starts afresh");
-        // A click with Shift: the whole monitor, kept too (here the second one).
-        assert_eq!(drag(&mut s, (1500, 100), (1500, 100), true), Step::Kept);
-        assert_eq!(s.kept[1], (Rect::new(1280, 0, 960, 540), Kind::Monitor));
-        assert_eq!(shots(drag(&mut s, (300, 300), (500, 400), false)), (vec![Rect::new(40, 40, 200, 100), Rect::new(1280, 0, 960, 540), Rect::new(300, 300, 200, 100)], Action::Chat));
-        assert!(s.kept.is_empty());
-
-        // Once one's kept the snip is Chat's: Ctrl as you let go doesn't copy, Ctrl+C / Ctrl+S do nothing.
+        assert_eq!(snipped(drag(&mut s, (40, 40), (240, 140), true)), (Rect::new(40, 40, 200, 100), Kind::Box, Action::Keep));
+        // A click with Shift: the whole monitor, onto the bar too.
         let mut s = select();
-        drag(&mut s, (40, 40), (240, 140), true);
-        s.pressed((300, 300));
-        s.moved((500, 400), true, false);
-        assert_eq!(s.key(Key::Copy), Step::Nothing);
-        assert_eq!(s.key(Key::Save), Step::Nothing);
-        assert_eq!(shots(s.released((500, 400), true, false)).1, Action::Chat);
-        // Ctrl and Shift together, nothing kept yet: Ctrl wins (a copy), as before.
+        assert_eq!(snipped(drag(&mut s, (1500, 100), (1500, 100), true)), (Rect::new(1280, 0, 960, 540), Kind::Monitor, Action::Keep));
+        // Nothing waiting, let go without Shift: Chat, as ever; Ctrl and Shift together: Ctrl wins (a copy).
+        assert_eq!(snipped(drag(&mut select(), (40, 40), (240, 140), false)).2, Action::Chat);
         let mut s = select();
         s.pressed((40, 40));
         assert_eq!(snipped(s.released((240, 140), true, true)).2, Action::Copy);
 
-        // Enter: what's lit joins them; nothing lit, just them. Esc, or any other end: the ones kept.
-        let mut s = select();
-        drag(&mut s, (40, 40), (240, 140), true);
+        // Shots waiting on the bar: let go without Shift, for Chat with them; with it, onto the bar again.
+        let waiting = |n: usize| {
+            let mut s = select();
+            s.waiting = n;
+            s
+        };
+        assert_eq!(snipped(drag(&mut waiting(2), (300, 300), (500, 400), false)).2, Action::Chat);
+        assert_eq!(snipped(drag(&mut waiting(2), (300, 300), (500, 400), true)).2, Action::Keep);
+        // …and the snip is Chat's: Ctrl as you let go doesn't copy, Ctrl+C / Ctrl+S do nothing.
+        let mut s = waiting(1);
+        s.pressed((300, 300));
+        s.moved((500, 400), true, false);
+        assert_eq!(s.key(Key::Copy), Step::Nothing);
+        assert_eq!(s.key(Key::Save), Step::Nothing);
+        assert_eq!(snipped(s.released((500, 400), true, false)).2, Action::Chat);
+        // Enter: what's lit (or the monitor under the pointer) goes to Chat with them.
+        let mut s = waiting(1);
         s.pressed((300, 300));
         s.moved((500, 400), false, false);
-        assert_eq!(shots(s.key(Key::Enter)).0.len(), 2);
-        let mut s = select();
-        drag(&mut s, (40, 40), (240, 140), true);
-        drag(&mut s, (300, 300), (500, 400), true);
-        assert_eq!(shots(s.key(Key::Enter)), (vec![Rect::new(40, 40, 200, 100), Rect::new(300, 300, 200, 100)], Action::Chat));
-        let mut s = select();
-        drag(&mut s, (40, 40), (240, 140), true);
-        assert_eq!(shots(s.key(Key::Escape)), (vec![Rect::new(40, 40, 200, 100)], Action::Chat));
-        let mut s = select();
-        drag(&mut s, (40, 40), (240, 140), true);
-        assert!(matches!(s.ended("another app"), Outcome::Snipped { action: Action::Chat, .. }));
-        // Nothing kept: those cancel, as ever.
-        assert_eq!(select().ended("another app"), Outcome::Cancelled("another app"));
-
-        // A twitch keeps nothing; the kept stay.
-        let mut s = select();
-        drag(&mut s, (40, 40), (240, 140), true);
-        assert_eq!(drag(&mut s, (300, 300), (302, 400), true), Step::Redraw);
-        assert_eq!(s.kept.len(), 1);
-
-        // The last one allowed ends it, Shift or not.
-        let mut s = select();
-        for i in 0..MAX_KEPT - 1 {
-            let x = 20 + (i % 10) as i32 * 60;
-            assert_eq!(drag(&mut s, (x, 20), (x + 50, 70), true), Step::Kept, "shot {}", i + 1);
-        }
-        assert_eq!(shots(drag(&mut s, (20, 300), (120, 400), true)).0.len(), MAX_KEPT);
+        assert_eq!(snipped(s.key(Key::Enter)), (Rect::new(300, 300, 200, 100), Kind::Box, Action::Chat));
+        // Esc cancels this snip only (the bar keeps the ones waiting).
+        assert_eq!(waiting(3).key(Key::Escape), Step::Done(Outcome::Cancelled("escape")));
+        // A twitch takes nothing.
+        assert_eq!(drag(&mut waiting(1), (300, 300), (302, 400), true), Step::Redraw);
+        // The last one allowed goes to Chat with them, Shift or not.
+        assert_eq!(snipped(drag(&mut waiting(MAX_KEPT - 1), (20, 300), (120, 400), true)).2, Action::Chat);
     }
 
     #[test]

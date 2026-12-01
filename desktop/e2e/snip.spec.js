@@ -12,8 +12,10 @@
 //
 // - The shortcut's snip lands in a new chat: the screenshot in the message
 //   box, the caret there, the three prompts; its pixels exact (the HDR one).
-// - Enter on an empty box asks "What's this?" with an `image_url` part; the
-//   question keeps the screenshot as an id in chats.json (no pixels there).
+// - Enter on an empty box sends the screenshot by itself, an `image_url` part
+//   and no words made up for it (1 Dec 2026: "What's this?" is gone); the
+//   question keeps the screenshot as an id in chats.json (no pixels there),
+//   its new chat named "Screenshot".
 // - The prompts send in one tap; a snip on the 150 % monitor is exact too.
 // - Esc, right-click and a plain click snip nothing.
 // - The conversation open in Chat gets the snip.
@@ -36,8 +38,11 @@
 //   box dragged from one monitor into the other is put together from both
 //   (black where neither is).
 // - Ctrl as you let go (or Ctrl+C) copies, Ctrl+S saves: nothing goes to
-//   Chat. (Shift saved until 14 Nov 2026; now it keeps the shot and snips
-//   another: several land in Chat together.) The copy lands on a pretend clipboard (the real one is
+//   Chat. (Shift saved until 14 Nov 2026.) Shift as you let go puts the shot
+//   on the bar's tray and the overlay goes (1 Dec 2026: the screen live again,
+//   each next snip a fresh capture); the next let go without it, or the
+//   tray's Send to Chat, puts them all in Chat together, in order; a shot's ✕
+//   and the tray's ✕ drop them. The copy lands on a pretend clipboard (the real one is
 //   never touched here; the robot tests use it); the save at a path the test
 //   names (Windows' dialog never opens).
 // - A chat screenshot's right-click menu copies or saves it.
@@ -196,7 +201,7 @@ test('a snip from the shortcut lands in a new chat: the screenshot in the box, t
   await shot(main, '01-snip-in-the-box');
 });
 
-test('Enter on an empty box asks "What\'s this?" with the screenshot, kept as an id', async ({ yap, main, fakeLlm, shot }) => {
+test('Enter on an empty box sends the screenshot by itself, no words made up, kept as an id', async ({ yap, main, fakeLlm, shot }) => {
   const before = fakeLlm.requests.length;
   // A screenshot waits in the box (the first test's, kept while Home
   // showed; a fresh one if this test runs alone).
@@ -209,23 +214,32 @@ test('Enter on an empty box asks "What\'s this?" with the screenshot, kept as an
   const waiting = await last(yap);
   await box(main).press('Enter');
   await expect(main.locator('.cbubble.user .shots img')).toBeVisible();
-  await expect(main.locator('.cbubble.user').last()).toContainText("What's this?");
+  // No words in its bubble: just the picture (1 Dec 2026, the maintainer: no "What's this?" made up).
+  await expect(main.locator('.cbubble.user').last().getByTestId('chat-question-text')).toHaveCount(0);
   await expect(main.locator('.cbubble.assistant').last()).toContainText('OK');
   await expect(attachments(main)).toBeHidden();
   const asked = fakeLlm.requests.slice(before).find((r) => r.images?.length);
   expect(asked, 'a request with the screenshot').toBeTruthy();
-  expect(asked.user).toContain("What's this?");
+  expect(asked.user ?? '').not.toContain("What's this");
   expect(asked.images).toHaveLength(1);
   const sent = readDataUrl(asked.images[0]);
   expect([sent.width, sent.height]).toEqual([200, 100]);
   expect(worstError(sent, GREY)).toBeLessThanOrEqual(1);
-  // The question as Groq gets it: the image part first, then the text.
+  // The question as Groq gets it: the image part first; any text after it is Yap's context, never empty, never
+  // made-up words.
   const q = asked.messages.filter((m) => m.role === 'user').at(-1);
   expect(q.content[0].type).toBe('image_url');
-  expect(q.content.at(-1).type).toBe('text');
+  for (const p of q.content.filter((p) => p.type === 'text')) {
+    expect(p.text.trim()).not.toBe('');
+    expect(p.text).not.toContain("What's this");
+  }
   // chats.json: the id and size, never the pixels.
   await expectStore(yap, 'chats.json', (s) =>
-    s.conversations.some((c) => c.messages.some((m) => m.images?.[0]?.id === waiting.image.id && m.images[0].w === 200))
+    s.conversations.some((c) => c.messages.some((m) => m.images?.[0]?.id === waiting.image.id && m.images[0].w === 200 && !m.text))
+  );
+  // Its new chat is named after what it carried.
+  await expectStore(yap, 'chats.json', (s) =>
+    s.conversations.some((c) => c.title === 'Screenshot' && c.messages.some((m) => m.images?.[0]?.id === waiting.image.id))
   );
   const raw = fs.readFileSync(path.join(yap.dataDir, 'chats.json'), 'utf8');
   expect(raw).not.toContain('base64');
@@ -718,47 +732,79 @@ test('Ctrl as you let go copies, Ctrl+S saves — nothing goes to Chat', async (
   await expect(sidebar(main).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
-test('Shift as you let go keeps it and snips another: they all land in Chat together, in order; Esc sends the ones kept', async ({ yap, main, shot }) => {
+test('Shift as you let go puts it on the bar and the screen is live again: each next snip is fresh, and they all land in Chat together, in order', async ({ yap, main, shot }) => {
   await clearBox(main);
   await openView(main, 'Home');
+  const bar = yap.overlay;
+  const tray = async () => (await yap.invoke('bar_status')).snips.map((s) => s.id);
+  const shift = (screen, [x0, y0], [x1, y1]) => snipBy(yap, screen, [{ kind: 'down', x: x0, y: y0 }, { kind: 'up', x: x1, y: y1, shift: true }]);
+  // The grey block, Shift held as it's let go: onto the bar's tray — the overlay goes (the screen live again), nothing in Chat yet.
   await startSnip(yap);
-  // The grey block, Shift held as it's let go: kept — the overlay stays up, nothing lands yet.
-  await yap.invoke('e2e_snip_input', { screen: 0, events: [{ kind: 'down', x: 40, y: 40 }, { kind: 'up', x: 240, y: 140, shift: true }] });
-  await main.waitForTimeout(400);
-  expect((await last(yap)).outcome).toBe('selecting');
-  // The red block on the second monitor, Shift again; then the dark block, let go without it: done.
-  await yap.invoke('e2e_snip_input', { screen: 1, events: [{ kind: 'down', x: 460, y: 140 }, { kind: 'up', x: 260, y: 40, shift: true }] });
-  await main.waitForTimeout(200);
-  expect((await last(yap)).outcome).toBe('selecting');
+  const first = await shift(0, [40, 40], [240, 140]);
+  expect(first).toMatchObject({ action: 'keep', kind: 'box' });
+  expect(await tray()).toEqual([first.image.id]);
+  expect(await waitingIds(yap)).toEqual([]);
+  await expect(bar.getByTestId('bar-snips')).toBeVisible();
+  await expect(bar.getByTestId('bar-snip')).toHaveCount(1);
+  await expect(bar.getByTestId('bar-snips-count')).toHaveText('1 screenshot');
+  // The next is a fresh capture (startSnip takes the fake monitors again), the red block on the second monitor, Shift again.
+  await startSnip(yap);
+  const second = await shift(1, [460, 140], [260, 40]);
+  expect(second.action).toBe('keep');
+  expect(await tray()).toEqual([first.image.id, second.image.id]);
+  await expect(bar.getByTestId('bar-snip')).toHaveCount(2);
+  await expect(bar.getByTestId('bar-snips-count')).toHaveText('2 screenshots');
+  await shot(bar, '40-two-snips-waiting-on-the-bar');
+  // The dark block let go without it: all three land in Chat together, in order, each exact; the tray empties.
+  await startSnip(yap);
   const done = await snipBy(yap, 0, [
     { kind: 'down', x: 40, y: 160 },
     { kind: 'up', x: 240, y: 260 },
   ]);
   expect(done).toMatchObject({ action: 'chat', kind: 'box' });
-  expect(done.images).toHaveLength(3);
-  expect(done.image.id).toBe(done.images[2].id);
-  // In the order they were taken, each exact.
+  expect(done.images.map((i) => i.id)).toEqual([first.image.id, second.image.id, done.image.id]);
   const pixels = done.images.map((i) => readPng(fs.readFileSync(imageFile(yap, i.id))));
   expect(worstError(pixels[0], GREY)).toBeLessThanOrEqual(1);
   expect(worstError(pixels[1], RED)).toBeLessThanOrEqual(1);
   expect(worstError(pixels[2], DARK)).toBeLessThanOrEqual(1);
-  // All three in Chat's message box, together.
+  expect(await tray()).toEqual([]);
+  await expect(bar.getByTestId('bar-snips')).toHaveCount(0);
   await inChat(main);
   await expect(attachments(main).getByRole('button', { name: /^Screenshot,/ })).toHaveCount(3);
-  await shot(main, '40-three-snips-at-once');
+  await shot(main, '41-three-snips-in-chat');
 
-  // Esc with one kept: that one lands (a snip taken is never lost).
+  // Esc with shots waiting cancels that snip only: they stay on the bar, and its Send to Chat puts them in the box.
   await clearBox(main);
   await openView(main, 'Home');
   await startSnip(yap);
-  await yap.invoke('e2e_snip_input', { screen: 0, events: [{ kind: 'down', x: 40, y: 40 }, { kind: 'up', x: 240, y: 140, shift: true }] });
-  const esc = await snipBy(yap, 0, [{ kind: 'esc' }]);
-  expect(esc.images).toHaveLength(1);
+  const kept = await shift(0, [40, 40], [240, 140]);
+  await startSnip(yap);
+  await yap.invoke('e2e_snip_input', { screen: 0, events: [{ kind: 'esc' }] });
+  await expect.poll(async () => (await last(yap))?.outcome).toBe('cancelled');
+  expect(await tray()).toEqual([kept.image.id]);
+  await yap.invoke('bar_action', { action: 'snip-send' });
+  await expect.poll(() => waitingIds(yap)).toEqual([kept.image.id]);
+  expect(await tray()).toEqual([]);
   await inChat(main);
   await expect(attachments(main).getByRole('button', { name: /^Screenshot,/ })).toHaveCount(1);
-  // Nothing kept, Esc cancels as ever.
+
+  // A shot's own ✕ drops it, the tray's ✕ all of them: their files deleted, nothing in Chat.
   await clearBox(main);
   await openView(main, 'Home');
+  await startSnip(yap);
+  const a = (await shift(0, [40, 40], [240, 140])).image.id;
+  await startSnip(yap);
+  const b = (await shift(0, [40, 160], [240, 260])).image.id;
+  await yap.invoke('bar_action', { action: `snip-remove:${a}` });
+  expect(await tray()).toEqual([b]);
+  expect(fs.existsSync(imageFile(yap, a))).toBe(false);
+  await expect(bar.getByTestId('bar-snip')).toHaveCount(1);
+  await yap.invoke('bar_action', { action: 'snip-clear' });
+  expect(await tray()).toEqual([]);
+  expect(fs.existsSync(imageFile(yap, b))).toBe(false);
+  await expect(bar.getByTestId('bar-snips')).toHaveCount(0);
+  expect(await waitingIds(yap)).toEqual([]);
+  // Nothing waiting, Esc cancels as ever.
   await startSnip(yap);
   await yap.invoke('e2e_snip_input', { screen: 0, events: [{ kind: 'esc' }] });
   await expect.poll(async () => (await last(yap))?.outcome).toBe('cancelled');
