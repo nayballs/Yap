@@ -76,6 +76,8 @@
     agent: FEATURE_NAME,
     // A routine ran by itself (chat/routines.rs).
     routine: 'Routine',
+    // Your Claude plan signed out (Sign in again) or back (ai/claude_plan/sign_in.rs).
+    plan: 'Claude plan',
   };
   const answer = $derived(card.style === 'answer');
   const chip = $derived(card.chip ?? CHIPS[card.icon] ?? null);
@@ -128,7 +130,7 @@
       {:else if card.icon === 'routine'}
         <!-- A clock coming round: a Skill that runs by itself. -->
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v4h-4" /><path d="M12 8v4l2.5 1.5" /></svg>
-      {:else if card.icon === 'assistant'}
+      {:else if card.icon === 'assistant' || card.icon === 'plan'}
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.5 3.9 1.6 6.4 3.1 7.9 1.5 1.5 4 2.6 6.4 3.1-2.4.5-4.9 1.6-6.4 3.1-1.5 1.5-2.6 4-3.1 6.9-.5-2.9-1.6-5.4-3.1-6.9-1.5-1.5-4-2.6-6.9-3.1 2.9-.5 5.4-1.6 6.9-3.1 1.5-1.5 2.6-4 3.1-7.9z" /></svg>
       {/if}
       {chip}

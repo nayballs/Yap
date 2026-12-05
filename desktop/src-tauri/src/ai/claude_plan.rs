@@ -34,6 +34,11 @@
 //!   way, Claude Code won't start): the scope's opt-in "use my API key"
 //!   sends that call once to the Anthropic key ([`fallback_key`]); else the
 //!   call fails as any does (cleanup: the words as said).
+//! - **Signed out, said wherever you are** ([`sign_in`], 5 Dec 2026): a run
+//!   that says it isn't signed in has Claude Code asked again at once; the
+//!   plan going off for it raises "Your Claude plan is signed out" with
+//!   Sign in again (Claude Code's own `claude auth login`, watched until
+//!   it's done), and "Your Claude plan is back" after.
 //! - **Plan usage limits** ([`usage`]): where the plan's limits stand
 //!   (Claude Code's own `get_usage`), for Chat's usage ring and Settings'
 //!   card; kept in memory only.
@@ -43,6 +48,7 @@
 pub mod map;
 pub mod oneshot;
 pub mod sessions;
+pub mod sign_in;
 pub mod spare;
 pub mod usage;
 
@@ -332,6 +338,8 @@ pub fn sync(s: &cli::Status) {
             Ok(())
         }
     });
+    // Signed out: said wherever the person is, with Sign in again; back on after that: said too.
+    sign_in::changed(app, on, s);
 }
 
 /// **Claude Code on this PC, for the plan** (Settings' card, Chat's
@@ -351,11 +359,12 @@ pub async fn claude_plan_status(refresh: Option<bool>) -> Status {
 }
 
 /// **Sign in**: Claude Code's own sign-in (`claude auth login`) in a
-/// terminal the person owns. The card asks again when the window gets the
-/// focus back.
+/// terminal the person owns, watched until it's done ([`sign_in::start`]:
+/// the plan back on by itself). The card asks again too when the window
+/// gets the focus back.
 #[tauri::command]
 pub async fn claude_plan_sign_in() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(cli::open_sign_in).await.unwrap_or_else(|_| Err("Couldn't open the sign-in.".into()))
+    tauri::async_runtime::spawn_blocking(sign_in::start).await.unwrap_or_else(|_| Err("Couldn't open the sign-in.".into()))
 }
 
 /// The plan's curated models, as the model catalogue lists a provider's

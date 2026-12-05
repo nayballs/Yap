@@ -24,7 +24,7 @@
 // "alert" (ui/noticePolicy.js): never held behind a dictation.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { toast } from '../ui/toast.svelte.js';
+import { toast, dismiss } from '../ui/toast.svelte.js';
 
 // "assistant": the Voice Assistant has no AI model, or couldn't answer
 // (chat/assistant.rs), with Open settings → Language Models.
@@ -34,7 +34,15 @@ import { toast } from '../ui/toast.svelte.js';
 // "snip": Snip to Chat couldn't start or save (snip.rs).
 // "save": a save that failed by itself, with Try again, and "Saved" after it
 // (shell/saving.rs; a command's failed save is saveErrors.js's toast).
-const CHIPS = { clipboard: 'Paste', mic: 'Microphone', call: 'Calls', assistant: 'Voice Assistant', commands: 'Commands', notes: 'Meetings', settings: 'Settings', snip: 'Snip to Chat', save: 'Saving' };
+// "plan": your Claude plan signed out (Sign in again), back, or the sign-in wouldn't open
+// (ai/claude_plan/sign_in.rs).
+const CHIPS = { clipboard: 'Paste', mic: 'Microphone', call: 'Calls', assistant: 'Voice Assistant', commands: 'Commands', notes: 'Meetings', settings: 'Settings', snip: 'Snip to Chat', save: 'Saving', plan: 'Claude plan' };
+
+// A newer alert that makes an older one stale takes its place, on screen or waiting: "Your Claude plan is
+// back" the "signed out" one (Rust drops the bar's card the same way: ai/claude_plan/sign_in.rs).
+const REPLACES = { planSignedIn: 'planSignedOut' };
+/** The toast each alert kind put up last (for REPLACES). */
+const shownByKind = new Map();
 
 let started = false;
 
@@ -47,7 +55,12 @@ export function initAlerts() {
 
 function show(a) {
   if (!a?.title) return;
-  toast({
+  const stale = REPLACES[a.kind];
+  if (stale && shownByKind.has(stale)) {
+    dismiss(shownByKind.get(stale));
+    shownByKind.delete(stale);
+  }
+  const id = toast({
     // An alert (a test run's staged notices may name another kind).
     kind: a.level || 'alert',
     title: a.title,
@@ -62,4 +75,5 @@ function show(a) {
         }
       : null,
   });
+  if (a.kind) shownByKind.set(a.kind, id);
 }

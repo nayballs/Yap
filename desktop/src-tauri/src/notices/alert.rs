@@ -60,7 +60,8 @@ pub struct Action {
     /// What [`act`] does: [`OPEN_MIC_SETTINGS`], [`STOP_ASKING_CALLS`],
     /// [`ASK_ABOUT_CALLS`], [`OPEN_AI_SETTINGS`], [`OPEN_VOICE_SETTINGS`],
     /// [`SHOW_OLD_SETTINGS`], [`OPEN_MIC_ORDER`], `saving::RETRY` (Try again),
-    /// `cap::RECOVER` (Recover text).
+    /// `cap::RECOVER` (Recover text), `claude_plan::sign_in::SIGN_IN` (Sign in
+    /// again).
     pub id: &'static str,
     pub label: &'static str,
 }
@@ -83,12 +84,15 @@ pub struct Alert {
     /// (`dictation/command_screen.rs`: a Command needs the window in front
     /// and its model is a cloud one, asked once) | "lastTranscript" (`last.rs`: "Copied your last dictation",
     /// shown with [`confirm`]) | "windowsRestarted" (`shell/webview_gone.rs`:
-    /// Yap restarted after WebView2 stopped, with [`confirm`]):
+    /// Yap restarted after WebView2 stopped, with [`confirm`]) |
+    /// "planSignedOut" / "planSignedIn" / "planSignInFailed"
+    /// (`ai/claude_plan/sign_in.rs`: Claude Code's sign-in ended, Sign in
+    /// again; back; the sign-in wouldn't open):
     /// the bar card's id, the Windows notification's tag (a newer one
     /// replaces it) and its rule in `policy.rs`.
     pub kind: &'static str,
     /// The chip's glyph: "clipboard" | "mic" | "call" | "assistant" | "commands" |
-    /// "settings" | "save".
+    /// "settings" | "save" | "plan" (your Claude plan).
     pub icon: &'static str,
     pub title: String,
     pub body: String,
@@ -253,6 +257,7 @@ pub fn act(app: &AppHandle, action: &str) {
         }
         SHOW_OLD_SETTINGS => crate::config::show_old_file(app),
         SHOW_SNIP => crate::snip::copy_save::show_saved(app),
+        crate::ai::claude_plan::sign_in::SIGN_IN => crate::ai::claude_plan::sign_in::start_from_notice(app),
         ALLOW_SCREEN_CLOUD => crate::chat::assistant::screen::allow_cloud(),
         ALLOW_COMMANDS_SCREEN_CLOUD => crate::dictation::command_screen::allow_cloud(app),
         crate::shell::saving::RETRY => crate::shell::saving::retry_soon(app),

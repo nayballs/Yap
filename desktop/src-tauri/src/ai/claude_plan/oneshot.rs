@@ -330,13 +330,8 @@ pub(crate) async fn post(base_url: &str, model: &str, messages: &Value, timeout:
                     super::usage::kept_from_call(&crate::ai::claude_code::usage::from_response(&c));
                 }
                 Event::Problem(p) => {
-                    if matches!(p, crate::ai::claude_code::events::Problem::NotSignedIn) {
-                        crate::ai::claude_code::cli::forget();
-                        super::spare::end_all("signed out");
-                        // The key store's marker follows (signed out: no
-                        // more calls start Claude Code until it's back).
-                        std::thread::spawn(|| super::sync(&crate::ai::claude_code::cli::refresh()));
-                    }
+                    // (Signed out: `claude_code::session` has Claude Code asked again, and the
+                    // key store's marker follows — no more calls start it until it's back.)
                     return Err(Failure::Plan(p.message()));
                 }
                 Event::Result(r) if r.is_error => {

@@ -152,7 +152,9 @@
 //!
 //! **`--version`** prints `2.1.296 (Claude Code)` (`YAP_FAKE_CLAUDE_VERSION`
 //! for another); **`auth status`** prints a signed-in status
-//! (`YAP_FAKE_CLAUDE_LOGGED_IN=0`: signed out, exit 1); **`auth login`**
+//! (`YAP_FAKE_CLAUDE_LOGGED_IN=0`: signed out, exit 1;
+//! `YAP_FAKE_CLAUDE_SIGNED_IN_FILE=<path>`: signed in while that file is
+//! there, so a test signs out and in again); **`auth login`**
 //! says it signed in. Example scripts: `fixtures/fake/`; every recording in
 //! `fixtures/<version>/` replays too.
 
@@ -179,7 +181,12 @@ pub fn main(args: Vec<String>) -> i32 {
     if claude_args.first().is_some_and(|a| a == "auth") {
         return match claude_args.get(1).map(String::as_str) {
             Some("status") => {
-                let signed_in = std::env::var("YAP_FAKE_CLAUDE_LOGGED_IN").map_or(true, |v| v.trim() != "0");
+                // (`YAP_FAKE_CLAUDE_SIGNED_IN_FILE`: signed in while that file is there — a test signs
+                // out and in again partway through.)
+                let signed_in = match std::env::var("YAP_FAKE_CLAUDE_SIGNED_IN_FILE") {
+                    Ok(f) if !f.trim().is_empty() => std::path::Path::new(f.trim()).exists(),
+                    _ => std::env::var("YAP_FAKE_CLAUDE_LOGGED_IN").map_or(true, |v| v.trim() != "0"),
+                };
                 let method = if signed_in { "claude.ai" } else { "none" };
                 println!("{}", json!({"loggedIn": signed_in, "authMethod": method, "apiProvider": "firstParty"}));
                 if signed_in {
