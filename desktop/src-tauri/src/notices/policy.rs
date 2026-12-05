@@ -175,6 +175,14 @@ pub fn rule(kind: &str) -> Rule {
         // dictation went without its cleanup — once, and not again within
         // ten minutes.
         "aiModelFailed" => Rule { cooldown_ms: 10 * MIN, ..alert },
+        // "Your Claude plan is signed out" (ai/claude_plan/sign_in.rs, with
+        // Sign in again): never dropped — Chat, the Voice Assistant and
+        // cleanup are off it until it's done — but never over a dictation,
+        // and not twice in ten minutes. "Couldn't open the sign-in": the
+        // answer to the press. "Your Claude plan is back": a quiet note.
+        "planSignedOut" => Rule { hold_dictation: true, max_wait_ms: None, cooldown_ms: 10 * MIN, ..alert },
+        "planSignInFailed" => alert,
+        "planSignedIn" => Rule { hold_dictation: true, max_wait_ms: Some(60_000), ..info },
         // "The Voice Assistant is off during meetings": the answer to a press
         // made during one, so it shows over the meeting, every press.
         "assistantMeetingOff" => Rule { hold_meeting: false, ..alert },

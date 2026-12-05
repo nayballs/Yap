@@ -987,6 +987,11 @@ fn read_events(shared: Arc<Shared>, stdout: std::process::ChildStdout, tx: Unbou
         // `Result` that's only an error is never read as an answer first.
         if let Some(problem) = classifier.feed(&event) {
             tracing::info!(pid = shared.pid, problem = problem_kind(&problem), "claude code: problem");
+            // Not signed in (any run: a chat's, an agent's, a one-shot's): Claude Code asked again
+            // at once, the plan's marker follows, and the person is told wherever they are.
+            if matches!(problem, Problem::NotSignedIn) {
+                crate::ai::claude_plan::sign_in::signed_out_seen();
+            }
             let _ = tx.send(Event::Problem(problem));
         }
         // Read on even with nobody listening: a full pipe would stall it.

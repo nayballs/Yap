@@ -2048,6 +2048,34 @@ person's own sign-in.
 - `claude_plan_status {refresh?}` (Settings' card, Chat's picker; it keeps
   the marker in step) and `claude_plan_sign_in`. `on_a_key`: signed in with a
   Console API key, which isn't a plan.
+- **Signed out, said wherever you are** (5 Dec 2026, `claude_plan/sign_in.rs`;
+  the maintainer, after Claude Code's sign-in ran out overnight: "I had no way
+  to tell this was the case from inside yap"). Claude Code's sign-in lasts a
+  while, then ends; Chat and Settings' card said so, but a question asked out
+  loud from another app, a dictation's cleanup and a Yap in the background
+  said nothing.
+  - **Noticed at once**: any Claude Code run that says it isn't signed in (a
+    Chat turn, an agent, a one-shot call: `claude_code::session` on
+    `Problem::NotSignedIn`) has Claude Code asked again now
+    (`signed_out_seen`, once in 10 s however many runs say it), its spares
+    ended; the marker follows (`sync`).
+  - **Said wherever the person is**: the marker going off because Claude Code
+    is found, new enough and signed out (never "not installed" or "too old":
+    Settings says those) raises "Your Claude plan is signed out" — Chat, the
+    Voice Assistant and AI cleanup can't use it — with **Sign in again**
+    (`notices/alert.rs`, kind `planSignedOut`, icon `plan`: a toast in the
+    main window, the bar's card, or a Windows notification; never over a
+    dictation, never dropped, not twice in ten minutes).
+  - **One click**: Sign in again (`alert_action "planSignIn"`), and Settings'
+    card's Sign in too (`claude_plan_sign_in`), open Claude Code's own
+    `claude auth login` in a terminal the person owns (`cli::open_sign_in`:
+    their browser approves it; Yap never signs in for them nor reads Claude
+    credentials) and watch Claude Code every 3 s for 10 minutes (`watch`):
+    signed in, the marker comes back by itself — no focus on Yap's window
+    needed — and "Your Claude plan is back" (`planSignedIn`, a quiet note)
+    says so after a notice said it was signed out.
+  - Tests: `sign_in::tests`; `claude-plan-signed-out-notice.spec.js` (the
+    stand-in's `YAP_FAKE_CLAUDE_SIGNED_IN_FILE` signs out and in partway).
 
 ### A Chat turn (`chat/turn/plan.rs`)
 
