@@ -2852,9 +2852,31 @@ what didn't was the person.
   commands changed), its name (and folder where two share a name), "New"
   for one it made and its lines added and removed from the log's diffs; a
   click opens a workspace file where its links open, one outside the
-  workspace the turn's changes; **View changes** with the turn's totals
-  opens the turn beside the chat (its tab at that turn: every diff). Past
-  six files, "Show N more". **Its report once**: a report written, then the
+  workspace the turn's changes at it; **View changes** with the turn's
+  totals opens **the Changes tab** (below). Past six files, "Show N more".
+- **The Changes tab** (2026-12-06, `ChangesTab.svelte`, `chatDoc`
+  `showChanges`, tab kind `changes`; the maintainer, of the turn's whole
+  record that View changes opened at first: "Do we need to have this?… Yes,
+  diffs only", and of the Claude app's own Changes pane, "this beautiful
+  diff viewer"): a turn's changes and nothing else, laid out as that pane
+  is from what the maintainer sees. Its bar: the workspace and its branch
+  ("AddOns › main", `code_chat_environment`), the files and the turn's
+  lines added and removed, the files' list (jump to one), fold or unfold
+  all, full width, close. Each file flat, one under another, its header
+  sticky while its diff scrolls: ⌄, name and folder, "New" / "By a
+  command", +/−, **viewed** (a circle that folds it, ticked), **open** (a
+  workspace file where its links open, at its first changed line) and ⋯
+  (Add to message — `@path` in the box —, Mark as viewed, then a file
+  link's own menu). Its diff: both line numbers (`core/agents.js`
+  `hunkRows`, from Claude Code's own patch), removed red and added green
+  with a bar down their edge, the replaced part of a changed line stronger,
+  its code in colour, a long line wrapped; "121 unmodified lines" between
+  the parts and above the first (`unmodifiedLines`: not expandable — Yap
+  keeps the patch, not the file as it was; Open shows the whole file). A
+  file a command made or changed has no diff Yap kept: said so. The
+  workspace's files first, then "Outside AddOns" (a scratch script). Steps,
+  commands and the to-do list stay in the thread; the turn's whole record
+  (AgentTab) is an agent's that Chat sent, from the Agent panel. **Its report once**: a report written, then the
   next-step box, then the report again reworded (Claude Code ends a turn
   with words) showed in the work and as the answer; the next-step box is
   now called before the final answer (`cards/next_step.rs`), and the work

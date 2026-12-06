@@ -58,7 +58,7 @@ import { newCodeChat, toSide } from './support/code-chats.js';
 import { writePng } from './support/png.js';
 import { startFakeWeb, FORT_JOY_URL, LEVELING_URL, BASKET_URL, BASKET_APP } from './support/fake-web.js';
 import { workingDirectly, worksDirectly, turnEnd, answeredAfter, plainReply, directLine, plainReport, runningLine, turnParts, notesAfter, workOf, turnPictures, todosIn, lastRead, cardPart, thoughtFor } from '../src/lib/core/agents.js';
-import { messageTurn, draftOf, directReport, turnChanges, changesTitle, timelineOf } from '../src/lib/core/agents.js';
+import { messageTurn, draftOf, directReport, turnChanges, changesTitle, timelineOf, hunkRows, unmodifiedLines } from '../src/lib/core/agents.js';
 import { picturesOnly } from '../src/lib/views/chat/shares.js';
 import { panelRows, panelGroups, panelTotals } from '../src/lib/core/agentPanel.js';
 import { workingLine } from '../src/lib/core/working.js';
@@ -929,21 +929,32 @@ test('a message typed in a Code chat on the plan goes straight to its session, a
   await expect(thread(main).getByTestId('chat-turn-changes').nth(1).getByTestId('chat-turn-change')).toHaveText([/^\s*minimap\.js\s*New\s*\+\d+\s*$/]);
   await expect(tab(main)).toHaveCount(0);
   await shot(main, '02-its-next-message-its-next-turn');
-  // View changes: that turn beside the chat, every file's diff.
+  // **View changes**: that turn's changes beside the chat, diffs only (ChangesTab, 6 Dec 2026, as the Claude app's):
+  // its file, both line numbers, the lines it added — never the turn's whole record.
   await thread(main).getByTestId('chat-turn-changes').nth(1).getByTestId('chat-turn-changes-view').click();
-  await expect(tab(main)).toBeVisible();
-  await expect(tab(main).locator('[data-testid="chat-agent-turn"][data-turn="2"]')).toHaveAttribute('data-open', 'true');
-  await expect(tab(main).locator('[data-testid="chat-agent-turn"][data-turn="2"]').getByTestId('chat-agent-file')).toHaveAttribute('data-file', 'minimap.js');
+  const diffs = main.getByTestId('chat-changes');
+  await expect(diffs).toBeVisible();
+  await expect(diffs).toHaveAttribute('data-turn', '2');
+  await expect(diffs.getByTestId('chat-changes-sum')).toHaveText(/^1 file\s*\+\d+\s*$/);
+  await expect(diffs.getByTestId('chat-changes-file')).toHaveCount(1);
+  await expect(diffs.getByTestId('chat-changes-file')).toHaveAttribute('data-file', 'minimap.js');
+  const added = diffs.getByTestId('chat-changes-diff').locator('.dl.add');
+  await expect(added.first()).toHaveAttribute('data-new', '1');
+  await expect(added.first()).toHaveAttribute('data-old', '');
+  await expect(tab(main)).toHaveCount(0);
+  await shot(main, '02b-view-changes');
+  // Viewed: the circle folds it, ticked.
+  await diffs.getByTestId('chat-changes-viewed').click();
+  await expect(diffs.getByTestId('chat-changes-file')).toHaveAttribute('data-open', 'false');
+  await expect(diffs.getByTestId('chat-changes-file')).toHaveAttribute('data-viewed', 'true');
+  await expect(diffs.getByTestId('chat-changes-diff')).toHaveCount(0);
+  await diffs.getByRole('button', { name: 'Close the panel' }).click();
 
-  // No line of its own above a turn that finished (6 Dec 2026): View changes opens that turn in its timeline —
-  // never a row of the panel: the chat's own turns are no agents.
+  // No line of its own above a turn that finished (6 Dec 2026). The chat's Agent panel (as /agents opens it) lists
+  // the agents at work for the chat — none sent here yet: the chat's own turns are no agents; the header adds up all
+  // the chat used.
   await expect(thread(main).getByTestId('chat-agent-pill')).toHaveCount(0);
-  await thread(main).getByTestId('chat-turn-changes').nth(1).getByTestId('chat-turn-changes-view').click();
-  await expect(tab(main)).toBeVisible();
-  await expect(tab(main).locator('.agentbody')).toHaveAttribute('data-view', 'timeline');
-  await expect(tab(main).locator('[data-testid="chat-agent-turn"][data-turn="2"]')).toHaveAttribute('data-open', 'true');
-  // Back: the panel lists the agents at work for the chat — none sent here yet; the header adds up all the chat used.
-  await tab(main).getByTestId('chat-agent-back').click();
+  await yap.invoke('plugin:event|emit', { event: 'yap-agent-open', payload: { id: agent.id, conversation: done.conversation } });
   await expect(tab(main).getByTestId('chat-agent-panel')).toBeVisible();
   await expect(tab(main).getByTestId('chat-agent-row')).toHaveCount(0);
   await expect(tab(main).getByTestId('chat-agent-panel-empty')).toHaveText('No agents yet. Claude sends one when part of the work needs it.');
@@ -987,11 +998,9 @@ test('the chat’s own Claude is no agent: “Thinking”, no tab, “Claude is 
   await expect(thread(main).getByTestId('chat-lead')).toHaveCount(0);
   await expect(tab(main)).toHaveCount(0);
 
-  // **The helper it sent is the agent**: in the panel, a row of its own — what it was asked, how many steps it
-  // took, opening to them. (Its turn changed a file: View changes opens the turn's timeline; Back, the panel.)
-  await thread(main).getByTestId('chat-turn-changes-view').first().click();
-  await expect(tab(main).locator('.agentbody')).toHaveAttribute('data-view', 'timeline');
-  await tab(main).getByTestId('chat-agent-back').click();
+  // **The helper it sent is the agent**: in the panel (as /agents opens it), a row of its own — what it was asked,
+  // how many steps it took, opening to them.
+  await yap.invoke('plugin:event|emit', { event: 'yap-agent-open', payload: { id: agent.id, conversation: done.conversation } });
   const rows = tab(main).getByTestId('chat-agent-row');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toHaveAttribute('data-kind', 'helper');
@@ -1159,6 +1168,93 @@ test('the Agent panel: a helper sent in the background is under Running while it
   await taskView(main).getByRole('button', { name: 'Close the panel' }).click();
 });
 
+/** A turn that reworks beds.js in two places (a line taken out, lines added) and writes a new legend.md. */
+const BEDS_DONE = 'Done. The beds are reworked and there is a legend.';
+const BEDS_AFTER = `${Array.from({ length: 11 }, (_, i) => `// bed note ${i + 1}`).join('\n')}\nconst beds = [\n  { name: 'North border', size: 6 },\n  { name: 'Herb spiral', size: 2 },\n];\n`;
+const LEGEND_MD = '# Legend\n\n- Green: watered today\n- Brown: needs water\n';
+const BEDS_REWORK = [
+  { _wait_user: true },
+  { _dump_args: ARGS },
+  init(),
+  said('b1', [{ type: 'tool_use', id: 'toolu_beds', name: 'Edit', input: { file_path: '{{cwd}}\\beds.js', old_string: "{ name: 'North', size: 4 },", new_string: "{ name: 'North border', size: 6 },\n  { name: 'Herb spiral', size: 2 }," } }]),
+  { _hook: { event: 'PreToolUse', input: { tool_name: 'Edit', tool_use_id: 'toolu_beds', tool_input: { file_path: 'beds.js' } } } },
+  { _write_file: { path: 'beds.js', text: BEDS_AFTER } },
+  {
+    type: 'user',
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_beds', content: 'The file beds.js has been updated.' }] },
+    tool_use_result: {
+      filePath: 'beds.js',
+      structuredPatch: [
+        { oldStart: 12, oldLines: 3, newStart: 12, newLines: 4, lines: [' const beds = [', "-  { name: 'North', size: 4 },", "+  { name: 'North border', size: 6 },", "+  { name: 'Herb spiral', size: 2 },", ' ];'] },
+        { oldStart: 40, oldLines: 3, newStart: 41, newLines: 3, lines: [' export function water(bed) {', '-  return bed.size * 2;', '+  return bed.size * 3;', ' }'] },
+      ],
+      userModified: false,
+      replaceAll: false,
+    },
+    parent_tool_use_id: null,
+    session_id: '{{session_id}}',
+  },
+  said('b2', [{ type: 'tool_use', id: 'toolu_leg', name: 'Write', input: { file_path: '{{cwd}}\\legend.md', content: LEGEND_MD } }]),
+  { _hook: { event: 'PreToolUse', input: { tool_name: 'Write', tool_use_id: 'toolu_leg', tool_input: { file_path: 'legend.md' } } } },
+  { _write_file: { path: 'legend.md', text: LEGEND_MD } },
+  toolResult('toolu_leg', 'File created successfully at: legend.md'),
+  said('b3', [{ type: 'text', text: BEDS_DONE }], 'end_turn'),
+  result(BEDS_DONE, 0.04),
+  { _wait_user: true },
+];
+
+test('View changes: the turn’s diffs only, as the Claude app’s viewer — both line numbers, the lines left alone, viewed, open', async ({ yap, main, shot }) => {
+  await script(yap, BEDS_REWORK, 'beds-rework');
+  const before = (await agents(yap)).length;
+  await codeChat(main);
+  await send(main, 'Rework the beds and add a legend.');
+  const agent = await newAgent(yap, before);
+  await ended(yap, agent.id);
+  await expect(thread(main).locator('.cbubble.assistant').last()).toHaveText(BEDS_DONE);
+  const box = thread(main).getByTestId('chat-turn-changes').last();
+  await expect(box.locator('.chead')).toHaveText('Edited 2 files');
+  await box.getByTestId('chat-turn-changes-view').click();
+  const diffs = main.getByTestId('chat-changes');
+  await expect(diffs).toBeVisible();
+  await expect(diffs.getByTestId('chat-changes-sum')).toHaveText(/^2 files\s*\+7\s*−2\s*$/);
+  const beds = diffs.locator('[data-testid="chat-changes-file"][data-file="beds.js"]');
+  // The lines left alone above the first part and between the two, from Claude Code's own patch.
+  await expect(beds.getByTestId('chat-changes-unmodified')).toHaveText([/11 unmodified lines/, /25 unmodified lines/]);
+  // Both numbers: a line taken out has its number before, one added its number after.
+  await expect(beds.locator('.dl.del').first()).toHaveAttribute('data-old', '13');
+  await expect(beds.locator('.dl.del').first()).toHaveAttribute('data-new', '');
+  await expect(beds.locator('.dl.add')).toHaveCount(3);
+  await expect(beds.locator('.dl.add').nth(1)).toHaveAttribute('data-new', '14');
+  await expect(beds.locator('.dl.ctx').first()).toHaveAttribute('data-old', '12');
+  // The replaced part of a changed line is marked.
+  await expect(beds.locator('.dl.add .chg').first()).toBeVisible();
+  // The new file, whole, from line 1.
+  const legend = diffs.locator('[data-testid="chat-changes-file"][data-file="legend.md"]');
+  await expect(legend.locator('.ctag')).toHaveText('New');
+  await expect(legend.locator('.dl.add')).toHaveCount(4);
+  await shot(main, '90-view-changes');
+  await theme(yap, main, 'dark');
+  await shot(main, '90b-view-changes-dark');
+  await theme(yap, main, 'light');
+  // Its files' list jumps to one.
+  await diffs.getByTestId('chat-changes-list').click();
+  await expect(diffs.getByTestId('chat-changes-files').locator('li')).toHaveCount(2);
+  await diffs.getByTestId('chat-changes-list').click();
+  // Open: a workspace file where its links open (Yap's file view), at its first changed line.
+  await beds.getByTestId('chat-changes-open').click();
+  const file = main.getByTestId('chat-file');
+  await expect(file).toHaveAttribute('data-rel', 'beds.js');
+  await expect(file).toHaveAttribute('data-line', '13');
+  // Fold all, then each opens again.
+  await main.getByTestId('chat-file').getByRole('button', { name: 'Close the panel' }).click();
+  await box.getByTestId('chat-turn-changes-view').click();
+  await diffs.getByTestId('chat-changes-fold-all').click();
+  await expect(diffs.locator('[data-testid="chat-changes-file"][data-open="true"]')).toHaveCount(0);
+  await diffs.getByTestId('chat-changes-fold-all').click();
+  await expect(diffs.locator('[data-testid="chat-changes-file"][data-open="true"]')).toHaveCount(2);
+  await diffs.getByRole('button', { name: 'Close the panel' }).click();
+});
+
 test('core/agents.js: a turn ends as the Claude app ends one — the report once, "Edited N files", the pictures alone', () => {
   // 6 Dec 2026: Claude wrote its report, called the next-step box, then wrote the report again, reworded: the thread
   // showed it in the work and again as the answer.
@@ -1194,15 +1290,40 @@ test('core/agents.js: a turn ends as the Claude app ends one — the report once
     ev({ diff: { file: 'src/a/index.js', kind: 'new', added: 12, removed: 0, lines: ['+c'] } }),
   ];
   const c = turnChanges(turn, diffs);
-  expect(c.rows.map((r) => [r.name, r.dir, r.added, r.removed, r.made])).toEqual([
-    ['notes.md', '', 6, 1, null],
-    ['index.js', 'src/a', 12, 0, 'new'],
-    ['index.js', 'src/b', 0, 0, null],
-    ['build.py', '', 0, 0, 'new'],
+  expect(c.rows.map((r) => [r.name, r.dir, r.added, r.removed, r.made, r.byCommand, r.diffs.length])).toEqual([
+    ['notes.md', '', 6, 1, null, null, 2],
+    ['index.js', 'src/a', 12, 0, 'new', null, 1],
+    ['index.js', 'src/b', 0, 0, null, 'changed', 0],
+    ['build.py', '', 0, 0, 'new', null, 0],
   ]);
   expect([c.added, c.removed]).toEqual([18, 1]);
+  // The workspace's files first, then those outside it (a scratch script in another folder), each in order.
+  const mixed = turnChanges({ files: ['D:\\scratch\\patch1.py', 'notes.md', '/tmp/patch2.py', 'src/app.js'] }, []);
+  expect(mixed.rows.map((r) => [r.name, r.outside])).toEqual([['notes.md', false], ['app.js', false], ['patch1.py', true], ['patch2.py', true]]);
   expect(turnChanges({ files: [] }, []).rows).toEqual([]);
   expect([changesTitle(1), changesTitle(4)]).toEqual(['Edited 1 file', 'Edited 4 files']);
+  // The Changes tab's rows (as the Claude app's diff viewer): both line numbers, and the lines left alone between
+  // the parts and above the first — from Claude Code's own patch.
+  const patch = { kind: 'edit', lines: ['@@ -122,3 +122,5 @@', ' a', ' b', '+c', '+d', ' e', '@@ -162,2 +166,3 @@', ' f', '-g', '+h', '+i'] };
+  expect(hunkRows(patch).map((r) => [r.mark, r.old, r.new, r.lines ?? ''])).toEqual([
+    ['gap', null, null, 121],
+    ['ctx', 122, 122, ''],
+    ['ctx', 123, 123, ''],
+    ['add', null, 124, ''],
+    ['add', null, 125, ''],
+    ['ctx', 124, 126, ''],
+    ['gap', null, null, 39],
+    ['ctx', 162, 166, ''],
+    ['del', 163, null, ''],
+    ['add', null, 167, ''],
+    ['add', null, 168, ''],
+  ]);
+  // A file written whole: from 1, nothing before; a patch from the top: no band above it.
+  expect(hunkRows({ kind: 'new', lines: ['+x', '+y'] }).map((r) => [r.mark, r.old, r.new])).toEqual([['add', null, 1], ['add', null, 2]]);
+  expect(hunkRows({ kind: 'edit', lines: ['@@ -1,1 +1,1 @@', '-x', '+y'] })[0].mark).toBe('del');
+  // Parts with no place said: a band between them, its count not known.
+  expect(hunkRows({ kind: 'edit', lines: ['-x', '+y', '@', '-z'] }).map((r) => [r.mark, r.lines])).toEqual([['del', undefined], ['add', undefined], ['gap', null], ['del', undefined]]);
+  expect([unmodifiedLines(121), unmodifiedLines(1), unmodifiedLines(null)]).toEqual(['121 unmodified lines', '1 unmodified line', 'Unmodified lines']);
   // Its report's pictures stay; its files are in the box.
   const shares = [{ items: [{ id: 'p1', path: 'shot.png' }, { path: 'notes.md' }] }, { items: [{ path: 'b.md' }], moreFiles: 2 }];
   expect(picturesOnly(shares)).toEqual([{ items: [{ id: 'p1', path: 'shot.png' }], moreFiles: 0 }]);

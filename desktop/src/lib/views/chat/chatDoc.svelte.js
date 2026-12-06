@@ -122,6 +122,8 @@ export const SUMMARY_KEY = 'summary';
 export const keptKey = (id) => `kept:${id}`;
 /** An Agent panel row's own view (AgentTaskTab): by its row's key (`<agent>:<turn>`, a helper's `…:<call>`). */
 export const taskKey = (rowKey) => `task:${rowKey}`;
+/** A turn's changes, diffs only (ChangesTab: "View changes" under a Code chat's answer): by its agent and turn. */
+export const changesKey = (agentId, n) => `changes:${agentId}:${n}`;
 export const OUTPUTS_KEY = 'outputs';
 export const pageKey = (url) => `page:${String(url || '').trim().replace(/#.*$/, '').replace(/\/+$/, '')}`;
 /** A page tab's key: a new tab's own (`page:new:1`), else its page's. */
@@ -166,6 +168,10 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
   // An Agent panel row's own view (15 Nov 2026: `{key, agentId, n, helper, title}`; AgentTaskTab): an agent's
   // turn, or a helper the chat's own Claude sent, as the Claude app opens a background task.
   let task = $state(null);
+  // **A turn's changes** (6 Dec 2026, ChangesTab: "View changes" under a Code chat's answer, as the Claude app's):
+  // `{agentId, n, title, file?, seq}` — `file` the one to go to, `seq` counts each time it's asked for.
+  let changes = $state(null);
+  let changesSeq = 0;
   // Each page tab as it is now (tab key → { title, url, went }): its title
   // and address as Rust says, and where the address bar last took it (a
   // tab shown again opens there). New tabs are counted for their keys.
@@ -253,6 +259,10 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
           : showing === 'task'
             ? task
               ? taskKey(task.key)
+              : null
+          : showing === 'changes'
+            ? changes
+              ? changesKey(changes.agentId, changes.n)
               : null
           : showing === 'pfile'
             ? projectFile
@@ -473,6 +483,23 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     open = true;
   }
 
+  /**
+   * **A turn's changes, diffs only** (ChangesTab, 6 Dec 2026: "View changes" under a Code chat's answer, as the
+   * Claude app's): `{agentId, n, title?, file?}` — every file the turn changed with its diff, at `file` when asked.
+   * One tab a turn; the panel stays as it was behind it.
+   */
+  function showChanges(ref) {
+    if (!ref?.agentId || !ref.n) return;
+    if (showing === 'doc') flushSave();
+    changesSeq += 1;
+    const c = { agentId: ref.agentId, n: ref.n, title: ref.title || 'Changes', file: ref.file ?? null, seq: changesSeq };
+    inRow({ key: changesKey(c.agentId, c.n), kind: 'changes', title: c.title, changes: c });
+    extra = extra.map((x) => (x.key === changesKey(c.agentId, c.n) ? { ...x, title: c.title || x.title, changes: c } : x));
+    changes = c;
+    showing = 'changes';
+    open = true;
+  }
+
   /** **The chat's Outputs** (OutputsTab): every page it kept, document it wrote and file it shared. */
   function showOutputs() {
     if (showing === 'doc') flushSave();
@@ -647,6 +674,7 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     else if (t?.kind === 'kept') showKept({ ...t.kept, n: 0 });
     else if (t?.kind === 'outputs') showOutputs();
     else if (t?.kind === 'task') showTask(t.task);
+    else if (t?.kind === 'changes') showChanges({ ...t.changes, file: null });
     else if (t?.kind === 'doc') show(t.id, { title: t.title });
   }
 
@@ -761,6 +789,7 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     projectFile = null;
     kept = null;
     task = null;
+    changes = null;
     if (page || Object.keys(pageNow).length) closePages();
     page = null;
     pageNow = {};
@@ -905,6 +934,7 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     get projectFile() { return projectFile; },
     get kept() { return kept; },
     get task() { return task; },
+    get changes() { return changes; },
     get pageNow() { return pageNow; },
     get extra() { return extra; },
     get hidden() { return hidden; },
@@ -941,6 +971,7 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     showKept,
     showOutputs,
     showTask,
+    showChanges,
     toggleOutputs,
     showTab,
     setActing,

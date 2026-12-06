@@ -8,7 +8,8 @@
   // - **A row's click**: a file in the chat's workspace opens where its links open (Settings → Yap Code → "Open file
   //   links in": Yap's file view by default; `CODE_FILES`, `workspaceRef`: Rust says what's in it); one outside it
   //   (a scratch script in another folder) opens the turn's changes, as View changes does.
-  // - **View changes**: the turn's own view beside the chat (AgentTab at that turn: every file's diff).
+  // - **View changes**: the turn's changes beside the chat, diffs only (ChangesTab, as the Claude app's).
+  //   A file outside the workspace opens there, at that file.
   // - Many files: the first `FEW`, then "Show N more".
   //
   // Its own small chunk.
@@ -18,7 +19,7 @@
   import { CODE_FILES } from '../../ui/fileLinks.js';
   import { workspaceRef } from './sharedOpen.js';
 
-  /** `agent`: the chat's own Claude (its record); `turn`: the turn's number; `onview()`: its changes beside the chat. */
+  /** `agent`: the chat's own Claude (its record); `turn`: the turn's number; `onview(file?)`: its changes beside the chat (at `file`). */
   let { agent, turn, onview = null } = $props();
 
   const codeFiles = getContext(CODE_FILES) ?? null;
@@ -36,7 +37,7 @@
   async function openRow(r) {
     const ref = codeFiles ? await workspaceRef(codeFiles.conversation, r.path) : null;
     if (ref && codeFiles?.open) codeFiles.open({ ...ref, line: null });
-    else onview?.();
+    else onview?.(r.path);
   }
 </script>
 
