@@ -39,7 +39,7 @@
     "@tiptap/extension-text": "3.32.2",
     "@tiptap/extensions": "3.32.2",
     "@tiptap/pm": "3.32.2",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "highlight.js": "11.12.0",
     "katex": "0.19.1",
     "markdown-it": "15.0.3",
