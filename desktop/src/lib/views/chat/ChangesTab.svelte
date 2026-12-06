@@ -115,7 +115,7 @@
   function fileMenu(e, r, el = null) {
     const link = linkOf(r);
     const items = [];
-    if (link && codeFiles?.addToMessage) items.push({ label: 'Add to message', icon: 'chat', onselect: () => codeFiles.addToMessage(`@${link.rel}`) });
+    if (link && codeFiles?.addToMessage) items.push({ label: 'Add to message', icon: 'plus', onselect: () => codeFiles.addToMessage(`@${link.rel}`) });
     items.push({ label: viewed[r.path] ? 'Mark as not viewed' : 'Mark as viewed', icon: 'check', onselect: () => markViewed(r) });
     items.push({ separator: true });
     if (link) items.push(...fileLinkMenuItems(link, { doc, conversation: codeFiles?.conversation }));

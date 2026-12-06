@@ -15,7 +15,7 @@
   // are off). Icons: pencil, trash, folder, copy, download, import, check, open,
   // play, stop, sparkle, join, record, person, sync, unlink, signout,
   // star, approx, use, archive, restore, undo, split, audio, pin, history,
-  // cut.
+  // cut, plus, lines, terminal.
   import { tick } from 'svelte';
   import ContextMenu from './ContextMenu.svelte';
 
@@ -233,6 +233,8 @@
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     {#if name === 'pencil'}
       <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+    {:else if name === 'terminal'}
+      <rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3 3-3 3M12 15h5" />
     {:else if name === 'trash'}
       <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
     {:else if name === 'folder'}

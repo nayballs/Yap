@@ -1978,6 +1978,10 @@ and each call runs the tool loop's own code and rules.
 - **Open in terminal**, once it isn't running: Windows Terminal (else
   PowerShell) in the folder on `claude --resume <session>`, titled
   "garden-planner · Claude Code": the person's own Claude Code from there on.
+  An agent's tab has it; **a Code chat's own session has it in the chat's
+  ⋯** (2026-12-06, ConversationList, `core/agents.js` `ownSession`: greyed,
+  with a line saying so, while Claude works in it) — its turn's record, the
+  one place it was before, no longer opens from a finished turn.
   Test runs open nothing. How (`ai/claude_code/cli/terminal.rs`, shared with
   Sign in): `wt.exe` on `PATH`, else its alias in
   `%LOCALAPPDATA%\Microsoft\WindowsApps`; PowerShell on an `-EncodedCommand`

@@ -1253,6 +1253,17 @@ test('View changes: the turn’s diffs only, as the Claude app’s viewer — bo
   await diffs.getByTestId('chat-changes-fold-all').click();
   await expect(diffs.locator('[data-testid="chat-changes-file"][data-open="true"]')).toHaveCount(2);
   await diffs.getByRole('button', { name: 'Close the panel' }).click();
+
+  // **Open in terminal**, from the chat's ⋯ (its own Claude Code session, in its folder; a test run opens none).
+  await main.getByRole('button', { name: /^More for Rework the beds/ }).click();
+  const menu = main.locator('[data-context-menu]');
+  const terminal = menu.getByRole('menuitem', { name: 'Open in terminal' });
+  await expect(terminal).toBeVisible();
+  await expect(terminal).not.toHaveAttribute('aria-disabled', 'true');
+  await shot(main, '90c-open-in-terminal');
+  await terminal.click();
+  await expect(menu).toHaveCount(0);
+  await expect(main.getByText("Couldn't open the terminal")).toHaveCount(0);
 });
 
 test('core/agents.js: a turn ends as the Claude app ends one — the report once, "Edited N files", the pictures alone', () => {
