@@ -1212,6 +1212,17 @@ export function worksDirectly(agent) {
 }
 
 /**
+ * **A Code chat's own Claude Code session** (6 Dec 2026, its ⋯'s Open in terminal): `{agent, working}` — the latest
+ * agent of `conversation` that took a turn of the person's own words (`direct`) and has a session to open, and
+ * whether it's at work now. Null: none yet. Pure.
+ */
+export function ownSession(agents, conversation) {
+  if (conversation == null) return null;
+  const agent = (agents || []).filter((a) => a.conversation === conversation && a.session && (a.turnList || []).some((t) => t.direct)).at(-1);
+  return agent ? { agent, working: isLive(agent.status) } : null;
+}
+
+/**
  * **The Code chat's own session, at work** (12 Nov 2026): the agent of
  * `conversation` still going whose latest turn is the person's own message
  * (`direct`: a Code chat that works directly) — what the message box's ■

@@ -32,6 +32,8 @@
   import StatusDot from './StatusDot.svelte';
   import { chatStatus } from '../../stores/chatStatus.svelte.js';
   import { strongest } from '../../core/chatStatus.js';
+  import { agents } from '../../stores/agents.svelte.js';
+  import { ownSession } from '../../core/agents.js';
 
   /**
    * `chat`: the view's state (chatState.svelte.js); `code`: its Code chats
@@ -168,9 +170,20 @@
     chat.clearPicked();
     // A right-click opens it too, as a click does (not while an answer comes).
     if (e.type === 'contextmenu' && !devInspect(e) && !chat.sending && chat.activeId !== c.id) chat.selectConversation(c.id);
-    // A Code chat: how its thread shows Claude's work (threadView.svelte.js, as Claude Code's app's transcript view).
+    // A Code chat: how its thread shows Claude's work (threadView.svelte.js, as Claude Code's app's transcript view),
+    // and **Open in terminal** (6 Dec 2026: its own Claude Code session in Windows Terminal, in its folder, to carry
+    // on there — until then only in a turn's record, which a finished turn no longer opens). Not while Claude works
+    // in it: one session, one place at a time.
+    const own = code?.of(c.id) ? ownSession(agents.list, c.id) : null;
+    const terminal = own
+      ? [
+          { label: 'Open in terminal', icon: 'terminal', disabled: own.working, onselect: () => openTerminal(own.agent) },
+          ...(own.working ? [{ note: 'Once Claude has finished working in it.' }] : []),
+        ]
+      : [];
     const views = code?.of(c.id)
       ? [
+          ...terminal,
           { separator: true },
           {
             label: 'Transcript view',
@@ -201,6 +214,15 @@
       ],
       { label: `Conversation ${c.title || 'Untitled'}`, row: chat.convEls[c.id] }
     );
+  }
+
+  /** Its own Claude Code session in Windows Terminal, in its folder (agents/runner.rs `open_terminal`). */
+  async function openTerminal(agent) {
+    try {
+      await invoke('agent_open_terminal', { id: agent.id });
+    } catch (e) {
+      toast({ title: "Couldn't open the terminal", description: String(e?.message ?? e), variant: 'destructive' });
+    }
   }
 
   /** "Move to project ▸": each project (the one it's in ticked), and out of it. */
