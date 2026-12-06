@@ -293,9 +293,19 @@ pub(super) struct Room {
 }
 
 impl Room {
-    /// The history's and the question's room beside `fixed` tokens. Pure.
+    /// The history's and the question's room beside `fixed` tokens (the Voice
+    /// Assistant's: its smaller history's). Pure.
     pub(super) fn history(&self, fixed: u64) -> u64 {
         crate::chat::budget::budget(self.context, self.known, fixed, self.kind, self.tools, self.cap).history
+    }
+
+    /// **The question's own room** beside `fixed` tokens: Chat's, whoever asks
+    /// (`Kind::of_question`) — what a question is checked against and the
+    /// tools are fitted to, so a spoken question with screenshots is neither
+    /// refused nor stripped of its tools by the Voice Assistant's 6K, which is
+    /// its history's (6 Dec 2026). Pure.
+    pub(super) fn asked(&self, fixed: u64) -> u64 {
+        crate::chat::budget::budget(self.context, self.known, fixed, self.kind.of_question(), self.tools, self.cap).history
     }
 
     /// **The least room a turn keeps** for the question and a little
@@ -437,12 +447,12 @@ pub(super) async fn fit(g: Gates, parts: &Parts<'_>, counter: &crate::chat::budg
         let cost = parts.estimate(&g).saturating_sub(parts.estimate(&Family::Cards.off(g)));
         cards_crowd(room.history(whole.fixed()), room.history(whole.fixed().saturating_sub(cost)))
     };
-    if !g.tools || (!crowd && room.history(whole.fixed()) >= want) {
+    if !g.tools || (!crowd && room.asked(whole.fixed()) >= want) {
         return whole;
     }
     let keep = keep();
     let costs = costs(g, keep, |g| parts.estimate(g));
-    let mut shed = choose(&costs, whole.fixed(), want, |fixed| room.history(fixed));
+    let mut shed = choose(&costs, whole.fixed(), want, |fixed| room.asked(fixed));
     if crowd {
         shed = shed.with(Family::Cards);
     }
@@ -451,7 +461,7 @@ pub(super) async fn fit(g: Gates, parts: &Parts<'_>, counter: &crate::chat::budg
         let gates = shed.apply(g);
         let (stable, schemas) = parts.count(&gates, counter).await;
         fitted = Fitted { gates, shed, stable, schemas };
-        if room.history(fitted.fixed()) >= want {
+        if room.asked(fitted.fixed()) >= want {
             break;
         }
         match costs.iter().map(|(f, _)| *f).find(|f| !shed.has(*f)) {
@@ -471,7 +481,7 @@ pub(super) async fn fit(g: Gates, parts: &Parts<'_>, counter: &crate::chat::budg
         before = whole.fixed(),
         after = fitted.fixed(),
         want,
-        room = room.history(fitted.fixed()),
+        room = room.asked(fitted.fixed()),
         context = room.context,
         "Chat: some of Yap's tools left out of this turn to fit the model's context"
     );
@@ -605,6 +615,29 @@ mod tests {
         let spoken = Room { context: 32_768, known: true, kind: Kind::Assistant, tools: true, cap: None };
         let fitted = run(fit(cards, &mid, &counter, spoken, hi, || keeps("hi", None, false, &[])));
         assert!(fitted.gates.cards.any(), "{:?}", fitted.shed.names());
+    }
+
+    #[test]
+    fn three_screenshots_asked_out_loud_on_claude_fit_and_keep_every_tool() {
+        // 6 Dec 2026: held to the Voice Assistant's 6K (its history's), three
+        // screenshots asked about out loud were "too long for Claude (200K
+        // context)", and two would have cost the turn every tool it could go without.
+        let profile = crate::ai::about_you::Profile::default();
+        let persona = persona();
+        let parts = Parts { persona: &persona, profile: &profile, now: chrono::Utc::now(), code: false, connectors: None, conversation: Some(7), knowledge: crate::chat::projects::knowledge::Room::new(200_000, None) };
+        let counter = Counter::estimate_only();
+        let question = 3 * crate::chat::budget::image_tokens_at("anthropic", false, 1_920, 1_080) + estimate("What's different between these three?") + crate::chat::budget::MESSAGE_OVERHEAD;
+        assert!(question > crate::chat::budget::ASSISTANT_MOST, "{question}");
+        let spoken = Room { context: 200_000, known: true, kind: Kind::Assistant, tools: true, cap: None };
+        let typed = Room { kind: Kind::Chat, ..spoken };
+        let fitted = run(fit(strong_model(), &parts, &counter, spoken, question, || keeps("What's different between these three?", None, false, &[])));
+        assert!(fitted.shed.is_empty(), "{:?}", fitted.shed.names());
+        assert_eq!(fitted.gates, strong_model());
+        // The question's room is the typed question's: it fits (the turn's check, history.rs)…
+        assert_eq!(spoken.asked(fitted.fixed()), typed.asked(fitted.fixed()));
+        assert!(question <= spoken.asked(fitted.fixed()), "{question} of {}", spoken.asked(fitted.fixed()));
+        // …while the history beside it keeps the Voice Assistant's smaller room.
+        assert_eq!(spoken.history(fitted.fixed()), crate::chat::budget::ASSISTANT_MOST);
     }
 
     #[test]

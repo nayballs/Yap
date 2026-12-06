@@ -957,7 +957,12 @@ export async function startFakeLlm() {
           tokens: messages.reduce((n, m) => n + estimateTokens(String(text(m.content))), 0),
           system,
           user,
-          images: [],
+          // The pictures the person's messages carry (a question's screenshots, earlier ones sent again), as
+          // data URLs like the OpenAI side's: Anthropic's own `image` blocks, never a tool result's.
+          images: (body.messages ?? [])
+            .filter((m) => m.role === 'user' && Array.isArray(m.content))
+            .flatMap((m) => m.content.filter((b) => b.type === 'image' && b.source?.type === 'base64'))
+            .map((b) => `data:${b.source.media_type};base64,${b.source.data}`),
           tools: offered,
           serverTools: serverTools.map((t) => ({ type: t.type, name: t.name, maxUses: t.max_uses ?? null })),
           toolChoice: body.tool_choice ?? null,

@@ -1646,7 +1646,8 @@ one side.
   "Opening Microsoft Teams." said); the turn goes through `chat_turn` with
   scope "assistant" (its own smaller history budget, `budget::Kind::Assistant`:
   35% of the context, at most 6K tokens, with the conversation's summary
-  when it has one); otherwise no Chat model
+  when it has one; the question itself, its screenshots too, has Chat's
+  room: `Kind::of_question`, below); otherwise no Chat model
   (`turn::resolve_chat_endpoint` errs) → the `assistantNoModel` alert
   with **Open settings** (`alert::OPEN_AI_SETTINGS` → Language Models →
   Chat & Voice Assistant; a model that fails → `assistantFailed`, the
@@ -5883,6 +5884,15 @@ a technical error.
    16K); the history and the question get what's left, at most **70%** of
    the context (**35%**, at most 6K tokens, for the Voice Assistant: every
    tool step sends it again; 70% for a note's Ask thread, beside the note).
+   **The Voice Assistant's share is its earlier history's, never the
+   question's** (6 Dec 2026, `Kind::of_question`): a spoken question is
+   checked against Chat's room and the tools are fitted to it
+   (`fit::Room::asked`), and the history gets the Voice Assistant's 6K
+   beside it, less only what a big question leaves of the rest
+   (`budget::history_room`). Before, three screenshots asked about out loud
+   (~8,300 tokens at Claude) were "That's too long for Claude … (200K
+   context)" while the same question typed went, and two cost the turn
+   every tool it could go without.
    A plan that counts tokens a minute caps the whole request at 90% of it
    (`rate_cap`: Groq's `x-ratelimit-limit-tokens` once it said, its free
    plan's 8,000 until then; a 413 "Request too large … tokens per minute"
