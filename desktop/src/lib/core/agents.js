@@ -1051,14 +1051,16 @@ export const plainReply = (turn) =>
 
 /**
  * **Does a direct turn have a line of its own in the thread** (its title
- * and how it ended, which opens its tab)? Only once it has ended with
- * something to report. While it works, its work says what it's on (and the
- * message box has ■); a plain reply needs none. `pill`: `pillsByQuestion`'s.
+ * and how it ended, which opens its tab)? Only when it didn't finish —
+ * stopped, failed, interrupted: its answer may not say so. A turn that
+ * finished has none (6 Dec 2026, as the Claude app: its answer, and "Edited
+ * N files" for what it changed, TurnChanges); while it works, its work says
+ * what it's on (and the message box has ■). `pill`: `pillsByQuestion`'s.
  * Pure.
  */
 export function directLine(pill) {
   const turn = (pill?.turnList || []).find((t) => t.n === (pill.turn ?? 1));
-  return !!turn && !isLive(turn.status) && !plainReply(turn);
+  return !!turn && !isLive(turn.status) && turn.status !== 'done';
 }
 
 /**

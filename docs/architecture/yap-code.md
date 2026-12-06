@@ -265,9 +265,11 @@ workspace, word for word, and no model of Chat's is asked.
   (`core/agents.js` `plainReply`) — shows as the message and the answer,
   as a reply in Claude Code's own app does:
   - **no line of its own** ("garden-planner · Hey, just testing… ● Done"):
-    a direct turn has one only once it ended with something to report
-    (`directLine`). While it works its work says what it's on, and the
-    message box has ■;
+    since 2026-12-06 a direct turn has one only when it didn't finish
+    (stopped, failed, interrupted: `directLine`) — one that finished has its
+    answer and, when it changed files, "Edited N files" (whose View changes
+    opens it), as the Claude app (the maintainer: "Yes remove it"). While it
+    works its work says what it's on, and the message box has ■;
   - **no "Agent done" line**: its marker message is still saved (the
     report's record, a phone's), and the thread leaves it out
     (`plainReport`: unless it names a file changed or carries one);
