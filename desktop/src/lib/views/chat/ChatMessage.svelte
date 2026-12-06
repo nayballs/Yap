@@ -64,7 +64,7 @@
   const codeFiles = getContext(CODE_FILES) ?? null;
   let { m, last, sources, reading, keepDays, room = 0, onview, onmenu, onread, onsource = null, ondoc = null, onpicture = null, onpage = null, conversation = null, onshared = null, tick = null, pagethumb = null, actions = null, answer = null, visuals = null, onvisualprompt = null, keptPages = null, onkept = null, branch = null, editing = null, onedited = null, oneditcancel = null, onnext = null, busy = false, changes = null, onchanges = null } = $props();
   // `changes`: a Code chat's answer to its own Claude's turn that changed files — `{agent, n}`, its "Edited N files"
-  // under the words (TurnChanges.svelte, 6 Dec 2026); `onchanges(changes)` opens the turn's changes beside the chat.
+  // under the words (TurnChanges.svelte, 6 Dec 2026); `onchanges(changes, file?)` opens the turn's changes beside the chat (at `file`).
   // `visuals`: what the answer made to be seen, not read (chat/made.rs: "Made a visual", above its words;
   // VisualFrame, its own chunk); `onvisualprompt(text, v)` a message one's button sends. `keptPages`: the
   // pages it saved (chat/made/pages.rs: `[{page, version}]`, a card each, PageCard); `onkept(page, n)` opens one.
@@ -486,7 +486,7 @@
 {#if m.role === 'assistant' && changes}
   <!-- What the chat's own Claude changed this turn: "Edited N files", as the Claude app ends a turn (its own chunk). -->
   {#await import('./TurnChanges.svelte') then { default: TurnChanges }}
-    <TurnChanges agent={changes.agent} turn={changes.n} onview={() => onchanges?.(changes)} />
+    <TurnChanges agent={changes.agent} turn={changes.n} onview={(file) => onchanges?.(changes, file)} />
   {/await}
 {/if}
 {#if m.role === 'assistant' && !m.streaming}

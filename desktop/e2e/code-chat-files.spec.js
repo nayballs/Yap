@@ -1180,16 +1180,16 @@ test('a file a command made is in Outputs and opens as a sheet; Files changed sa
   await panel(main).getByRole('button', { name: 'Close the panel' }).first().click();
 
   // Its turn's Files changed: "New · By a command" and "By a command"; no Undo anywhere (as the Claude app).
-  // (Under its answer, "Edited 2 files" names them; View changes opens the turn: 6 Dec 2026.)
+  // (Under its answer, "Edited 2 files" names them; View changes opens the turn's changes, diffs only: 6 Dec 2026 —
+  // a command's files say so, with no diff Yap kept.)
   await expect(thread(main).getByTestId('chat-turn-changes').locator('.chead')).toHaveText('Edited 2 files');
   await thread(main).getByTestId('chat-turn-changes-view').first().click();
-  const tab = main.getByTestId('chat-agent');
+  const tab = main.getByTestId('chat-changes');
   await expect(tab).toBeVisible();
-  await expect(tab.getByTestId('chat-agent-file')).toHaveCount(2);
-  await expect(tab.locator('[data-testid="chat-agent-file"][data-file="costs.csv"]')).toHaveAttribute('data-by-command', 'new');
-  await expect(tab.locator('[data-testid="chat-agent-file"][data-file="costs.csv"] .tag')).toHaveText(['New', 'By a command']);
-  await expect(tab.locator('[data-testid="chat-agent-file"][data-file="docs\\\\lab.md"]')).toHaveAttribute('data-by-command', 'changed');
-  await expect(tab.locator('[data-testid="chat-agent-file"][data-file="docs\\\\lab.md"] .tag')).toHaveText(['By a command']);
+  await expect(tab.getByTestId('chat-changes-file')).toHaveCount(2);
+  await expect(tab.locator('[data-testid="chat-changes-file"][data-file="costs.csv"] .ctag')).toHaveText(['New', 'By a command']);
+  await expect(tab.locator('[data-testid="chat-changes-file"][data-file="docs\\\\lab.md"] .ctag')).toHaveText(['By a command']);
+  await expect(tab.locator('[data-testid="chat-changes-file"][data-file="costs.csv"] .cnone')).toHaveText('A command changed it, so there are no line-by-line changes to show.');
   await expect(tab.getByRole('button', { name: /^Undo/ })).toHaveCount(0);
   await shot(main, '11-files-changed-by-a-command');
   await theme(yap, main, 'dark');

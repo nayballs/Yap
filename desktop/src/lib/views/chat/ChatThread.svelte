@@ -551,7 +551,7 @@
               onedited={(words) => chat.saveEdit(m, words)}
               oneditcancel={() => chat.cancelEdit()}
               changes={changesOf(i)}
-              onchanges={(c) => openAgent({ ...c.agent, turn: c.n })}
+              onchanges={(c, file) => chat.doc.showChanges({ agentId: c.agent.id, n: c.n, title: (c.agent.turnList || []).find((t) => t.n === c.n)?.title || '', file })}
             />
           {/if}
           {#if chapterAt.has(`${i}:below`)}

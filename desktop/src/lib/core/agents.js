@@ -731,6 +731,45 @@ export function diffRows(diff) {
   return out;
 }
 
+/**
+ * **A diff as the Changes tab draws it** (6 Dec 2026, as the Claude app's diff viewer): its lines with both
+ * numbers — `{mark: 'del' | 'add' | 'ctx', text, old, new}`, `old` a line's number in the file before, `new` after
+ * (null where it has none or it isn't known) — and, between its parts and above the first, how many lines weren't
+ * changed: `{mark: 'gap', text: '', lines}` (`lines` null where Claude Code's patch doesn't say). A file written
+ * whole is numbered from 1, with no numbers from before. Pure.
+ */
+export function hunkRows(diff) {
+  const lines = diff?.lines || [];
+  const out = [];
+  const whole = ['new', 'rewrite', 'write'].includes(diff?.kind) && !lines.some((l) => String(l).startsWith('@'));
+  let old = null;
+  let now = whole ? 1 : null;
+  /** The line after the last part, in the file after (where the unchanged lines before the next one start). */
+  let after = null;
+  for (const l of lines) {
+    const s = String(l ?? '');
+    const at = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(s);
+    if (at || s === '@') {
+      const start = at ? Number(at[2]) : null;
+      const skipped = start == null ? null : after == null ? (out.length ? null : start - 1) : start - after;
+      if (skipped == null ? out.length > 0 : skipped > 0) out.push({ mark: 'gap', text: '', lines: skipped, old: null, new: null });
+      old = at ? Number(at[1]) : null;
+      now = start;
+      continue;
+    }
+    const x = diffLine(s);
+    if (x.mark === 'gap') continue;
+    if (x.mark === 'del') out.push({ ...x, old: old == null ? null : old++, new: null });
+    else if (x.mark === 'add') out.push({ ...x, old: null, new: now == null ? null : now++ });
+    else out.push({ ...x, old: old == null ? null : old++, new: now == null ? null : now++ });
+    after = now;
+  }
+  return out;
+}
+
+/** "1 unmodified line", "121 unmodified lines" ("Unmodified lines" where the count isn't known). */
+export const unmodifiedLines = (n) => (n == null ? 'Unmodified lines' : `${Number(n).toLocaleString('en-GB')} unmodified ${n === 1 ? 'line' : 'lines'}`);
+
 /** **A stretch's pictures** (`workOf`'s group): its steps', in order — the small ones at the end of its line. */
 export const groupPictures = (group) => (group?.steps || []).flatMap((x) => x.pictures || []);
 
@@ -1091,23 +1130,31 @@ function splitPath(p) {
   return { name: at >= 0 ? s.slice(at + 1) : s, dir: at > 0 ? s.slice(0, at) : '' };
 }
 
+/** A path outside the workspace (a turn's files inside it are relative to it: agents/store.rs). Pure. */
+const outsidePath = (p) => /^([A-Za-z]:)?[\\/]/.test(String(p || ''));
+
 /**
- * **What a turn changed, file by file** (the "Edited N files" box, 6 Dec 2026, as the Claude app ends a turn):
- * `{rows: [{path, name, dir, added, removed, made}], added, removed}` — every file the turn changed (`turn.files`,
- * as Yap knows them: its edits and what its commands changed), in order, each with its lines added and removed
- * from the log's diffs (`diffsOf(events)`: a file a command changed has none), `made` "new" for one it made; `dir`
- * only where two rows share a name. Pure.
+ * **What a turn changed, file by file** (the "Edited N files" box and the Changes tab, 6 Dec 2026, as the Claude
+ * app ends a turn): `{rows: [{path, name, dir, added, removed, made, outside, byCommand, diffs}], added, removed}` —
+ * every file the turn changed (`turn.files`, as Yap knows them: its edits and what its commands changed), those in
+ * the workspace first, then any outside it (`outside`: a scratch script in another folder), each in the turn's
+ * order, with its diffs from the log (`diffsOf(events)`) and its lines added and removed — a file a command made or
+ * changed has none (`byCommand` "new" or "changed"); `made` "new" for one it made; `dir` only where two rows share
+ * a name. Pure.
  */
 export function turnChanges(turn, events) {
   const diffs = diffsOf(events);
   const byCommand = new Map((turn?.byCommand || []).map((c) => [c.file, c]));
   const created = new Set(turn?.created || []);
   const rows = (turn?.files || []).map((path) => {
-    const t = diffTotals(diffs.get(path) || []);
+    const ds = diffs.get(path) || [];
+    const t = diffTotals(ds);
     const { name, dir } = splitPath(path);
-    const made = t.made || (byCommand.get(path)?.new ? 'new' : null) || (created.has(path) && !(diffs.get(path) || []).length ? 'new' : null);
-    return { path, name, dir, added: t.added, removed: t.removed, made };
+    const c = byCommand.get(path);
+    const made = t.made || (c?.new ? 'new' : null) || (created.has(path) && !ds.length ? 'new' : null);
+    return { path, name, dir, added: t.added, removed: t.removed, made, outside: outsidePath(path), byCommand: c ? (c.new ? 'new' : 'changed') : null, diffs: ds };
   });
+  rows.sort((x, y) => Number(x.outside) - Number(y.outside));
   const names = new Map();
   for (const r of rows) names.set(r.name, (names.get(r.name) || 0) + 1);
   for (const r of rows) if (names.get(r.name) < 2) r.dir = '';
