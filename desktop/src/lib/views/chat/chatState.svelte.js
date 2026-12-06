@@ -10,7 +10,7 @@
 // show the open one's only.
 import { isLive } from '../../core/agentNow.js';
 import { lastRead, turnsOf } from '../../core/agents.js';
-import { agentLogs } from '../../stores/agentLogs.svelte.js';
+import { agentLogs, gatherNow } from '../../stores/agentLogs.svelte.js';
 import { splitElements } from '../../core/selectedElements.js';
 import { invoke } from '@tauri-apps/api/core';
 import { tick, untrack } from 'svelte';
@@ -40,6 +40,7 @@ import { createChatConnectors } from './chatConnectors.svelte.js';
 // Chat's status dots (stores/chatStatus.svelte.js): the list as read here,
 // and the ask-first cards waiting in a turn (needs you).
 import { chatStatus, tookList, cardAsked, turnOver } from '../../stores/chatStatus.svelte.js';
+import { windowStart, earlierStart, startFor } from './threadWindow.js';
 
 // The sources an answer's citations point at: its own, else — a follow-up
 // that cites "[1]" from an earlier answer without searching again ("the
@@ -152,6 +153,25 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
   let conversations = $state([]);
   let activeId = $state(null);
   let messages = $state([]); // { role, text, tools?, model?, voice?, id }
+  // **The stretch of a long chat the thread draws** (threadWindow.js, 6 Dec 2026): per conversation, the first
+  // message drawn once scrolling up or a jump has asked for earlier ones; none, its latest `WINDOW`.
+  let drawnFrom = $state({});
+  const windowKey = () => activeId ?? 'new';
+  /** The first message the thread draws now. */
+  const threadFrom = () => windowStart(messages.length, drawnFrom[windowKey()] ?? null);
+  /** Draw `MORE` earlier messages (scrolled up to the top of what's drawn). */
+  function drawEarlier() {
+    const from = threadFrom();
+    if (from > 0) drawnFrom = { ...drawnFrom, [windowKey()]: earlierStart(from) };
+  }
+  /** Draw from message `index` (a search result, a chapter far up), so it can be scrolled to. */
+  function revealMessage(index) {
+    const from = threadFrom();
+    if (!Number.isInteger(index) || index >= from) return;
+    // (Off the bottom first: what's drawn above mustn't pull the thread back down before the jump.)
+    follow?.release?.();
+    drawnFrom = { ...drawnFrom, [windowKey()]: startFor(index, from) };
+  }
   // The panel beside the conversation (chat/documents.rs, chatDoc.svelte.js):
   // a tab per document and picture of this conversation.
   // The tabs closed in the open conversation's panel: kept with it (chats.rs `closed_tabs`), so they stay closed.
@@ -1035,6 +1055,8 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
       doc.reset(conv.closedTabs);
       quote = null;
       if (conv.incognito) markGhost(id);
+      // (Another chat opens at its latest stretch: how far up the last one was drawn goes.)
+      drawnFrom = {};
       activeId = id;
       scope = conv.scope || null;
       summary = conv.summary ?? null;
@@ -1404,6 +1426,8 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
       const have = agentConfirms[key] || [];
       const was = have.find((c) => c.id === ev.id);
       const turn = p.turn ?? 1;
+      // (The log as it is this moment: events heard a few ms ago join it now, not a moment later.)
+      gatherNow();
       const log = agentLogs.by[p.id];
       const after = was ? was.after : log ? lastRead(turnsOf({ turnList: [{ n: turn }] }, log).find((t) => t.n === turn)?.events) : undefined;
       const card = after === undefined ? ev : { ...ev, after };
@@ -2697,6 +2721,10 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
     projectsChanged,
     moveToProject,
     get messages() { return messages; },
+    /** The first message the thread draws (threadWindow.js): a long chat draws its latest stretch. */
+    get threadFrom() { return threadFrom(); },
+    drawEarlier,
+    revealMessage,
     get input() { return input; },
     set input(v) { input = v; },
     get quote() { return quote; },

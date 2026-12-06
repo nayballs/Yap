@@ -12,7 +12,7 @@
   // a card, a pill, a picture loading, the report of an agent read in, the
   // panel opening beside it —, left where you put it once you scroll up,
   // with "↓" (and "New messages" when something came meanwhile) to go back.
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { motionMs } from '../../core/appearance.js';
   import { followBottom } from '../../core/stickToBottom.js';
@@ -49,6 +49,47 @@
   $effect(() => followClock());
   const agentPills = $derived(pillsByAnswer(agents.list, chat.activeId, chat.messages));
   const chapters = $derived(chaptersOf(chat.messages));
+  // **A long chat draws its latest stretch** (threadWindow.js, 6 Dec 2026: a Code chat of 778 messages lagged): the
+  // messages before `from` wait until you scroll up to them ("Show N earlier messages" at the top; scrolling near it
+  // draws them, your place kept), or a search result or chapter up there asks for them (chatState `revealMessage`).
+  const from = $derived(chat.threadFrom);
+  let drawingEarlier = false;
+  // A jump far up (a chapter, a search result: `revealMessage`) lands near the top of what's drawn: scrolling doesn't
+  // draw earlier ones by itself for a moment, or they'd cut the jump's own scroll short.
+  let quietUntil = 0;
+  let fromWas = null;
+  $effect(() => {
+    if (fromWas != null && from < fromWas && !drawingEarlier) quietUntil = Date.now() + 1500;
+    fromWas = from;
+  });
+  /** Draw the messages before `from`, the place you were reading kept (as far from the thread's end as it was). */
+  async function drawEarlier() {
+    if (drawingEarlier || from <= 0) return;
+    drawingEarlier = true;
+    const el = chat.threadEl;
+    const fromEnd = el ? el.scrollHeight - el.scrollTop : 0;
+    chat.drawEarlier();
+    await tick();
+    if (el) el.scrollTop = el.scrollHeight - fromEnd;
+    drawingEarlier = false;
+  }
+  // Scrolled up near the top of what's drawn: the earlier ones (a scroll of the person's: the thread's own jump to its
+  // end on opening never starts near the top).
+  $effect(() => {
+    const el = chat.threadEl;
+    if (!el) return;
+    let queued = false;
+    const onScroll = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        if (from > 0 && Date.now() >= quietUntil && el.scrollTop < 600 && el.scrollHeight > el.clientHeight) drawEarlier();
+      });
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  });
   const chapterAt = $derived(new Map(chapters.map((c) => [`${c.at}:${c.below ? 'below' : 'above'}`, c])));
   // **Visuals** (chat/made.rs, 15 Nov 2026): read with the chat, heard as they're made; each shows in the
   // answer to its question (above its words), or under the question's work while there's no answer yet.
@@ -418,7 +459,14 @@
          column) is what grows. -->
     <div class="msgs" bind:this={chat.threadEl} bind:contentRect={msgsBox}>
       <div class="msgsin" bind:this={contentEl} bind:contentRect={colBox} data-testid="chat-column">
+        {#if from > 0}
+          <!-- A long chat's earlier messages, drawn as you scroll up to them (threadWindow.js). -->
+          <div class="earlier" data-testid="chat-earlier" data-from={from}>
+            <button type="button" class="earlierbtn" onclick={drawEarlier}>{from === 1 ? 'Show 1 earlier message' : `Show ${from} earlier messages`}</button>
+          </div>
+        {/if}
         {#each chat.messages as m, i (i)}
+          {#if i >= from}
           {#if chat.summary && i === chat.summary.upto}
             <!-- A long chat's older messages, summarised (chat/compact.rs): the
                  model gets the summary in their place, the latest whole. -->
@@ -590,6 +638,7 @@
               {/await}
             {/if}
           {/if}
+          {/if}
         {/each}
         {#if clearAt.has(chat.messages.length) && chat.messages.length}
           <!-- Just cleared: the divider at the thread's foot, where the next message will go. -->
@@ -631,7 +680,7 @@
     {#if chapters.length}
       <!-- The chat's contents: its chapters, to jump between (its own chunk). -->
       {#await import('./ChatChapters.svelte') then { default: ChatChapters }}
-        <ChatChapters {chapters} thread={chat.threadEl} />
+        <ChatChapters {chapters} thread={chat.threadEl} onreveal={(at) => chat.revealMessage(at)} />
       {/await}
     {/if}
     {#if !pinned}
@@ -662,7 +711,7 @@
 
 {#snippet chapterDivider(c)}
   <!-- A chapter's title between two rules; one the person pinned (Pin as chapter) has the pin before it. -->
-  <div class="chapterdiv" class:pinned={c.pinned} role="separator" aria-label={`Chapter: ${c.title}`} title={c.summary || undefined} data-testid="chat-chapter">
+  <div class="chapterdiv" class:pinned={c.pinned} role="separator" aria-label={`Chapter: ${c.title}`} title={c.summary || undefined} data-testid="chat-chapter" data-chapter={`${c.at}:${c.below ? 'below' : 'above'}`}>
     <span class="rule"></span>
     {#if c.pinned}
       <svg class="cpin" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(45 12 12)"><path d="M8.6 2.6h6.8l-1 6.4 3.6 3.4v2.4H6.6v-2.4L10.2 9z" /><path d="M12 14.8v6.8" fill="none" /></g></svg>
@@ -705,6 +754,26 @@
   }
   /* Where the summary takes over: a thin rule, quiet words, Show summary. */
   /* A chapter's divider (mark_chapter): its title between two rules, a touch stronger than the summary's. */
+  /* "Show N earlier messages": a long chat's top, quiet (scrolling up to it draws them by itself). */
+  .earlier {
+    display: flex;
+    justify-content: center;
+    padding: 6px 0 14px;
+  }
+  .earlierbtn {
+    padding: 4px 12px;
+    border: 1px solid var(--yap-border);
+    border-radius: 999px;
+    background: none;
+    color: var(--yap-muted);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .earlierbtn:hover {
+    background: var(--yap-raised-soft);
+    color: var(--yap-fg);
+  }
   .chapterdiv {
     display: flex;
     align-items: center;

@@ -19,6 +19,9 @@
 // - `toBottom({ smooth })`: back to the bottom, pinned again — the person's
 //   own question, a conversation opened, the "↓" button (smooth unless
 //   motion is reduced: core/appearance.js).
+// - `release()`: let go of the bottom before a jump far up — what the jump
+//   draws above (a long chat's earlier messages, threadWindow.js) never pulls
+//   the thread back down.
 //
 // No Svelte state of its own: `onchange({ pinned })` says when it changes.
 import { motionReduced } from './appearance.js';
@@ -37,7 +40,7 @@ const RELEASES = ['pointerup', 'pointercancel', 'mouseup', 'blur', 'pointermove'
  * Keep `scroller` (the element that scrolls) at its bottom while `content`
  * (what's in it, the part that grows) changes. `onchange({ pinned })` hears
  * each change; `near`: how near the bottom counts as there. Returns
- * `{ pinned, toBottom({ smooth }), stick(), destroy() }`.
+ * `{ pinned, toBottom({ smooth }), stick(), release(), destroy() }`.
  */
 export function followBottom(scroller, content, { onchange = () => {}, near = NEAR_BOTTOM_PX } = {}) {
   let pinned = true;
@@ -166,6 +169,11 @@ export function followBottom(scroller, content, { onchange = () => {}, near = NE
     },
     toBottom,
     stick,
+    /** Let go of the bottom (a jump far up is coming): what's drawn above never pulls it back down. */
+    release() {
+      lastTop = scroller.scrollTop;
+      set(false);
+    },
     destroy() {
       ro.disconnect();
       cancelAnimationFrame(frame);

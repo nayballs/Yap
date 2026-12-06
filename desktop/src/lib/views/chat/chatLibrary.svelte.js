@@ -95,6 +95,8 @@ export function createChatLibrary(chat) {
     const words = typedWords(found?.q || query);
     await chat().selectConversation(h.id);
     if (chat().activeId !== h.id) return;
+    // (A long chat draws its latest stretch: a result further up is drawn first, threadWindow.js.)
+    chat().revealMessage?.(Number(h.line));
     await tick();
     await new Promise((r) => setTimeout(r, 0)); // after the thread's own scroll to the end
     const el = chat().threadEl?.querySelector(`[data-msg-id="chat:${h.id}:${h.line}"]`);

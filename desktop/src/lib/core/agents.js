@@ -804,9 +804,61 @@ export function titleOf(text) {
  * an older log's all with its first). An agent from before turns: one, made
  * from the agent. An event naming a turn this window hasn't read yet gets a
  * turn of its own until it does.
+ *
+ * **Worked out once a log, and a turn that didn't change is the same object**
+ * (6 Dec 2026; the maintainer's long Code chat lagged — "I'm not actually seeing
+ * Claude's doing anything until … that box at the bottom pops up": every turn
+ * on screen split the whole log again at each event, ~190 turns × tens of
+ * thousands of events). The answer for a log (an array, replaced as it grows:
+ * stores/agentLogs.svelte.js) and the agent's turn list is kept with that log;
+ * and each turn whose events and record are as before is handed back as the
+ * object it was last time, so whatever's worked out from it (AgentWork's steps)
+ * isn't worked out again while another turn works.
  */
 export function turnsOf(agent, log) {
   if (!agent) return [];
+  if (!log || typeof log !== 'object') return splitTurns(agent, log);
+  const key = agent.turnList?.length ? agent.turnList : agent;
+  let byKey = TURNS_BY_LOG.get(log);
+  const hit = byKey?.get(key);
+  if (hit) return hit;
+  const fresh = splitTurns(agent, log);
+  const id = agent.id ?? null;
+  const before = id != null ? LAST_TURNS.get(id) : null;
+  const out = before ? fresh.map((t) => sameTurn(before.get(t.n), t) ?? t) : fresh;
+  if (!byKey) TURNS_BY_LOG.set(log, (byKey = new WeakMap()));
+  byKey.set(key, out);
+  if (id != null) LAST_TURNS.set(id, new Map(out.map((t) => [t.n, t])));
+  return out;
+}
+
+/** `turnsOf`'s answers: log → (the agent's turn list, or the agent) → turns. */
+const TURNS_BY_LOG = new WeakMap();
+/** Each agent's turns as last handed out (agent id → n → turn), so one that didn't change is handed out again. */
+const LAST_TURNS = new Map();
+
+/**
+ * `was` (the turn as last handed out) if `now` is the same turn as it: the same
+ * events (as many, the last one the very same) and every other field the same
+ * (an empty list as good as another). Else null. Pure.
+ */
+export function sameTurn(was, now) {
+  if (!was || !now || was.events.length !== now.events.length) return null;
+  if (now.events.length && was.events[was.events.length - 1] !== now.events[now.events.length - 1]) return null;
+  const keys = new Set([...Object.keys(was), ...Object.keys(now)]);
+  for (const k of keys) {
+    if (k === 'events') continue;
+    const a = was[k];
+    const b = now[k];
+    if (a === b) continue;
+    if (Array.isArray(a) && Array.isArray(b) && !a.length && !b.length) continue;
+    return null;
+  }
+  return was;
+}
+
+/** `turnsOf` without its keeping: the log split among the agent's turns. */
+function splitTurns(agent, log) {
   const notes = agent.turnList?.length
     ? agent.turnList
     : [

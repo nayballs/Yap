@@ -2675,6 +2675,22 @@ instead of a terminal (rebuilt after the maintainer's first real agent,
   - The log: `stores/agentLogs.svelte.js` reads a shown agent's once
     (`agent_get`, as its tab does) and keeps it in step with `yap-agent`.
     The agents store still keeps no log.
+  - **A long chat stays quick** (2026-12-06: a Code chat of 778 messages,
+    ~190 turns and ~37 MB of logs lagged — every event Claude sent copied
+    its whole log and had every turn on screen split it again, so the
+    working line never showed until the answer did):
+    - The logs are plain arrays, never Svelte's reactive proxies
+      (`$state.raw`, `agentLogs.by` replaced as they grow): `turnsOf` reads
+      tens of thousands of events at a time.
+    - Events wait `GATHER_MS` (60 ms) and join their logs together: a few
+      changes a second, never one per event.
+    - `turnsOf` is worked out once per log and turn list, and a turn whose
+      events and record are as before is handed back as the same object
+      (`sameTurn`), so a finished turn's `AgentWork` works nothing out again
+      while another turn works.
+    - Only the turns under messages the thread draws are on screen (a long
+      chat draws its latest stretch: chat-and-assistant.md, "A long chat
+      stays quick").
   - **In order with the person's own messages** (2026-11-15, after the
     Claude app's Code tab: [The thread in order](#the-thread-in-order)): a
     message sent while it worked has no turn of its own, and shows where
