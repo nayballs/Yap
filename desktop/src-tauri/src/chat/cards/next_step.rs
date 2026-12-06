@@ -58,8 +58,14 @@ fn one_line(s: &str, max: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// The line for the model's instructions.
-pub const INSTRUCTIONS: &str = "When your answer leaves the user a decision or a step to take (go ahead with something, pick between two ways), end it by calling suggest_next_step with a short recap, that one question and one or two buttons that answer it; don't repeat the question in your text. Most answers need none: never for a plain answer, a greeting or small talk.";
+/// **The line for the model's instructions** (6 Dec 2026, as the Claude app's
+/// own box asks): only when the next move is the person's, called *before*
+/// the final answer. Until then it said "end it by calling", and a Code chat's
+/// Claude wrote its whole report, called the box, then wrote the report again
+/// (Claude Code ends a turn with words): the report showed twice, its question
+/// asked in the text and the box both. And it asked "which next?" after nearly
+/// every piece of work: an offer of more work isn't a decision left.
+pub const INSTRUCTIONS: &str = "Only when the next move is the user's to make (a go-ahead you need before doing something, or a choice between two ways you can't settle yourself), call suggest_next_step with a short recap, that one question and one or two buttons that answer it. Call it once, before you write your final answer, never after it; then write that answer once, without the question (the box asks it). Most turns need none: never for a plain answer, for finished work with nothing left to decide, to offer more work or ask what to do next, or for a greeting or small talk.";
 
 /// The tool's definition (`{"type":"function","function":…}`). Pure.
 pub fn definition() -> Value {
@@ -67,7 +73,7 @@ pub fn definition() -> Value {
         "type": "function",
         "function": {
             "name": NAME,
-            "description": "End your answer with a next-step box under it: a short recap and, when the user has something to decide, one question with one or two buttons that answer it. A click sends the button's words as the user's next message. Only when there's a real decision or step left; at most once a turn, as your last call.",
+            "description": "Shows a next-step box under your final answer: a short recap and one question with one or two buttons that answer it. A click sends the button's words as the user's next message. Only when the next move is the user's (a go-ahead you need, or a choice you can't settle yourself), never to offer more work or ask what's next. At most once a turn, before you write your final answer (never after it); don't put its question in your text.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -128,7 +134,7 @@ pub fn of_args(args: &Value) -> Option<NextStep> {
 /// result for the model. Pure.
 pub fn execute(args: &Value) -> (Option<NextStep>, Value) {
     match of_args(args) {
-        Some(next) => (Some(next), json!({ "success": true, "data": { "shown": true }, "note": "The box shows under your answer. Don't repeat its question in your text.", "displayText": "" })),
+        Some(next) => (Some(next), json!({ "success": true, "data": { "shown": true }, "note": "The box shows under your final answer. Write that answer now, once, without the box's question.", "displayText": "" })),
         None => (None, json!({ "success": false, "error": "suggest_next_step needs a recap: one or two sentences.", "data": Value::Null, "displayText": "" })),
     }
 }

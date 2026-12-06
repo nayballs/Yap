@@ -2584,13 +2584,14 @@ instead of a terminal (rebuilt after the maintainer's first real agent,
   progress (bright; a "⋯" once the turn is over), with the line the agent is
   on in small type under it, an empty dashed circle for the rest — and "3 of
   7 done". Live while the turn works (`stores/agents.svelte.js` keeps each
-  turn's `todos` from `yap-agent`); once it ends it stays as its record,
-  folded to "7 to-dos · all done" ("5 done", "none done yet") with ▸ to
-  open. No list, no card; a plain chat's thread is as it was. In a Code
-  chat that works directly it's at the thread's foot while the turn works
-  and its record at the end of the work after, and once the person writes
-  mid-turn the list as it stood stays above their message as **"Plan from
-  before your last message"** ([The thread in order](#the-thread-in-order)).
+  turn's `todos` from `yap-agent`). **Once the turn ends there's no list**
+  (2026-12-06, as the Claude app: the maintainer, "do we need to have the
+  to-dos once it's done?"): until then it stayed as the turn's record,
+  folded to "6 to-dos · 5 done". No list, no card; a plain chat's thread is
+  as it was. In a Code chat that works directly it's at the thread's foot
+  while the turn works, and once the person writes mid-turn the list as it
+  stood stays above their message as **"Plan from before your last
+  message"** while the turn still works ([The thread in order](#the-thread-in-order)).
 - **Whose work shows where** (2026-11-12, the maintainer, on a chat whose
   model had sent an agent: "if you send out an agent I don't think I see the
   work the agent does in the main chat window, only if you yourself do
@@ -2831,11 +2832,33 @@ what didn't was the person.
   `todoAtFoot`, `data-testid chat-todo-foot`). It's part of the thread,
   never floating over it, so the thread's following the bottom keeps it in
   view as the work grows (before, at the top of the work, it scrolled out of
-  sight). Once the turn ends the list is its record at the end of the turn's
-  work, folded (AgentWork's `recordCard`, before the answer). Its sizes are
+  sight). Once the turn ends the list goes (2026-12-06; its record at the
+  end of the work until then): the answer and its **"Edited N files"** say
+  what came of it (below). Its sizes are
   the app's proportions to the reading text: rows about 1.85× the text
   apart, circles and padding about its size. An agent Chat sent out keeps
-  its card under its pill.
+  its card under its pill, while it works.
+- **How a turn ends** (2026-12-06, the maintainer comparing it with the
+  Claude app: "a really nice displayed box, seeing what's been changed, and
+  you can click it"): the chat's own Claude's turn has no "Agent done · … ·
+  Changed …" line and no file chips under its report (ChatThread's
+  `ownReport`, `core/agents.js` `directReport`: not a plan waiting for its
+  go-ahead, whose card keeps Go ahead); the pictures it made stay where the
+  line was (`shares.js` `picturesOnly`). Under its answer, **Edited N files**
+  (`TurnChanges.svelte`, `core/agents.js` `turnChanges`, `data-testid
+  chat-turn-changes`): a row a file it changed (its edits and what its
+  commands changed), its name (and folder where two share a name), "New"
+  for one it made and its lines added and removed from the log's diffs; a
+  click opens a workspace file where its links open, one outside the
+  workspace the turn's changes; **View changes** with the turn's totals
+  opens the turn beside the chat (its tab at that turn: every diff). Past
+  six files, "Show N more". **Its report once**: a report written, then the
+  next-step box, then the report again reworded (Claude Code ends a turn
+  with words) showed in the work and as the answer; the next-step box is
+  now called before the final answer (`cards/next_step.rs`), and the work
+  leaves out a draft of the final words just before them with nothing but
+  housekeeping between (`core/agents.js` `draftOf`: 60% of the shorter's
+  longer words in the other).
 - **The plan from before your last message** (AgentTodoCard's `list` and
   `before`): a part followed by a message it read keeps the list as it stood
   at its end (`todosIn` that part's events) just above that message, "Plan

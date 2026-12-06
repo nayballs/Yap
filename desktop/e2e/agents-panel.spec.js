@@ -737,17 +737,10 @@ test('the Agent panel: a Code chat’s agent live, needing you, finished; the to
       t.todos.every((x) => x.status === 'completed')
     );
   });
-  // The card stays as its record, folded.
+  // Once it's over the card goes (6 Dec 2026, as the Claude app: no list once the work's done).
   const messages = await messagesOf(yap, agent.conversation, 4);
   expect(messages.some((m) => m.kind === 'agentReport')).toBe(true);
-  await expect(card(main)).toHaveAttribute('data-live', 'false');
-  await expect(card(main)).toHaveAttribute('data-open', 'false');
-  await expect(card(main).getByTestId('chat-agent-todo-summary')).toHaveText('7 to-dos · all done');
-  await card(main).getByTestId('chat-agent-todo-head').click();
-  await expect(card(main)).toHaveAttribute('data-open', 'true');
-  await expect(card(main).locator('.item[data-status="completed"]')).toHaveCount(7);
-  await card(main).getByTestId('chat-agent-todo-head').click();
-  await expect(card(main)).toHaveAttribute('data-open', 'false');
+  await expect(card(main)).toHaveCount(0);
 
   // A follow-up: the agent's next turn, a row of its own.
   await script(yap, ECHO, 'echo');

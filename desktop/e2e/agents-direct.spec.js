@@ -58,7 +58,8 @@ import { newCodeChat, toSide } from './support/code-chats.js';
 import { writePng } from './support/png.js';
 import { startFakeWeb, FORT_JOY_URL, LEVELING_URL, BASKET_URL, BASKET_APP } from './support/fake-web.js';
 import { workingDirectly, worksDirectly, turnEnd, answeredAfter, plainReply, directLine, plainReport, runningLine, turnParts, notesAfter, workOf, turnPictures, todosIn, lastRead, cardPart, thoughtFor } from '../src/lib/core/agents.js';
-import { messageTurn } from '../src/lib/core/agents.js';
+import { messageTurn, draftOf, directReport, turnChanges, changesTitle, timelineOf } from '../src/lib/core/agents.js';
+import { picturesOnly } from '../src/lib/views/chat/shares.js';
 import { panelRows, panelGroups, panelTotals } from '../src/lib/core/agentPanel.js';
 import { workingLine } from '../src/lib/core/working.js';
 import { sayingOver, questionAnswers, questionsAnswered } from '../src/lib/core/agentNow.js';
@@ -750,8 +751,10 @@ async function messagesOf(yap, id, n) {
 /** What the thread shows, top to bottom: the person's messages, a session's work, its report line, an answer. */
 const laidOut = (main) =>
   thread(main)
-    .locator('.cbubble.user, .cbubble.assistant, [data-testid="chat-agent-work"], [data-testid="chat-agent-report"]')
-    .evaluateAll((els) => els.map((e) => (e.dataset.testid === 'chat-agent-work' ? 'work' : e.dataset.testid === 'chat-agent-report' ? 'report' : e.classList.contains('user') ? 'you' : 'answer')));
+    .locator('.cbubble.user, .cbubble.assistant, [data-testid="chat-agent-work"], [data-testid="chat-agent-report"], [data-testid="chat-turn-changes"]')
+    .evaluateAll((els) =>
+      els.map((e) => (e.dataset.testid === 'chat-agent-work' ? 'work' : e.dataset.testid === 'chat-agent-report' ? 'report' : e.dataset.testid === 'chat-turn-changes' ? 'changes' : e.classList.contains('user') ? 'you' : 'answer'))
+    );
 
 test.beforeEach(async ({ yap, main }) => {
   freshFolder(GARDEN);
@@ -890,11 +893,16 @@ test('a message typed in a Code chat on the plan goes straight to its session, a
   // The thread: the message, its session's work under it, then the answer.
   await expect(thread(main).locator('.cbubble.assistant')).toHaveText([DONE1]);
   // (Its work is drawn once its log is read: a moment after the thread.)
-  await expect.poll(() => laidOut(main)).toEqual(['you', 'work', 'report', 'answer']);
+  // (6 Dec 2026, as the Claude app ends a turn: no "Agent done" line, its answer and then "Edited N files".)
+  await expect.poll(() => laidOut(main)).toEqual(['you', 'work', 'answer', 'changes']);
   const work = thread(main).getByTestId('chat-agent-work');
   await expect(work.getByTestId('chat-agent-work-said')).toHaveText(["I'll add the watering schedule to notes.md."]);
   await expect(work.getByTestId('chat-agent-work-steps').locator('.wtext')).toHaveText([/^Edited notes\.md\s*\+1$/]);
-  await expect(thread(main).getByTestId('chat-agent-report').locator('.jtitle')).toHaveText('Agent done · garden-planner');
+  await expect(thread(main).getByTestId('chat-agent-report')).toHaveCount(0);
+  const changes = thread(main).getByTestId('chat-turn-changes');
+  await expect(changes.locator('.chead')).toHaveText('Edited 1 file');
+  await expect(changes.getByTestId('chat-turn-change')).toHaveText([/^\s*notes\.md\s*\+1\s*$/]);
+  await expect(changes.getByTestId('chat-turn-changes-view')).toHaveText(/View changes\s*\+1/);
   // **No tab opens by itself** (14 Nov 2026): that's the chat talking, as in Claude Code's own app — not an
   // agent sent out. Nor is it in "Agents working" above the chats (its own row there has its dot).
   await expect(tab(main)).toHaveCount(0);
@@ -917,9 +925,15 @@ test('a message typed in a Code chat on the plan goes straight to its session, a
   expect(then.map((m) => m.kind || m.role)).toEqual(['user', 'agentReport', 'assistant', 'user', 'agentReport', 'assistant']);
   expect(then[5].text).toBe(DONE2);
   await expect(thread(main).locator('.cbubble.assistant')).toHaveText([DONE1, DONE2]);
-  await expect.poll(() => laidOut(main)).toEqual(['you', 'work', 'report', 'answer', 'you', 'work', 'report', 'answer']);
+  await expect.poll(() => laidOut(main)).toEqual(['you', 'work', 'answer', 'changes', 'you', 'work', 'answer', 'changes']);
+  await expect(thread(main).getByTestId('chat-turn-changes').nth(1).getByTestId('chat-turn-change')).toHaveText([/^\s*minimap\.js\s*New\s*\+\d+\s*$/]);
   await expect(tab(main)).toHaveCount(0);
   await shot(main, '02-its-next-message-its-next-turn');
+  // View changes: that turn beside the chat, every file's diff.
+  await thread(main).getByTestId('chat-turn-changes').nth(1).getByTestId('chat-turn-changes-view').click();
+  await expect(tab(main)).toBeVisible();
+  await expect(tab(main).locator('[data-testid="chat-agent-turn"][data-turn="2"]')).toHaveAttribute('data-open', 'true');
+  await expect(tab(main).locator('[data-testid="chat-agent-turn"][data-turn="2"]').getByTestId('chat-agent-file')).toHaveAttribute('data-file', 'minimap.js');
 
   // A turn's line (one that changed a file has one) opens that turn in its timeline — never a
   // row of the panel: the chat's own turns are no agents.
@@ -1144,6 +1158,55 @@ test('the Agent panel: a helper sent in the background is under Running while it
   await taskView(main).getByRole('button', { name: 'Close the panel' }).click();
 });
 
+test('core/agents.js: a turn ends as the Claude app ends one — the report once, "Edited N files", the pictures alone', () => {
+  // 6 Dec 2026: Claude wrote its report, called the next-step box, then wrote the report again, reworded: the thread
+  // showed it in the work and again as the answer.
+  const ev = (o) => ({ id: 'a1', status: 'running', turn: 1, ts: 1, ...o });
+  const draft = 'I compared our planting guide with the seed catalogue and built the gaps, in three local commits. Where we stood: the beds, the watering rota and the frost dates were in already.';
+  const final = 'I compared our planting guide with the seed catalogue and built what was missing, in three commits. Where we stood: we had the beds, the watering rota and the frost dates already.';
+  expect(draftOf(draft, final)).toBe(true);
+  // Short words, or other words, are never a draft.
+  expect(draftOf('Done.', 'Done.')).toBe(false);
+  expect(draftOf('Now the tests, then I commit the third batch of the planting guide work.', final)).toBe(false);
+  const log = [ev({ step: 'Running the tests', command: 'npm test', call: 'c1' }), ev({ said: draft }), ev({ step: 'Wrapping up', call: 'c2' }), ev({ said: final })];
+  // The work: its stretch, never the draft nor the final words (they're the answer).
+  expect(workOf(log, final).map((x) => x.kind)).toEqual(['work']);
+  expect(timelineOf(log, final).filter((x) => x.kind === 'said')).toEqual([]);
+  // Words after which it worked on are kept, as words between steps always are.
+  const between = [ev({ said: draft }), ev({ step: 'Editing notes.md', file: 'notes.md', call: 'c3' }), ev({ step: 'Wrapping up', call: 'c2' }), ev({ said: final })];
+  expect(workOf(between, final).map((x) => x.kind)).toEqual(['said', 'work']);
+  // While it works nothing is taken out.
+  expect(workOf(log, '').map((x) => x.kind)).toEqual(['work', 'said', 'said']);
+
+  // Its report: the chat's own Claude's turn (not a plan waiting) has no line of its own.
+  const agent = { id: 'a1', turnList: [{ n: 2, direct: true, status: 'done', files: ['notes.md'], reportMessageId: 'chat:4:6' }, { n: 3, direct: true, plan: true, status: 'done', reportMessageId: 'chat:4:8' }, { n: 4, status: 'done', reportMessageId: 'chat:4:10' }] };
+  expect(directReport({ id: 'chat:4:6' }, agent)?.n).toBe(2);
+  expect(directReport({ id: 'chat:4:8' }, agent)).toBeNull();
+  expect(directReport({ id: 'chat:4:10' }, agent)).toBeNull();
+  expect(directReport({ id: 'chat:4:6' }, null)).toBeNull();
+
+  // "Edited N files": each file with its lines added and removed, a new one marked, a name two share with its folder.
+  const turn = { files: ['notes.md', 'src/a/index.js', 'src/b/index.js', 'tools/build.py'], created: ['tools/build.py'], byCommand: [{ file: 'src/b/index.js', new: false }] };
+  const diffs = [
+    ev({ diff: { file: 'notes.md', kind: 'edit', added: 4, removed: 1, lines: ['+a'] } }),
+    ev({ diff: { file: 'notes.md', kind: 'edit', added: 2, removed: 0, lines: ['+b'] } }),
+    ev({ diff: { file: 'src/a/index.js', kind: 'new', added: 12, removed: 0, lines: ['+c'] } }),
+  ];
+  const c = turnChanges(turn, diffs);
+  expect(c.rows.map((r) => [r.name, r.dir, r.added, r.removed, r.made])).toEqual([
+    ['notes.md', '', 6, 1, null],
+    ['index.js', 'src/a', 12, 0, 'new'],
+    ['index.js', 'src/b', 0, 0, null],
+    ['build.py', '', 0, 0, 'new'],
+  ]);
+  expect([c.added, c.removed]).toEqual([18, 1]);
+  expect(turnChanges({ files: [] }, []).rows).toEqual([]);
+  expect([changesTitle(1), changesTitle(4)]).toEqual(['Edited 1 file', 'Edited 4 files']);
+  // Its report's pictures stay; its files are in the box.
+  const shares = [{ items: [{ id: 'p1', path: 'shot.png' }, { path: 'notes.md' }] }, { items: [{ path: 'b.md' }], moreFiles: 2 }];
+  expect(picturesOnly(shares)).toEqual([{ items: [{ id: 'p1', path: 'shot.png' }], moreFiles: 0 }]);
+});
+
 test('core/agents.js: a quiet line of Yap’s own is an item of its own in the work, never a step of a stretch', () => {
   const ev = (o) => ({ id: 'a1', status: 'running', turn: 1, ts: 1, ...o });
   const items = workOf([ev({ notice: 'Background work from before was stopped before it finished' }), ev({ step: 'Reading notes.md', call: 'c1' })]);
@@ -1207,28 +1270,12 @@ test('a long turn reads in order: its words between its lines, a message sent me
   // (Its final words are the answer's alone; its thinking isn't shown in the Normal view.)
   await expect(thread(main).getByTestId('chat-agent-work-thought')).toHaveCount(0);
 
-  // (The turn over: nothing at the foot; its list is the record at the end of its work.)
+  // (The turn over: no list at all — not at the foot, not as its record, not the plan from before the message:
+  // 6 Dec 2026, as the Claude app, "do we need to have the to-dos once it's done?")
   await expect(thread(main).getByTestId('chat-todo-foot')).toHaveCount(0);
-  // **The plan from before the message**: as it stood when Claude read it, just above it; the live one under it.
-  const was = first.getByTestId('chat-agent-todo-before');
-  await expect(was).toHaveCount(1);
-  await expect(was).toHaveAttribute('aria-label', 'Plan from before your last message');
-  const statuses = (card) => card.locator('.item').evaluateAll((els) => els.map((e) => `${e.querySelector('.text').textContent}: ${e.dataset.status}`));
-  await was.getByTestId('chat-agent-todo-head').click();
-  await expect(was).toHaveAttribute('data-open', 'true');
-  expect(await statuses(was)).toEqual(['Look at the beds: completed', 'Look at the path: in_progress', 'Place the herbs: pending']);
-  await expect(first.getByTestId('chat-agent-todo-card')).toHaveCount(0);
-  const now = second.getByTestId('chat-agent-todo-card');
-  await expect(now).toHaveCount(1);
-  // (At the end of the turn's work, after its last line: its record.)
-  expect(await second.evaluate((w) => w.lastElementChild?.querySelector('[data-testid="chat-agent-todo-card"]') != null)).toBe(true);
-  await now.getByTestId('chat-agent-todo-head').click();
-  await expect.poll(() => statuses(now)).toEqual(['Look at the beds: completed', 'Look at the path: completed', 'Place the herbs: completed']);
-  // (Once the turn is over both fold, as a turn's record does; the one from before says what it is.)
-  await was.getByTestId('chat-agent-todo-head').click();
-  await expect(was.getByTestId('chat-agent-todo-summary')).toHaveText('Plan from before your last message · 3 to-dos · 1 done');
-  await was.getByTestId('chat-agent-todo-head').click();
-  await shot(main, '71-in-order-with-the-plan-from-before');
+  await expect(thread(main).getByTestId('chat-agent-todo-before')).toHaveCount(0);
+  await expect(thread(main).getByTestId('chat-agent-todo-card')).toHaveCount(0);
+  await shot(main, '71-in-order-once-its-over');
 
   // **A step's picture opens the viewer, paged across the turn's**: ‹ 3 of 3 ›, the step's name in the corner.
   await second.getByTestId('agent-step-picture').click();
@@ -2163,7 +2210,7 @@ test('asked out loud with the Code chat in view: straight to its session, nothin
   await expect.poll(() => spoken(yap), { timeout: 30_000 }).toEqual([DONE2]);
   // The thread: the spoken question, its session's work under it, the answer.
   await expect(thread(main).locator('.cbubble.assistant')).toHaveText([DONE1, DONE2]);
-  await expect.poll(() => laidOut(main)).toEqual(['you', 'work', 'report', 'answer', 'you', 'work', 'report', 'answer']);
+  await expect.poll(() => laidOut(main)).toEqual(['you', 'work', 'answer', 'changes', 'you', 'work', 'answer', 'changes']);
 });
 
 test('its session opens pages in Yap’s browser beside the chat, as Claude Code’s own app has its browser pane; its answer keeps them', async ({ yap, main, shot }) => {

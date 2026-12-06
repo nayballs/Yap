@@ -6758,7 +6758,14 @@ now on the same form, and its run lists the next-step box and chapters too
   conversation's **latest** answer only (`NextStepBox.svelte`), once it's
   written. A click sends the button's words (its `reply`, else its label) as
   the person's next message (`chatState.sendNextStep`), as if typed; the box
-  goes once anything follows. No chip of its own.
+  goes once anything follows. No chip of its own. **Only when the next move
+  is the person's, and before the final answer** (2026-12-06): a go-ahead
+  the model needs or a choice it can't settle, never to offer more work or
+  ask what's next; called once, before the answer is written, which then
+  leaves its question out. Until then it said "end it by calling", and a
+  Code chat's Claude wrote its report, called the box and wrote the report
+  again; and the maintainer found "which next: this or this?" asked after
+  nearly every piece of work.
 - **Chapters** (`cards/chapters.rs`, `mark_chapter`): a short title (and a
   line on what it covers) where the talk or the work moves on.
   `Event::Chapter`, kept with the answer (`ChatMessage::chapter`); refused on

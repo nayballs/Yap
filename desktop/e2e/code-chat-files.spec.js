@@ -693,7 +693,7 @@ test('a file link’s ⋯ never covers its link: a short one, one that wraps, on
   await panel(main).getByRole('button', { name: 'Close the panel' }).first().click();
 });
 
-test('one chip a file a turn: a file written and shared is the answer’s chip, the report’s line a link; a click opens it, its ⋯ a link’s menu', async ({ yap, main, shot }) => {
+test('one chip a file a turn: a file written and shared is the answer’s chip, its row in “Edited 1 file”; a click opens it, its ⋯ a link’s menu', async ({ yap, main, shot }) => {
   writeEditors(STAND_INS);
   await yap.invoke('e2e_file_opens', { clear: true });
   await script(yap, WRITES_AND_SHARES, 'writes-and-shares');
@@ -718,11 +718,11 @@ test('one chip a file a turn: a file written and shared is the answer’s chip, 
   await expect(chips.getByTestId('chat-file-badge')).toHaveText('MD');
   await expect(thread(main).getByTestId('chat-share-caption')).toHaveText('The bed report');
   expect((await chips.boundingBox()).y).toBeGreaterThan((await answer(main).boundingBox()).y);
-  // The report's line names it, a link (no card of its own).
-  const report = thread(main).getByTestId('chat-agent-report');
-  await expect(report).toHaveCount(1);
-  await expect(report.getByTestId('chat-agent-report-file')).toHaveText('report.md');
-  await expect(report.getByTestId('chat-file-card')).toHaveCount(0);
+  // No report line (6 Dec 2026, as the Claude app ends a turn): "Edited 1 file" under the answer names it.
+  await expect(thread(main).getByTestId('chat-agent-report')).toHaveCount(0);
+  const changes = thread(main).getByTestId('chat-turn-changes');
+  await expect(changes.locator('.chead')).toHaveText('Edited 1 file');
+  await expect(changes.getByTestId('chat-turn-change')).toHaveText([/^\s*report\.md\s*New/]);
   await shot(main, '02r-one-chip-a-file-a-turn');
   await theme(yap, main, 'dark');
   await shot(main, '02s-one-chip-a-file-a-turn-dark');
@@ -734,8 +734,8 @@ test('one chip a file a turn: a file written and shared is the answer’s chip, 
   await expect(file).toHaveAttribute('data-rel', 'report.md');
   await expect(file.getByTestId('chat-file-body')).toContainText('Four beds in the north border.');
   await panel(main).getByRole('button', { name: 'Close the panel' }).first().click();
-  // The report's link opens it the same way.
-  await report.getByTestId('chat-agent-report-file').click();
+  // Its row in "Edited 1 file" opens it the same way.
+  await changes.getByTestId('chat-turn-change').click();
   await expect(file).toHaveAttribute('data-rel', 'report.md');
   await panel(main).getByRole('button', { name: 'Close the panel' }).first().click();
 
