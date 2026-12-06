@@ -30,7 +30,9 @@
   // Code chat each turn's to-do card under its pill (AgentTodoCard), and a
   // running agent's permission prompts for this chat — each in a small chunk.
   import { agents, agentById } from '../../stores/agents.svelte.js';
-  import { pillsByAnswer, pillsByQuestion, answeredAfter, directLine, plainReport, agentOfReport, reportFolder, messageTurn, notesAfter, turnsOf, turnParts, cardPart, todoAtFoot } from '../../core/agents.js';
+  import { pillsByAnswer, pillsByQuestion, answeredAfter, directLine, plainReport, directReport, agentOfReport, reportFolder, messageTurn, notesAfter, turnsOf, turnParts, cardPart, todoAtFoot } from '../../core/agents.js';
+  import { picturesOnly } from './shares.js';
+  import { isLive } from '../../core/agentNow.js';
   import { agentLogs } from '../../stores/agentLogs.svelte.js';
   import { threadViewOf } from './threadView.svelte.js';
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte';
@@ -117,6 +119,19 @@
   // words has no line of its own and no "Agent done" line — its answer is all there is, as in Claude Code's app.
   /** A report's marker with nothing to say (its turn a plain reply). */
   const quietReport = (m) => plainReport(m, agentOfReport(agents.list, m.id, chat.activeId, reportFolder(m.text)));
+  // **A turn the chat's own Claude did ends as the Claude app ends one** (6 Dec 2026): its answer, then "Edited N
+  // files" under it (TurnChanges) — no "Agent done · … Changed …" line nor its file chips, nor the to-do list
+  // (AgentWork). The pictures it made stay, where the line was.
+  /** Marker `m`'s turn when the chat's own Claude did it in a Code chat (`directReport`), else null. */
+  const ownReport = (m) => (code?.current && m?.kind === 'agentReport' ? directReport(m, agentOfReport(agents.list, m.id, chat.activeId, reportFolder(m.text))) : null);
+  /** The answer at `i`'s "Edited N files": `{agent, n}` when it answers a marker of the chat's own Claude that changed files. */
+  function changesOf(i) {
+    const before = chat.messages[i - 1];
+    const turn = chat.messages[i]?.role === 'assistant' ? ownReport(before) : null;
+    if (!turn?.files?.length) return null;
+    const agent = agentOfReport(agents.list, before.id, chat.activeId, reportFolder(before.text));
+    return agent ? { agent, n: turn.n } : null;
+  }
   // **One chip per file per turn** (16 Nov 2026): a report's file the turn's answer shares is its name in the
   // report's line, its chip under the answer (fileChip.js).
   const chippedAway = $derived(chippedElsewhere(chat.messages));
@@ -490,7 +505,15 @@
                  person's before it: its title, as a divider. -->
             {@render chapterDivider(chapterAt.get(`${i}:above`))}
           {/if}
-          {#if m.kind === 'agentReport'}
+          {#if m.kind === 'agentReport' && ownReport(m)}
+            <!-- The chat's own Claude's turn: no line of its own (its answer's "Edited N files" says what it changed);
+                 the pictures it made, as the line had them. -->
+            {#if picturesOnly(m.files).length}
+              {#await import('./SharedFiles.svelte') then { default: SharedFiles }}
+                <SharedFiles shares={picturesOnly(m.files)} conversation={chat.activeId} {room} onpicture={openShared} report />
+              {/await}
+            {/if}
+          {:else if m.kind === 'agentReport'}
             {#if !quietReport(m)}
               {#await import('./AgentReportCard.svelte') then { default: AgentReportCard }}
                 <AgentReportCard {m} conversation={chat.activeId} onopen={openAgent} {room} onpicture={openShared} quiet={!!code?.current} elsewhere={chippedAway.get(i) ?? null} />
@@ -527,6 +550,8 @@
               editing={m.role === 'user' && chat.editing?.id === m.id ? chat.editing : null}
               onedited={(words) => chat.saveEdit(m, words)}
               oneditcancel={() => chat.cancelEdit()}
+              changes={changesOf(i)}
+              onchanges={(c) => openAgent({ ...c.agent, turn: c.n })}
             />
           {/if}
           {#if chapterAt.has(`${i}:below`)}
@@ -607,8 +632,8 @@
               <AgentPills agents={agentPills.get(i)} onopen={openAgent} quiet={!!code?.current} />
             {/await}
             {#if code?.current}
-              <!-- In a Code chat: each turn's to-do list under its pill, live while it works, then folded as its record. -->
-              {#each agentPills.get(i).filter(hasTodos) as p (`${p.id}:${p.turn ?? 1}`)}
+              <!-- In a Code chat: each turn's to-do list under its pill while it works (none once it's over: 6 Dec 2026). -->
+              {#each agentPills.get(i).filter((p) => hasTodos(p) && isLive(p.turnStatus)) as p (`${p.id}:${p.turn ?? 1}`)}
                 {#await import('./AgentTodoCard.svelte') then { default: AgentTodoCard }}
                   <AgentTodoCard agent={p} turn={p.turn ?? 1} line={agents.steps[p.id] || ''} />
                 {/await}

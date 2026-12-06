@@ -53,11 +53,12 @@
   // **Its to-do list** (the thread's, `cards`; 16 Nov 2026, as the Claude
   // app has it): while the turn works, the live list isn't here but at the
   // thread's foot, the last thing above the message box (ChatThread,
-  // core/agents.js `todoAtFoot`); once it ends, the list stays as the turn's
-  // record at the end of its last part's work, folded. A part followed by a
-  // message it read keeps the list as it stood at its end — "Plan from
-  // before your last message" — and the live one goes on at the foot once
-  // Claude writes it again after that message (AgentTodoCard).
+  // core/agents.js `todoAtFoot`). A part followed by a message it read keeps
+  // the list as it stood at its end — "Plan from before your last message" —
+  // and the live one goes on at the foot once Claude writes it again after
+  // that message (AgentTodoCard). **Once the turn ends, no list** (6 Dec 2026,
+  // as the Claude app: "do we need to have the to-dos once it's done?"): its
+  // answer and "Edited N files" say what came of it (TurnChanges).
   //
   // **The transcript view** (`view`, threadView.svelte.js: the chat's ⋯):
   // Normal, Thinking — its thinking too, between the stretches, quiet and
@@ -183,15 +184,10 @@
   const toggle = (key) => (opened = { ...opened, [key]: !isOpen(key) });
 
   // ---- Its to-do list (the thread's)
-  /** The turn has parts: a message was read into it. */
-  const split = $derived(parts.length > 1);
-  /** The turn has a to-do list (the store keeps its latest: AgentTodoCard's). */
-  const hasTodos = $derived((((agent?.turnList || []).find((t) => t.n === turn) ?? (agent?.turnList?.length ? null : agent))?.todos?.length ?? 0) > 0);
-  /** The turn's list as its record, at the end of its last part, once it's over (while it works it's at the thread's
-   *  foot: `todoAtFoot`); split, only once Claude wrote it again after the message it read. */
-  const recordCard = $derived(cards && !!part && hasTodos && latest && !live && (!split || !!todosIn(part.events)?.length));
-  /** The list as it stood at this part's end, before the message after it. */
-  const beforeList = $derived(cards && part && !latest ? todosIn(part.events) : null);
+  // (No record of the list once the turn's over: 6 Dec 2026, as the Claude app — while it works it's at the thread's
+  // foot, `todoAtFoot`.)
+  /** The list as it stood at this part's end, before the message after it: while the turn still works. */
+  const beforeList = $derived(cards && part && !latest && live ? todosIn(part.events) : null);
   const beforeLabel = $derived(at === parts.length - 2 ? 'Plan from before your last message' : 'Plan from before your message');
 
   // ---- Its pictures, paged in the viewer
@@ -201,7 +197,7 @@
     if (onpaged && k >= 0) onpaged(pictures, k);
     else onview?.(shownStepPicture(p, agent?.folder));
   }
-  const hasCard = $derived(recordCard || !!beforeList?.length);
+  const hasCard = $derived(!!beforeList?.length);
 
   // ---- Waiting for its background work: asked whether to keep waiting
   /** Waited long enough that the person is asked (Rust's `waiting.ask`): here, at the lead. */
@@ -283,10 +279,6 @@
           <button type="button" class="wbtn" disabled={answering} onclick={() => keepWaiting(true)} data-testid="chat-agent-wait-stop">Stop it</button>
         </span>
       </div>
-    {/if}
-    {#if recordCard}
-      <!-- The turn's list, its record now it's over (folded), at the end of its work. -->
-      <div class="wcard"><AgentTodoCard {agent} {turn} {line} /></div>
     {/if}
     {#if beforeList?.length}
       <!-- The plan as it stood when the person wrote: it stays here, above their message. -->

@@ -214,7 +214,8 @@ test('chapters and the next-step box: a divider and the contents, and a button t
   await expect(contents.getByRole('menu')).toHaveCount(0);
   const asked = fakeLlm.requests.slice(from).find((r) => r.tools?.includes('suggest_next_step'));
   expect(asked.system).toContain('call mark_chapter with a short title');
-  expect(asked.system).toContain('end it by calling suggest_next_step');
+  expect(asked.system).toContain('call suggest_next_step with a short recap');
+  expect(asked.system).toContain('before you write your final answer, never after it');
 
   // A button sends its words as the next message; the box goes once something follows.
   fakeLlm.scriptChat([{ content: 'OK, I left it unsaved.' }]);

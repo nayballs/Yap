@@ -271,12 +271,46 @@ export function timelineOf(log, final = '') {
     for (let i = out.length - 1; i >= 0; i--) {
       if (out[i].kind === 'said' && out[i].text === end) {
         out.splice(i, 1);
+        // (And a draft of them just before, with only housekeeping between: `dropDraft`.)
+        dropDraft(out, end, (x) => x.kind === 'step' && stepKind(x) === 'other');
         break;
       }
       if (out[i].kind === 'said') break;
     }
   }
   return out;
+}
+
+/** An item's words, as a set of its longer words (lower case). */
+const wordsOf = (s) => new Set((String(s || '').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu) || []).filter((w) => w.length > 2));
+
+/**
+ * **Words that are a draft of the final ones** (6 Dec 2026): a Code chat's Claude wrote its whole report, called
+ * the next-step box, then wrote the report again, reworded — the thread showed both. The same report: both at
+ * least 8 longer words, and 60% of the shorter's in the other. Pure.
+ */
+export function draftOf(text, final) {
+  const a = wordsOf(text);
+  const b = wordsOf(final);
+  const least = Math.min(a.size, b.size);
+  if (least < 8) return false;
+  let shared = 0;
+  for (const w of a) if (b.has(w)) shared++;
+  return shared / least >= 0.6;
+}
+
+/**
+ * **A draft of the final words left out** (`list` with the final words taken out already): the last words said,
+ * when nothing but `skip` (housekeeping: the box, a chapter; thinking) comes after them and they tell what the
+ * final words tell (`draftOf`). In place.
+ */
+function dropDraft(list, end, skip) {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const x = list[i];
+    if (x.kind === 'thought' || skip(x)) continue;
+    if (x.kind === 'said' && draftOf(x.text, end)) list.splice(i, 1);
+    return;
+  }
 }
 
 /**
@@ -393,16 +427,24 @@ export function workOf(log, final = '', live = false, { thinking = false } = {})
     }
   }
   const end = String(final || '').trim();
+  let told = false;
   if (end) {
     for (let i = out.length - 1; i >= 0; i--) {
       if (out[i].kind !== 'said') continue;
-      if (out[i].text === end) out.splice(i, 1);
+      if (out[i].text === end) {
+        out.splice(i, 1);
+        told = true;
+      }
       break;
     }
   }
   // (Yap's own housekeeping alone — "Starting Claude Code", a note read, a denial — isn't a stretch of work, unless a step of it came back with a picture.)
   const real = (g) => g.steps.some((s) => s.pictures.length > 0 || !['other', 'ask'].includes(stepKind(s)));
-  return out.filter((x, i) => x.kind !== 'work' || real(x) || (live && i === out.length - 1));
+  const kept = out.filter((x, i) => x.kind !== 'work' || real(x) || (live && i === out.length - 1));
+  // A draft of the final words just before them (the report written, the next-step box, the report again):
+  // once, as the answer.
+  if (told) dropDraft(kept, end, (x) => x.kind === 'notice');
+  return kept;
 }
 
 /**
@@ -1028,6 +1070,50 @@ export function plainReport(m, agent) {
   if (m?.files?.length || /^Files it changed:/m.test(m?.text || '')) return false;
   return plainReply(turnOfReport(agent, m?.id));
 }
+
+/**
+ * **A report of the chat's own Claude** (a Code chat that works directly, 6 Dec 2026, as the Claude app ends a
+ * turn): its turn, when marker `m` reports one Claude did itself, not a plan waiting for its go-ahead — no
+ * "Agent done · … Changed …" line for it, but an "Edited N files" box under its answer (`turnChanges`). Null:
+ * an agent Chat sent out, a plan, or no turn known. Pure.
+ */
+export function directReport(m, agent) {
+  const turn = turnOfReport(agent, m?.id);
+  return turn?.direct && !turn.plan ? turn : null;
+}
+
+/** A path's name and its folder, either slash. Pure. */
+function splitPath(p) {
+  const s = String(p || '');
+  const at = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+  return { name: at >= 0 ? s.slice(at + 1) : s, dir: at > 0 ? s.slice(0, at) : '' };
+}
+
+/**
+ * **What a turn changed, file by file** (the "Edited N files" box, 6 Dec 2026, as the Claude app ends a turn):
+ * `{rows: [{path, name, dir, added, removed, made}], added, removed}` — every file the turn changed (`turn.files`,
+ * as Yap knows them: its edits and what its commands changed), in order, each with its lines added and removed
+ * from the log's diffs (`diffsOf(events)`: a file a command changed has none), `made` "new" for one it made; `dir`
+ * only where two rows share a name. Pure.
+ */
+export function turnChanges(turn, events) {
+  const diffs = diffsOf(events);
+  const byCommand = new Map((turn?.byCommand || []).map((c) => [c.file, c]));
+  const created = new Set(turn?.created || []);
+  const rows = (turn?.files || []).map((path) => {
+    const t = diffTotals(diffs.get(path) || []);
+    const { name, dir } = splitPath(path);
+    const made = t.made || (byCommand.get(path)?.new ? 'new' : null) || (created.has(path) && !(diffs.get(path) || []).length ? 'new' : null);
+    return { path, name, dir, added: t.added, removed: t.removed, made };
+  });
+  const names = new Map();
+  for (const r of rows) names.set(r.name, (names.get(r.name) || 0) + 1);
+  for (const r of rows) if (names.get(r.name) < 2) r.dir = '';
+  return { rows, added: rows.reduce((n, r) => n + r.added, 0), removed: rows.reduce((n, r) => n + r.removed, 0) };
+}
+
+/** "Edited 1 file", "Edited 4 files". */
+export const changesTitle = (n) => `Edited ${n} ${n === 1 ? 'file' : 'files'}`;
 
 /**
  * **A turn's end, from its own events** (12 Nov 2026): `{over, text}` —

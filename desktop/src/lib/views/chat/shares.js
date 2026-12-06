@@ -65,6 +65,14 @@ export function gridColumns(n) {
  * many more there were (an agent's report: `report`, at most
  * {@link REPORT_MAX} of each).
  */
+/** **A message's shares with their pictures alone** (a report of the chat's own Claude: its files are in the answer's
+ *  "Edited N files", TurnChanges.svelte), the shares left with none dropped. Pure. */
+export function picturesOnly(shares) {
+  return (shares || [])
+    .map((s) => ({ ...s, items: (Array.isArray(s?.items) ? s.items : []).filter((i) => i?.id && !i.gone), moreFiles: 0 }))
+    .filter((s) => s.items.length || Number(s.morePictures) > 0);
+}
+
 export function shareParts(share, { report = false } = {}) {
   const items = Array.isArray(share?.items) ? share.items : [];
   let pictures = items.filter((i) => i?.id && !i.gone);
