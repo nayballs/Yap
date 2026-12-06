@@ -2285,7 +2285,34 @@ reduced; scrolling back to the bottom follows again. The person's own
 question (typed, dictated, a prompt, asked out loud) and a conversation
 opened go to the bottom (`chatState`'s `scrollThread` → `follow.toBottom()`);
 a spoken answer or a report landing follows only if the thread does.
-e2e: `chat-scroll.spec.js`.
+e2e: `chat-scroll.spec.js`. `release()` lets go of the bottom before a jump
+far up (a long chat's chapter or search result, below), so what's drawn
+above never pulls the thread back down.
+
+**A long chat stays quick** (2026-12-06; the maintainer's Code chat of 778
+messages and ~37 MB of Claude's step logs lagged, and its working line never
+showed until the answer did: "we can never have lag in the app if there's
+like a lot of stuff going on"):
+- **The thread draws its latest stretch** (`views/chat/threadWindow.js`):
+  the latest `WINDOW` (40) messages when a chat opens; "Show N earlier
+  messages" at the top, and scrolling up near it draws `MORE` (40) at a
+  time, the message you were reading kept where it was on screen (as far
+  from the thread's end as before). Nothing is archived or lost: every
+  message stays in the conversation, the model's history and search; only
+  what's drawn waits. chatState keeps it (`threadFrom`, `drawEarlier`,
+  `revealMessage`), per conversation, reset when another chat opens.
+- **A jump far up draws first**: a search result (`chatLibrary.open`) and a
+  chapter in the chapters menu (`ChatChapters.svelte`: dividers found by
+  their chapter, `data-chapter`, never by their order; one not drawn yet is
+  above everything drawn) call `revealMessage`, which lets go of the bottom
+  and draws from just before it; for 1.5 s after, scrolling doesn't draw
+  earlier ones by itself (it would cut the jump's own scroll short).
+- **Claude's step logs worked out once** (`stores/agentLogs.svelte.js`,
+  `core/agents.js` `turnsOf`): yap-code.md, "A long chat stays quick".
+- e2e `chat-thread-window.spec.js` (a seeded chat of 300 messages: the latest 40, two
+  scrolls up drawing 40 each with the reading place kept, a chapter and a
+  search result far up shown, another chat and back at the latest stretch;
+  `threadWindow.js` and `turnsOf`'s sharing).
 
 **The document panel** (2026-10-30, `DocPanel.svelte` + `chatDoc.svelte.js`;
 `chat/documents.rs` above): a document a turn makes or changes opens to

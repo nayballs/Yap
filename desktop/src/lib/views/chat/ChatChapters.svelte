@@ -6,12 +6,15 @@
   // message. Pointing at it (or a click, or Enter) opens the list beside it:
   // Start, then each chapter's title; a click scrolls the thread to its
   // divider (ChatThread draws them). Esc, or a click elsewhere, closes it.
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { motionMs } from '../../core/appearance.js';
   import { currentChapter } from './chapters.js';
 
-  /** `chapters`: `[{at, title, summary}]` (chapters.js); `thread`: the scrolling thread element. */
-  let { chapters = [], thread = null } = $props();
+  /**
+   * `chapters`: `[{at, title, summary}]` (chapters.js); `thread`: the scrolling thread element; `onreveal(at)`: draw
+   * the thread from message `at` (a long chat draws its latest stretch: threadWindow.js).
+   */
+  let { chapters = [], thread = null, onreveal = null } = $props();
 
   // Opened by a click (stays), or pointed at (while the pointer's there).
   let open = $state(false);
@@ -20,12 +23,16 @@
   let now = $state(-1);
   let box = $state(null);
 
-  /** The dividers in the thread, in order. */
-  const dividers = () => (thread ? [...thread.querySelectorAll('[data-testid="chat-chapter"]')] : []);
+  /** Chapter `c`'s divider in the thread, if it's drawn (one far up in a long chat waits until it is). */
+  const dividerOf = (c) => thread?.querySelector(`[data-testid="chat-chapter"][data-chapter="${c.at}:${c.below ? 'below' : 'above'}"]`) ?? null;
   function measure() {
     if (!thread) return;
     const top = thread.getBoundingClientRect().top - thread.scrollTop;
-    const tops = dividers().map((d) => d.getBoundingClientRect().top - top);
+    // (A chapter not drawn yet is above everything drawn.)
+    const tops = chapters.map((c) => {
+      const d = dividerOf(c);
+      return d ? d.getBoundingClientRect().top - top : -1e9;
+    });
     const atEnd = thread.scrollTop + thread.clientHeight >= thread.scrollHeight - 4;
     now = currentChapter(tops, thread.scrollTop, 48, thread.clientHeight, atEnd);
   }
@@ -45,17 +52,25 @@
     };
   });
 
-  /** Chapter `i` (-1: the chat's start) brought into view. */
-  function go(i) {
+  /** Chapter `i` (-1: the chat's start) brought into view — drawn first if it's far up a long chat. */
+  async function go(i) {
     open = false;
     hover = false;
     if (!thread) return;
     const behavior = motionMs(200) ? 'smooth' : 'auto';
     if (i < 0) {
+      onreveal?.(0);
+      await tick();
       thread.scrollTo({ top: 0, behavior });
       return;
     }
-    dividers()[i]?.scrollIntoView({ block: 'start', behavior });
+    const c = chapters[i];
+    if (!c) return;
+    if (!dividerOf(c)) {
+      onreveal?.(c.at);
+      await tick();
+    }
+    dividerOf(c)?.scrollIntoView({ block: 'start', behavior });
   }
 
   onMount(() => {
