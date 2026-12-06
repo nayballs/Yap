@@ -83,6 +83,21 @@ impl Kind {
             Kind::Chat | Kind::Note => 6,
         }
     }
+
+    /// **The kind whose room the question itself has** (6 Dec 2026): Chat's,
+    /// whoever asks. The Voice Assistant's smaller share and its
+    /// [`ASSISTANT_MOST`] are for its *earlier* history (every tool step sends
+    /// it again, and a spoken follow-up rarely needs the whole chat), never
+    /// the question's own: three screenshots asked about out loud (~8,300
+    /// tokens at Claude) were "too long for Claude (200K context)" while the
+    /// same question typed went, and two cost the turn every tool it could
+    /// go without.
+    pub fn of_question(self) -> Kind {
+        match self {
+            Kind::Assistant => Kind::Chat,
+            k => k,
+        }
+    }
 }
 
 /// The Voice Assistant's history: at most this many tokens.
@@ -738,6 +753,17 @@ pub fn budget(context: u64, known: bool, fixed: u64, kind: Kind, tools: bool, ca
     Budget { context, known, request, fixed, history }
 }
 
+/// **The earlier history's room beside a question** of `question` tokens:
+/// what the question leaves of its own room ([`Kind::of_question`]), within
+/// the kind's history budget. Chat and a note: their budget less the
+/// question, as ever. The Voice Assistant: its own budget (6K at most) for
+/// the history, less only what a big question (screenshots) leaves of the
+/// rest. Pure.
+pub fn history_room(context: u64, known: bool, fixed: u64, kind: Kind, tools: bool, cap: Option<u64>, question: u64) -> u64 {
+    let left = budget(context, known, fixed, kind.of_question(), tools, cap).history.saturating_sub(question);
+    budget(context, known, fixed, kind, tools, cap).history.min(left)
+}
+
 // ---- the window ---------------------------------------------------------------------------------
 
 /// Which earlier messages a turn sends.
@@ -1073,6 +1099,10 @@ mod tests {
         // The Voice Assistant: half Chat's share, and 6K at most.
         assert_eq!(budget(8_192, true, 600, Kind::Assistant, false, None).history, 8_192 * 35 / 100);
         assert_eq!(budget(131_072, true, 3_000, Kind::Assistant, true, None).history, ASSISTANT_MOST);
+        // …for its history: the question itself has Chat's room (`of_question`).
+        assert_eq!(Kind::Assistant.of_question(), Kind::Chat);
+        assert_eq!(Kind::Chat.of_question(), Kind::Chat);
+        assert_eq!(Kind::Note.of_question(), Kind::Note);
         // Groq's free plan (8,000 tokens a minute): the whole request under
         // 7,200, whatever the 128K context.
         let groq = budget(131_072, true, 3_000, Kind::Chat, true, Some(7_200));
@@ -1081,6 +1111,34 @@ mod tests {
         // A prompt bigger than the room: nothing for the history (the
         // question alone is refused before it's sent).
         assert_eq!(budget(4_096, true, 5_000, Kind::Chat, true, None).history, 0);
+    }
+
+    #[test]
+    fn three_screenshots_asked_out_loud_fit_claude_and_the_history_keeps_its_room() {
+        // 6 Dec 2026: three full-HD screenshots asked about out loud were "too
+        // long for Claude (200K context)": they were held to the Voice
+        // Assistant's 6K, which is its history's.
+        let shot = image_tokens_at("anthropic", false, 1_920, 1_080);
+        let question = 3 * shot + 20;
+        assert!(question > ASSISTANT_MOST, "{question}");
+        let fixed = 12_000;
+        // The question's room is Chat's, whoever asks: plenty at 200K.
+        let asked = budget(200_000, true, fixed, Kind::Assistant.of_question(), true, None).history;
+        assert!(question <= asked, "{question} of {asked}");
+        assert_eq!(asked, budget(200_000, true, fixed, Kind::Chat, true, None).history);
+        // The history beside it still gets the Voice Assistant's 6K…
+        assert_eq!(history_room(200_000, true, fixed, Kind::Assistant, true, None, question), ASSISTANT_MOST);
+        // …and so does a short question's (before, 6K less the question).
+        assert_eq!(history_room(200_000, true, fixed, Kind::Assistant, true, None, 20), ASSISTANT_MOST);
+        // Chat's and a note's: their budget less the question, as before.
+        for kind in [Kind::Chat, Kind::Note] {
+            let b = budget(200_000, true, fixed, kind, true, None).history;
+            assert_eq!(history_room(200_000, true, fixed, kind, true, None, question), b - question);
+        }
+        // A small model: a big question leaves the history only what's left of the room.
+        let small = budget(8_192, true, 3_000, Kind::Chat, true, None).history;
+        assert_eq!(history_room(8_192, true, 3_000, Kind::Assistant, true, None, small - 100), 100);
+        assert_eq!(history_room(8_192, true, 3_000, Kind::Assistant, true, None, small + 100), 0);
     }
 
     #[test]

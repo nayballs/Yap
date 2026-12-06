@@ -20,8 +20,14 @@
 //   tokens costs five times as much) stays under that price line: the latest
 //   messages that fit and a summary, never the whole chat (budget.rs
 //   `request_cap`, 2026-10-27).
+// - Big screenshots asked about out loud go to Claude with every tool,
+//   as typed ones do: the Voice Assistant's smaller budget is its history's,
+//   never the question's (`Kind::of_question`, 2026-12-06).
 // Nothing leaves the PC: every provider is the local fake
 // (support/fake-llm.js) behind a test key. Fictional details only.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test as base, expect, openView, setConfig } from './support/fixtures.js';
 import { startFakeLlm } from './support/fake-llm.js';
 
@@ -429,6 +435,71 @@ test('a long chat on Claude Haiku 5.5 stays under its 100K price line: the lates
     // The older messages are summarised in the background, by the chat's model.
     await expect.poll(() => fakeLlm.requests.filter((r) => r.kind === 'chatSummary' && r.model === 'claude-haiku-5-5').length, { timeout: 15_000 }).toBeGreaterThan(0);
     for (const r of fakeLlm.requests.filter((x) => x.model === 'claude-haiku-5-5')) expect(r.tokens).toBeLessThan(100_000);
+  } finally {
+    fakeLlm.reply('other', () => 'OK');
+    await setConfig(yap, main, { llmScopes: cfg.llmScopes });
+  }
+});
+
+test('big screenshots asked about out loud go to Claude, as typed ones do — never "too long (200K context)"', async ({ yap, main, fakeLlm, shot }) => {
+  // 6 Dec 2026: the Voice Assistant held a question's screenshots to its own
+  // 6K (its history's, chat/budget.rs `Kind::of_question`): three snips asked
+  // about out loud were "That's too long for Claude … (200K context)", the
+  // same question typed went. (Three full-HD screenshots are ~8,300 tokens at
+  // Claude; the fake answers on this PC, where a picture goes as its 1,024-pixel
+  // copy, ~1,400 tokens a square one, four at most: four and a page of notes
+  // dropped beside them carry the question past the 6K.)
+  fakeLlm.listModels('anthropic', [
+    { id: 'claude-sonnet-5-5', type: 'model', display_name: 'Claude Sonnet 5.5', created_at: '2026-09-01T00:00:00Z', max_input_tokens: 200_000 },
+  ]);
+  const cfg = await yap.invoke('get_config');
+  const sonnet = { enabled: true, provider: 'anthropic', baseUrl: fakeLlm.base, model: 'claude-sonnet-5-5', apiKey: 'sk-ant-e2e-fake-1234567890', apiKeys: {}, prompt: '', disableThinking: false };
+  await setConfig(yap, main, { llmScopes: { ...cfg.llmScopes, chat: sonnet } });
+  try {
+    await yap.invoke('llm_models', { provider: 'anthropic', scope: 'chat', force: true });
+    await openView(main, 'Chat');
+    await main.locator('.convs').getByRole('button', { name: 'New chat', exact: true }).click();
+    // Four screenshots pasted into the box (they wait in Rust's box too)…
+    await box(main).click();
+    const shades = ['#c0392b', '#2471a3', '#1e8449', '#b7950b'];
+    for (const shade of shades) {
+      await box(main).evaluate(async (el, fill) => {
+        const c = document.createElement('canvas');
+        c.width = 2048;
+        c.height = 2048;
+        const g = c.getContext('2d');
+        g.fillStyle = fill;
+        g.fillRect(0, 0, c.width, c.height);
+        const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+        const dt = new DataTransfer();
+        dt.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      }, shade);
+    }
+    await expect.poll(async () => (await yap.invoke('chat_waiting_get')).images.length).toBe(shades.length);
+    // …and a page of notes dropped beside them.
+    const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'test-results', `chat-long-w${process.env.TEST_WORKER_INDEX ?? 0}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const notes = path.join(dir, 'harbour-notes.txt');
+    fs.writeFileSync(notes, padded('Harbour trip notes: the boat leaves at nine from pier 3.', 5_000));
+    await yap.invoke('e2e_drag_drop', { paths: [notes] });
+    await expect(main.getByText('harbour-notes.txt')).toBeVisible();
+    const before = chatCalls(fakeLlm).length;
+    fakeLlm.reply('other', () => 'Red, blue, green and gold; the boat leaves at nine.');
+    await yap.invoke('e2e_assistant_ask', { text: 'What colours are these, and when does the boat leave?', listenMs: 50 });
+    await expect(lastAnswer(main)).toContainText('Red, blue, green and gold; the boat leaves at nine.', { timeout: 15_000 });
+    // Sent with every one and the notes, never refused.
+    const req = chatCalls(fakeLlm).slice(before).find((r) => r.user.includes('when does the boat leave?'));
+    expect(req).toBeTruthy();
+    expect(req.model).toBe('claude-sonnet-5-5');
+    expect(req.images).toHaveLength(shades.length);
+    expect(req.messages.some((m) => textOf(m.content).includes('the boat leaves at nine from pier 3'))).toBe(true);
+    await expect(tooLong(main)).toHaveCount(0);
+    await expect(main.getByText(/too long for/)).toHaveCount(0);
+    // …with its tools (held to the 6K, every family that may go went: the cards,
+    // visuals, the screen, past chats…).
+    for (const name of ['ask_user', 'show_visual', 'look_at_screen', 'search_chats', 'create_document']) expect(req.tools).toContain(name);
+    await shot(main, '07-screenshots-asked-out-loud');
   } finally {
     fakeLlm.reply('other', () => 'OK');
     await setConfig(yap, main, { llmScopes: cfg.llmScopes });

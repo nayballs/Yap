@@ -85,12 +85,16 @@ impl Sizing {
         };
         if mode != crate::chat::budget::Mode::Messages {
             let fixed_now = fitted.fixed();
-            let room_now = room.history(fixed_now);
+            // The question's own room: Chat's, whoever asks (`fit::Room::asked`) —
+            // the Voice Assistant's 6K is its history's (6 Dec 2026: three
+            // screenshots asked about out loud were "too long for Claude (200K
+            // context)", the same question typed went).
+            let room_now = room.asked(fixed_now);
             if question_tokens > room_now {
                 tracing::info!(question_tokens, room = room_now, fixed = fixed_now, shed = fitted.shed.names().len(), context = context_size, "Chat: the question is too long for the model; not sent");
                 // The plan's tokens a minute, not the model's context, when
                 // that's what's short (it read "too long for … (128K context)").
-                let roomy = crate::chat::budget::budget(context_size, context_known, fixed_now, kind, gates.tools, None);
+                let roomy = crate::chat::budget::budget(context_size, context_known, fixed_now, kind.of_question(), gates.tools, None);
                 if let Some(tpm) = crate::chat::budget::rate_limit(provider).filter(|_| question_tokens <= roomy.history) {
                     return Err(crate::chat::budget::too_much_a_minute(&label, provider, tpm));
                 }
@@ -153,8 +157,12 @@ pub(super) async fn fit(t: &Asked<'_>, sizing: &Sizing, conv: &crate::chat::chat
         + crate::chat::budget::MESSAGE_OVERHEAD;
     // Sized within the model's cheaper rate too (`request_cap`): a long
     // chat's summary takes over before a request would cost more.
-    let budget = crate::chat::budget::budget(context_size, context_known, fixed, kind, t.gates.tools, crate::chat::budget::request_cap(&t.ep.provider, &t.ep.model));
-    let room = budget.history.saturating_sub(sizing.question_tokens);
+    let cap = crate::chat::budget::request_cap(&t.ep.provider, &t.ep.model);
+    let budget = crate::chat::budget::budget(context_size, context_known, fixed, kind, t.gates.tools, cap);
+    // The earlier messages' room beside the question (`budget::history_room`):
+    // the Voice Assistant's 6K stays its history's, a question with
+    // screenshots taking from the rest of the model's room, not from it.
+    let room = crate::chat::budget::history_room(context_size, context_known, fixed, kind, t.gates.tools, cap, sizing.question_tokens);
     let summary = conv.usable_summary().filter(|_| mode == crate::chat::budget::Mode::Summary);
     let plan = match mode {
         crate::chat::budget::Mode::Messages => {
