@@ -1180,7 +1180,9 @@ test('a file a command made is in Outputs and opens as a sheet; Files changed sa
   await panel(main).getByRole('button', { name: 'Close the panel' }).first().click();
 
   // Its turn's Files changed: "New · By a command" and "By a command"; no Undo anywhere (as the Claude app).
-  await thread(main).getByTestId('chat-agent-pill').first().click();
+  // (Under its answer, "Edited 2 files" names them; View changes opens the turn: 6 Dec 2026.)
+  await expect(thread(main).getByTestId('chat-turn-changes').locator('.chead')).toHaveText('Edited 2 files');
+  await thread(main).getByTestId('chat-turn-changes-view').first().click();
   const tab = main.getByTestId('chat-agent');
   await expect(tab).toBeVisible();
   await expect(tab.getByTestId('chat-agent-file')).toHaveCount(2);

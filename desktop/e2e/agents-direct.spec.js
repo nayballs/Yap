@@ -935,9 +935,10 @@ test('a message typed in a Code chat on the plan goes straight to its session, a
   await expect(tab(main).locator('[data-testid="chat-agent-turn"][data-turn="2"]')).toHaveAttribute('data-open', 'true');
   await expect(tab(main).locator('[data-testid="chat-agent-turn"][data-turn="2"]').getByTestId('chat-agent-file')).toHaveAttribute('data-file', 'minimap.js');
 
-  // A turn's line (one that changed a file has one) opens that turn in its timeline — never a
-  // row of the panel: the chat's own turns are no agents.
-  await thread(main).getByTestId('chat-agent-pill').nth(1).click();
+  // No line of its own above a turn that finished (6 Dec 2026): View changes opens that turn in its timeline —
+  // never a row of the panel: the chat's own turns are no agents.
+  await expect(thread(main).getByTestId('chat-agent-pill')).toHaveCount(0);
+  await thread(main).getByTestId('chat-turn-changes').nth(1).getByTestId('chat-turn-changes-view').click();
   await expect(tab(main)).toBeVisible();
   await expect(tab(main).locator('.agentbody')).toHaveAttribute('data-view', 'timeline');
   await expect(tab(main).locator('[data-testid="chat-agent-turn"][data-turn="2"]')).toHaveAttribute('data-open', 'true');
@@ -987,8 +988,8 @@ test('the chat’s own Claude is no agent: “Thinking”, no tab, “Claude is 
   await expect(tab(main)).toHaveCount(0);
 
   // **The helper it sent is the agent**: in the panel, a row of its own — what it was asked, how many steps it
-  // took, opening to them. (Its turn changed a file: its line opens the turn's timeline; Back, the panel.)
-  await thread(main).getByTestId('chat-agent-pill').first().click();
+  // took, opening to them. (Its turn changed a file: View changes opens the turn's timeline; Back, the panel.)
+  await thread(main).getByTestId('chat-turn-changes-view').first().click();
   await expect(tab(main).locator('.agentbody')).toHaveAttribute('data-view', 'timeline');
   await tab(main).getByTestId('chat-agent-back').click();
   const rows = tab(main).getByTestId('chat-agent-row');
@@ -3028,13 +3029,14 @@ test('core/agents.js: the Code chat’s own session at work is what the message 
   expect(plainReply({ ...reply, asks: true })).toBe(true);
   for (const status of ['running', 'queued', 'asking', 'failed', 'stopped', 'interrupted']) expect(plainReply({ ...reply, status })).toBe(false);
   expect(plainReply(null)).toBe(false);
-  // Its own line (title and how it ended): only once it ended with something to report.
+  // Its own line (title and how it ended): only when it didn't finish (6 Dec 2026: one that did has its answer and
+  // "Edited N files", as the Claude app).
   const pill = (turn) => ({ id: 'a1', turn: turn.n, turnList: [{ n: 1, direct: true, status: 'done', files: ['a.md'] }, turn] });
   expect(directLine(pill(reply))).toBe(false);
   expect(directLine(pill({ ...reply, status: 'running' }))).toBe(false);
-  expect(directLine(pill({ ...reply, files: ['notes.md'] }))).toBe(true);
-  expect(directLine(pill({ ...reply, status: 'stopped' }))).toBe(true);
-  expect(directLine({ id: 'a1', turn: 1, turnList: [{ n: 1, direct: true, status: 'done', files: ['a.md'] }] })).toBe(true);
+  expect(directLine(pill({ ...reply, files: ['notes.md'] }))).toBe(false);
+  for (const status of ['stopped', 'failed', 'interrupted']) expect(directLine(pill({ ...reply, status }))).toBe(true);
+  expect(directLine({ id: 'a1', turn: 1, turnList: [{ n: 1, direct: true, status: 'done', files: ['a.md'] }] })).toBe(false);
   expect(directLine({ id: 'a1', turn: 9, turnList: [] })).toBe(false);
   // Its report's marker: nothing to say when the turn was a plain reply — unless the marker names a file or carries one.
   const told = { id: 'a1', turnList: [{ ...reply, reportMessageId: 'chat:4:3' }, { n: 3, direct: true, status: 'done', files: ['notes.md'], reportMessageId: 'chat:4:6' }] };
