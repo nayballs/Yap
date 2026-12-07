@@ -39,7 +39,9 @@
 //! - `code.rs` (+ `code/gates.rs`, `code/view.rs`) — **Remote Control** (2026-11-08):
 //!   Yap Code from a paired phone, every message through the gates;
 //! - `lanes.rs` — a phone's way out in two lanes: the control lane (capped)
-//!   and the watched agent's lane (coalesced, bounded, resync when full).
+//!   and the watched agent's lane (coalesced, bounded, resync when full);
+//! - `follow.rs` — a chat followed on the phone (7 Dec 2026): what changes in
+//!   the chat it shows, whoever asked, and the answer as it's written.
 //!
 //! The long-term design (a PWA on Yap's website over WebRTC, the private
 //! repo's `phone-remote-design.md`) keeps these messages: moving there is a
@@ -50,6 +52,7 @@ pub mod cert;
 pub mod chats;
 pub mod code;
 pub mod devices;
+pub mod follow;
 pub mod lan;
 pub mod lanes;
 pub mod models;
@@ -125,6 +128,8 @@ pub struct Hub {
     ids: AtomicU64,
     /// Remote Control's own (`code.rs`): which phone was sent which card…
     pub code: code::Shared,
+    /// The chats the phones follow (`follow.rs`): answers being written.
+    pub follow: follow::Follow,
 }
 
 /// The answers kept per phone for ▶.
@@ -361,6 +366,8 @@ fn start(app: &AppHandle) {
     if let Some(l) = &v6 {
         let _ = l.set_nonblocking(true);
     }
+    // The chats as they are now: what changes from here is told (follow.rs).
+    follow::begin();
     let hub = Arc::new(Hub {
         app: app.clone(),
         tls,
@@ -371,6 +378,7 @@ fn start(app: &AppHandle) {
         answers: Mutex::new(Given::default()),
         ids: AtomicU64::new(0),
         code: code::Shared::default(),
+        follow: follow::Follow::default(),
     });
     let (stop, stopped) = tokio::sync::watch::channel(false);
     for l in std::iter::once(listener).chain(v6) {
@@ -414,6 +422,7 @@ fn start(app: &AppHandle) {
 /// Off: no more phones, the connected ones told and cut off.
 pub fn stop() {
     let Some(r) = locked(&RUNNING).take() else { return };
+    follow::end_all();
     let _ = r.stop.send(true);
     r.hub.close_all();
     for id in r.listening {
@@ -453,8 +462,24 @@ pub fn versions_changed(id: u64) {
 /// phones watching that agent hear it (Remote Control).
 pub fn agent_event(id: &str, line: Option<u64>, event: serde_json::Value) {
     if let Some(h) = hub() {
+        // A Code chat's own Claude at work: its chat's phones see it (follow.rs).
+        follow::agent_event(&h, id, &event);
         code::agent_event(&h, id, line, event);
     }
+}
+
+/// **What agent `id` is writing now** (its turn `n`'s words so far,
+/// `agents::runner`): a Code chat's own Claude, to the phones showing it.
+pub fn agent_saying(id: &str, n: u32, text: &str) {
+    if let Some(h) = hub() {
+        follow::agent_saying(&h, id, n, text);
+    }
+}
+
+/// **chats.json was saved** (`chat::chats`, inside its lock): the phones
+/// showing a chat that changed hear it (follow.rs).
+pub fn chats_saved(all: &[crate::chat::chats::Conversation]) {
+    follow::saved(all);
 }
 
 /// **The config was saved**: Remote Control's switches again, and every

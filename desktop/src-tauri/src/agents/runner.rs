@@ -111,8 +111,10 @@ pub const EVENT: &str = "yap-agent";
 /// **Its words as they're written** (12 Nov 2026): `{id, turn, text}`, the
 /// message it's writing so far, to the page only and many times a second —
 /// an event of its own so nothing that follows [`EVENT`] hears it. Never
-/// in its log, nor to a phone: once the message is whole it's a `said`
-/// line (or its final words), and the page lets this go.
+/// in its log, nor on a phone's agent lane: once the message is whole it's a
+/// `said` line (or its final words), and the page lets this go. (A Code
+/// chat's own Claude's reach the phones showing its chat as its live answer,
+/// 250 ms apart: `link/follow.rs`.)
 pub const SAYING_EVENT: &str = "yap-agent-saying";
 /// At most this often ([`SAYING_EVENT`]).
 const SAYING_EVERY: Duration = Duration::from_millis(70);
@@ -839,6 +841,9 @@ fn emit_saying(id: &str, n: u32, text: &str) {
     if let Some(app) = APP.get() {
         let _ = app.emit(SAYING_EVENT, serde_json::json!({ "id": id, "turn": n, "text": text }));
     }
+    // A Code chat's own Claude: the phones showing its chat see it written
+    // (link/follow.rs: its thread's live answer, never the agent lane).
+    crate::link::agent_saying(id, n, text);
 }
 
 /// **A paired phone's action in agent `id`'s log** (Remote Control): its

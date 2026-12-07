@@ -487,8 +487,12 @@ async fn answer_turn(
     let fitted = history::fit(&t, &sizing, &opened.conv, &mut built).await;
 
     // Streamed to whoever watches: what was shown is kept (a Stop keeps
-    // it), and a model on this PC steps aside for a new dictation.
-    let watch = t.watcher.map(crate::chat::stream::Watch::new);
+    // it), and a model on this PC steps aside for a new dictation. The
+    // phones showing this chat see it written too, but the one that asked
+    // (its own answer shows it: link/follow.rs).
+    let question = format!("chat:{}:{}", opened.conv.id, opened.user_index);
+    let tee = t.watcher.map(|w| crate::link::follow::Tee::new(w, opened.conv.id, &question));
+    let watch = tee.as_ref().map(|w| crate::chat::stream::Watch::new(w));
     let beside = t
         .app
         .filter(|_| crate::ai::ai_model::runs_here(&t.ep.provider, &t.ep.base_url))
@@ -523,7 +527,12 @@ async fn answer_turn(
         small::answer(&t, &built, &fitted, &sizing, live, watch.as_ref()).await?
     };
     let answer = finish::check(&t, answer, &opened.conv, &built)?;
-    finish::save(&t, &opened, answer, &built, &fitted, &sizing, watch.as_ref()).await
+    let saved = finish::save(&t, &opened, answer, &built, &fitted, &sizing, watch.as_ref()).await;
+    // (The phones keep what they show until their thread has the answer.)
+    if let (Ok(_), Some(tee)) = (&saved, &tee) {
+        tee.kept();
+    }
+    saved
 }
 
 /// **A message typed in a Code chat that works directly**

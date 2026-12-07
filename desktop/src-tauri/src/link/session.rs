@@ -823,6 +823,8 @@ fn open_chat(hub: &Arc<Hub>, tx: &Tx, asking: &mut Asking, id: u64) {
         tracing::info!(messages = messages.len(), more, code = code.is_some(), "Yap Link: the phone opened a chat");
     }
     say(tx, out);
+    // An answer being written there now: where it's got to (follow.rs).
+    crate::link::follow::replay(hub, tx, &asking.device, id);
 }
 
 /// **Conversation `conv` as phone `device` shows it** (`thread`): its latest

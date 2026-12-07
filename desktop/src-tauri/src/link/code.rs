@@ -109,7 +109,7 @@ fn workspace(name: &str) -> gates::Workspace {
 }
 
 /// Does workspace `name` allow Remote Control?
-fn allowed(name: &str) -> bool {
+pub(crate) fn allowed(name: &str) -> bool {
     remote::workspace_allows(name)
 }
 

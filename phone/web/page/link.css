@@ -688,6 +688,22 @@ main {
   color: var(--yap-muted);
   font-size: 0.875rem;
 }
+/* The answer being written on the PC (`live`: the turn's `.on-pc`; never
+   `.live`, the composer's capsule): a Code chat's own Claude at work, its
+   steps in full a tap away (its agent's live view). */
+.on-pc-steps {
+  align-self: flex-start;
+  min-height: 44px;
+  margin: -6px 0 -6px 2px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--yap-code);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
 /* A question's pictures: its thumbnails while this page has them, else how many. */
 .qpics {
   align-self: flex-end;

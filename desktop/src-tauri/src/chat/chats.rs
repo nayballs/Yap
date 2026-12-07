@@ -638,6 +638,8 @@ fn save_to_disk(store: &Store) {
     }
     // Search by meaning reads what changed, in the background.
     crate::search::changed();
+    // A phone showing a chat that changed hears it (link/follow.rs).
+    crate::link::chats_saved(&store.conversations);
 }
 
 #[cfg(not(test))]
@@ -664,7 +666,10 @@ thread_local! {
 }
 
 #[cfg(test)]
-fn save_to_disk(_store: &Store) {}
+fn save_to_disk(store: &Store) {
+    // (Yap Link is never on in a unit test: nothing marked, nothing told.)
+    crate::link::chats_saved(&store.conversations);
+}
 
 #[cfg(test)]
 fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
