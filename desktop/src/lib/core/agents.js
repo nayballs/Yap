@@ -170,6 +170,9 @@ const DONE = [
   [/^Dragging\b/, 'Dragged'],
   [/^Setting\b/, 'Set'],
   [/^Resizing\b/, 'Resized'],
+  // The other Code chats (agents/linked.rs, 7 Dec 2026).
+  [/^Suggesting\b/, 'Suggested'],
+  [/^Messaging\b/, 'Messaged'],
 ];
 const doneLine = (step) => DONE.reduce((s, [was, now]) => (was.test(s) ? s.replace(was, now) : s), String(step || ''));
 
@@ -582,6 +585,16 @@ const BROWSER_DONE = [
   [/^Reading a dev server's output$/, "read a server's output", "read servers' output {n} times"],
 ];
 
+/** **The other Code chats' steps** (agents/linked.rs, `steps.rs`; 7 Dec 2026), each in its own words — never "read
+ * a file": "looked at your Code chats, read a chat, messaged a chat". */
+const CHATS_DONE = [
+  [/^Looking at your Code chats$/, 'looked at your Code chats', 'looked at your Code chats {n} times'],
+  [/^Reading (chat \d+|another chat)$/, 'read a chat', 'read {n} chats'],
+  [/^Starting a side chat\b/, 'started a side chat', 'started {n} side chats'],
+  [/^Suggesting a side chat\b/, 'suggested a side chat', 'suggested {n} side chats'],
+  [/^Messaging (chat \d+|another chat)$/, 'messaged a chat', 'messaged {n} chats'],
+];
+
 export function workSummary(group, busy = false) {
   const steps = group?.steps || [];
   const edits = group?.edits || [];
@@ -601,6 +614,14 @@ export function workSummary(group, busy = false) {
   if (ran) add(`ran ${some(ran, 'a command', 'commands')}`);
   const read = count('read');
   if (read) add(`read ${some(read, 'a file', 'files')}`);
+  // The other Code chats, each in its own words.
+  const chatted = new Map();
+  for (const [i, x] of steps.entries()) {
+    if (kinds[i] !== 'chats') continue;
+    const c = CHATS_DONE.find(([re]) => re.test(x.step));
+    if (c) chatted.set(c, (chatted.get(c) ?? 0) + 1);
+  }
+  for (const [[, one, many], n] of chatted) add(n === 1 ? one : many.replace('{n}', n));
   const searched = count('search');
   if (searched) add(searched === 1 ? 'searched the files' : `searched the files ${searched} times`);
   // Yap's browser beside the chat, each action in its own words (14 Nov 2026, as Claude Code's own line says
@@ -1496,6 +1517,8 @@ export function stepKind(s) {
   if (/^Searching the web\b/.test(t) || /^Reading [a-z0-9-]+(\.[a-z0-9-]+)+\//i.test(t)) return 'web';
   // (Yap's browser beside the chat: agents/steps.rs `browser_line`, each line ending so.)
   if (/ beside the chat$/.test(t)) return 'web';
+  // (The other Code chats: agents/linked.rs. Never a file read.)
+  if (CHATS_DONE.some(([re]) => re.test(t))) return 'chats';
   if (/^(Reading|Looking)\b/.test(t)) return 'read';
   if (/^Searching the files\b/.test(t)) return 'search';
   if (/^Handing part of it to a helper\b/.test(t)) return 'helper';

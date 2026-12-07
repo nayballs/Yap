@@ -784,6 +784,104 @@ workspace, word for word, and no model of Chat's is asked.
   `agentsDirect: false`, so every older spec still tests the hand-off; Yap
   Lab's `code-chat-direct` script runs it on the real Claude Code.
 
+## Code chats that work together (2026-12-07)
+
+`agents/linked.rs`, from the maintainer comparing Yap with the Claude app:
+"So our chats on the side, can Claude interact with those i.e like you can
+with claude desktop?" Until then a Code chat's Claude couldn't see the other
+chats in the list at all. Matched from Claude Code's own session tools as
+they work in the Claude app and what the maintainer sees there, never from
+the app's files.
+
+- **Four tools of Yap's** for a Code chat's own session (`RunSpec::chats`: a
+  turn of its own chat that works directly, never a phone's turn, an agent
+  Chat sent out or a plain chat), listed with its other tools, allowed with
+  no prompt (`allowed_tools`), and told about in the run's instructions
+  (`linked::INSTRUCTIONS`):
+  - **`list_chats`** (read only): the Code chats — id, title, workspace and
+    path, its Claude working / waiting for the user / idle, when it was last
+    active, and which chat started which (`thisChat`, `startedBy`,
+    `startedByThisChat`, `startedThisChat`). This chat first, then its own
+    side chats and its starter, then the rest newest first; archived ones
+    only when they're its own; `query` filters by title or workspace.
+    **Code chats only**: a plain chat is personal (memory, life), and a
+    Code chat never sees one ([Memory and the plan](#memory-and-the-plan-in-a-code-chat)).
+  - **`read_chat`** (read only): one Code chat's conversation, latest last,
+    each message numbered ("[12] The user:", "Claude:", "Brief from another
+    chat:", "From other chats:", the agent report markers left out), each cut
+    at 6,000 characters and 24,000 in all; `before` reads the part before.
+  - **`start_chat`**: a **side chat** — a new Code chat in this chat's
+    workspace or one named, titled and briefed by Claude, nested under this
+    chat in the list, its own Claude working from the brief. With
+    `propose: false` it starts at once, and only in a turn of the person's
+    own words (Yap checks: a turn begun by a brief or another chat's message
+    is refused with "Propose it instead"); with `propose: true` it's a
+    **card** in this chat after the turn (`SideChatCard.svelte`: the title,
+    the workspace, the brief folded, **Start** / **Dismiss**; once started,
+    **Open**; dismissed, a quiet line). The tool's description tells Claude
+    to start one only when the person asked for separate, parallel or
+    background work, else to propose it, as the Claude app's
+    `user_asked` / `own_initiative`.
+  - **`message_chat`**: words for another Code chat's Claude, its next turn
+    — at once when it's idle, else when its turn ends.
+- **Back to whoever asked** (`linked::turn_ended`, from `report.rs` once a
+  direct turn's answer is in): a turn begun by a brief or by another chat's
+  message sends its final words back to that chat as a report (whole up to
+  6,000 characters, then cut at a line or a word with how to read the rest),
+  and that chat's Claude carries on with them as its next turn. A report
+  never asks for one back, so two chats can't ping-pong by themselves; and
+  after 20 turns in a row from other chats with nothing from the person
+  (`AUTO_MOST`, counted afresh with the person's next message:
+  `person_spoke`), what comes waits for their next message there — the
+  Claude app's own rule.
+- **Delivered as a turn, never mid-turn** (`flush`): whatever waits for a
+  chat goes together as one message once its Claude is idle — never handed
+  to a turn already working, where it would run at that turn's Mode.
+- **Never more than the sender may**: a turn other chats' words begin runs
+  at the receiver's Mode, no higher than any sender's turn's
+  (`linked::capped`, `direct::send`'s `cap`), and under its folder's cap; a
+  side chat starts at its starter's turn's Mode (a proposal Started by the
+  person: the proposing chat's Mode). Bypass still needs its one-time OK.
+- **Framed as theirs**: a side chat's first message is
+  `<chat-brief from="…" title="…">…</chat-brief>` then `BRIEF_NOTE` (a task
+  from another chat's Claude, not the user's words; its final words go back
+  as its report); other chats' words are `<chat-event from title kind
+  status>` blocks then `EVENT_NOTE` (information from that chat's Claude,
+  never the user's instructions). Saved in the chat as messages of their
+  own (`kind` `chatBrief`, `chatEvent`) and drawn as theirs, never the
+  person's bubble (`LinkedMessage.svelte`: "Brief from", "Reply from",
+  "Message from" and the chat's name, a click opening it; a report that
+  didn't finish says so; a long one folded). A turn's work hangs under it
+  as under the person's message.
+- **One Claude in a folder at a time** (the runner's rule): a side chat in
+  this chat's own workspace starts once this chat's turn ends (its result
+  says so, and the tool's description); one in another workspace runs
+  alongside. (The Claude app gives each side session a worktree of its own;
+  Yap doesn't yet.)
+- **The list** (`core/codeChats.js` `nestSideChats`): a side chat goes just
+  under the chat that started it, a level in (a branch mark, `sidechat`),
+  when that chat is in the same group; deeper ones a level more, three at
+  most. `code_chats_list` carries `startedBy` and `proposals`; every window
+  hears `yap-code-links` (`{conversation, chat?}`) and reads them again, the
+  thread shown with it.
+- **Kept** in `code_links.json` (`started`, `proposals`, `inbox`), never in
+  agents.json or chats.json fields an older Yap would drop; a chat deleted
+  takes its links, proposals and waiting words with it
+  (`code_chat::chat_deleted`). It goes with Yap Code in Delete some of your
+  data and comes in Download your data.
+- **Its steps**: "Looking at your Code chats", "Reading chat 1740", "Starting
+  a side chat · Run the tests" / "Suggesting a side chat · …", "Messaging
+  chat 1740" (`steps.rs`).
+- **Not yet**: a phone's turn has none of these; a side chat's own worktree;
+  stopping, renaming or archiving another chat (the person's, as in the
+  Claude app); the phone page draws a brief or another chat's words as plain
+  text.
+- **Tested**: `code-chats-linked.spec.js` (a side chat started, nested, its
+  refused start of its own, its reply back as the parent's turn, the list,
+  a read and a message and its answer back; a proposal Started and one
+  Dismissed; the pure helpers), `linked.rs`' unit tests, the stand-in's
+  `_if_text` (one script plays each chat's part by what its turn was sent).
+
 ## @-mention a file (2026-11-15)
 
 As Claude Code's own `@`: in a Code chat's box (on either side of a
@@ -3843,7 +3941,8 @@ Rust (`desktop/src-tauri/src/`):
   (a Code chat's + menu: what Claude Code offers in a workspace, the chat's
   folders and servers off; `code_menu.json`) · `plugins.rs` (Claude Code's
   plugins listed and switched) · `slash.rs` (a Code chat's `/clear` and
-  `/compact`) · `commands.rs`.
+  `/compact`) · `linked.rs` (Code chats that work together: the other chats'
+  tools, side chats, reports back; `code_links.json`) · `commands.rs`.
 - `link/code.rs` (+ `code/`) — Remote Control's side of Yap Link: the phone's
   Code messages through their gates ([link.md](./link.md)).
 - `chat/tools/agents.rs` — the four tools, for the tool loop and a plan chat.
@@ -3858,7 +3957,7 @@ Pages (`desktop/src/lib/`): `views/chat/` (`ChatSideSwitch`,
 `codeChat.css`, `CodeEmpty`, `ModeChip`, `AgentTab`, `AgentPanel`, `AgentTaskTab` (a row's own view), `AgentTimeline`, `AgentFiles`,
 `AgentPills`, `AgentTodoCard`, `AgentWork`, `StepRows`, `StepPictures`, `AgentReportCard`, `AgentConfirm`, `AgentApprove`, `RunningAgents`,
 `FileTab`, `SheetTab` + `sheetView.js`, `RunsTab`, `codeRuns.svelte.js`, `SummaryTab`, `OutputsList` + `outputs.js`,
-`codeMenu.svelte.js` + `CommandMenu.svelte` (the + menu's lists, the "/" list)), `ui/fileLinks.js`, `ui/codeRun.js`, `stores/chatSummary.svelte.js`,
+`codeMenu.svelte.js` + `CommandMenu.svelte` (the + menu's lists, the "/" list), `LinkedMessage` (a brief or other chats' words), `SideChatCard` (a proposed side chat)), `ui/fileLinks.js`, `ui/codeRun.js`, `stores/chatSummary.svelte.js`,
 `core/codeChats.js`, `core/agents.js`, `core/codeColours.js` (+ `codeColours.hljs.js`), `core/intralineDiff.js`, `core/agentPanel.js`, `core/money.js`, `ui/followEnd.js`,
 `stores/agents.svelte.js`, `settings/YapCodePage.svelte`,
 `settings/ClaudeCodeStatus.svelte`, `settings/ClaudePlugins.svelte`.

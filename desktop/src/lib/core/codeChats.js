@@ -47,8 +47,11 @@ export function sideOf(id, chats) {
  * groups by their newest chat. `collapsed` (path → true) folds a group: its
  * header stays, with how many it holds (`count`) and which (`ids`: its
  * status dot, the strongest of theirs). Only workspaces with chats.
+ * `startedBy` (side chat → the chat that started it, agents/linked.rs): a side
+ * chat goes under the chat that started it when that's in the same group
+ * ([`nestSideChats`]).
  */
-export function groupByWorkspace(conversations, chats, collapsed = {}) {
+export function groupByWorkspace(conversations, chats, collapsed = {}, startedBy = {}) {
   // Newest first: by when it was last changed, then (the same second) the
   // later conversation (ids only grow).
   const newer = (a, b) => (b.updatedTs || 0) - (a.updatedTs || 0) || (b.id || 0) - (a.id || 0);
@@ -62,11 +65,110 @@ export function groupByWorkspace(conversations, chats, collapsed = {}) {
   }
   return [...groups.values()]
     .map((g) => {
-      const items = [...g.items].sort(newer);
+      const items = nestSideChats([...g.items].sort(newer), startedBy);
       const folded = !!collapsed?.[g.path];
       return { key: g.key, label: g.label, path: g.path, workspace: g.workspace, collapsible: true, collapsed: folded, count: items.length, ids: items.map((c) => c.id), top: items[0], items: folded ? [] : items };
     })
     .sort((a, b) => newer(a.top, b.top) || a.label.localeCompare(b.label));
+}
+
+/**
+ * **Side chats under the chat that started them** (agents/linked.rs, 7 Dec
+ * 2026; the Claude app's sidebar nests a session's side sessions under it):
+ * `items` in their order (newest first), each side chat moved to just after
+ * its starter when that's among them, newest first there, marked `sideDepth`
+ * (1, 2…, at most 3) and `startedBy`. One whose starter isn't in the list
+ * stays where it was, unmarked. Pure.
+ */
+export function nestSideChats(items, startedBy = {}) {
+  const list = items ?? [];
+  if (!startedBy || !Object.keys(startedBy).length) return list;
+  const ids = new Set(list.map((c) => c.id));
+  const kids = new Map();
+  const top = [];
+  for (const c of list) {
+    const by = startedBy[c.id];
+    if (by != null && by !== c.id && ids.has(by)) {
+      if (!kids.has(by)) kids.set(by, []);
+      kids.get(by).push(c);
+    } else top.push(c);
+  }
+  const out = [];
+  const seen = new Set();
+  const walk = (c, depth) => {
+    if (seen.has(c.id)) return;
+    seen.add(c.id);
+    out.push(depth ? { ...c, sideDepth: Math.min(depth, 3), startedBy: startedBy[c.id] } : c);
+    for (const k of kids.get(c.id) || []) walk(k, depth + 1);
+  };
+  for (const c of top) walk(c, 0);
+  // (Two that started each other — never by Yap, but a hand-edited file — still show.)
+  for (const c of list) walk(c, 0);
+  return out;
+}
+
+/**
+ * **A message from other Code chats, in parts** (agents/linked.rs): a side
+ * chat's brief (`kind: "chatBrief"`) or what other chats sent as a turn
+ * (`"chatEvent"`): each block's sender (`from`, its `title` as it was),
+ * `kind` ("brief", "report", "message"), a report's `status` and its words,
+ * without Yap's note to the model after them. `null` for any other message.
+ * Pure.
+ */
+export function linkedBlocks(m) {
+  if (m?.kind !== 'chatBrief' && m?.kind !== 'chatEvent') return null;
+  const tag = m.kind === 'chatBrief' ? 'chat-brief' : 'chat-event';
+  const re = new RegExp(`<${tag} ([^>]*)>\\n?([\\s\\S]*?)\\n?</${tag}>`, 'g');
+  const attr = (head, k) => {
+    const v = new RegExp(`${k}="([^"]*)"`).exec(head)?.[1] ?? '';
+    return v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  };
+  const out = [];
+  for (const [, head, body] of String(m.text || '').matchAll(re)) {
+    const from = Number(attr(head, 'from'));
+    out.push({
+      from: Number.isFinite(from) ? from : null,
+      title: attr(head, 'title'),
+      kind: m.kind === 'chatBrief' ? 'brief' : attr(head, 'kind') || 'message',
+      status: attr(head, 'status'),
+      text: body.replace(/<\\\/chat-/g, '</chat-').trim(),
+    });
+  }
+  return out;
+}
+
+/**
+ * **Where each proposed side chat's card goes** (agents/linked.rs): after
+ * the turn that proposed it — the last message before the next one that
+ * starts a turn (the person's, a brief or other chats' words; never an
+ * agent's report marker) after the message it names (`asked`,
+ * "chat:<conversation>:<index>"), else the thread's last. A Map from that
+ * index to its proposals, oldest first. Pure.
+ */
+export function proposalsAt(messages, proposals, conversation) {
+  const out = new Map();
+  const list = messages ?? [];
+  if (!list.length || conversation == null) return out;
+  const starts = (m) => m?.role === 'user' && m.kind !== 'agentReport';
+  for (const p of proposals ?? []) {
+    if (p?.by !== conversation) continue;
+    const at = /^chat:(\d+):(\d+)$/.exec(p.asked || '');
+    let i = list.length - 1;
+    if (at && Number(at[1]) === conversation) {
+      const q = Math.min(Number(at[2]), list.length - 1);
+      i = list.length - 1;
+      for (let k = q + 1; k < list.length; k++) {
+        if (starts(list[k])) {
+          i = k - 1;
+          break;
+        }
+      }
+    }
+    if (!out.has(i)) out.set(i, []);
+    out.get(i).push(p);
+  }
+  for (const v of out.values()) v.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  return out;
 }
 
 /** The plain conversations (the Chat side): no workspace. */

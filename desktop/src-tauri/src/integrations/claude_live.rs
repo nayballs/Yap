@@ -197,6 +197,11 @@ pub struct RunSpec {
     /// the screen or connectors; never an agent Chat sent out (Chat's model
     /// reads for its brief). Its browser is [`RunSpec::eyes`]'.
     pub reads: bool,
+    /// **The other Code chats** (`agents/linked.rs`, 7 Dec 2026): `list_chats`,
+    /// `read_chat`, `start_chat` and `message_chat` for a Code chat's own
+    /// session (one that [`RunSpec::reads`], with its chat), never a phone's
+    /// turn or an agent Chat sent out.
+    pub chats: bool,
     /// **The cards in the thread** (`chat/cards.rs`, [`cards`]): a Chat
     /// run's `ask_user`, `suggest_next_step` and `mark_chapter`, listed for
     /// the whole session as its other tools are (in the session's
@@ -222,7 +227,7 @@ pub struct RunSpec {
 
 impl RunSpec {
     pub fn new(label: impl Into<String>, tools: Tools) -> RunSpec {
-        RunSpec { label: label.into(), tools, folder: None, approval: None, agents: false, memory: true, eyes: eyes::Eyes::default(), computer_off: false, connectors: None, reads: false, cards: crate::chat::cards::Cards::default(), projects: false, documents: false }
+        RunSpec { label: label.into(), tools, folder: None, approval: None, agents: false, memory: true, eyes: eyes::Eyes::default(), computer_off: false, connectors: None, reads: false, chats: false, cards: crate::chat::cards::Cards::default(), projects: false, documents: false }
     }
 
     /// The same, with the documents beside the chat (`on`).
@@ -286,6 +291,8 @@ pub struct RunHandle {
     connectors: Vec<String>,
     /// Reads Yap's own data ([`RunSpec::reads`], an agent's run).
     reads: bool,
+    /// The other Code chats' tools ([`RunSpec::chats`], a Code chat's own session's).
+    chats: bool,
     /// Its workspace's dev servers offered (`preview_*`, `rpc::servers_offered`).
     servers: bool,
     /// The cards in the thread ([`RunSpec::cards`], a Chat run's).
@@ -370,6 +377,7 @@ impl RunHandle {
             .chain(if self.servers { crate::chat::pages::preview::NAMES } else { &[] }.iter().copied())
             .chain(if self.projects { crate::chat::projects::knowledge::NAMES } else { &[] }.iter().copied())
             .chain(if self.documents { documents::NAMES } else { &[] }.iter().copied())
+            .chain(if self.chats { crate::agents::linked::NAMES } else { &[] }.iter().copied())
             .map(str::to_string)
             .chain(self.connectors.iter().cloned())
             .map(|n| format!("mcp__{SERVER}__{n}"))

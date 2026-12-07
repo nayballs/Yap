@@ -1,0 +1,165 @@
+<script>
+  // **Words from other Code chats** (agents/linked.rs, 7 Dec 2026), as the
+  // Claude app shows what another session sent: a side chat's brief (its
+  // first message, from the chat that started it) or what other chats sent
+  // this chat's Claude as its next turn — a side chat's report at the end of a
+  // turn this chat began, or a message. Never drawn as the person's bubble:
+  // the person didn't say it. Each names the chat it came from (a click opens
+  // it); a long one is folded.
+  import { renderMarkdown } from '../../core/markdown.js';
+  import { linkedBlocks } from '../../core/codeChats.js';
+  import { markdownVisuals } from '../../ui/markdownVisuals.js';
+
+  /** `m`: the message (`kind` "chatBrief" or "chatEvent"); `onopen(chatId)`: opens the chat a block came from. */
+  let { m, onopen } = $props();
+
+  const blocks = $derived(linkedBlocks(m) ?? []);
+  /** Folded past this many characters or lines, until "Show more". */
+  const LONG = 700;
+  const LINES = 9;
+  let open = $state({});
+  const long = (t) => t.length > LONG || t.split('\n').length > LINES;
+
+  function label(b) {
+    if (b.kind === 'brief') return 'Brief from';
+    if (b.kind === 'report') return 'Reply from';
+    return 'Message from';
+  }
+  const unfinished = (b) => b.kind === 'report' && b.status && b.status !== 'done';
+  const statusWord = (s) => (s === 'stopped' ? 'Stopped' : s === 'interrupted' ? 'Interrupted' : "Didn't finish");
+</script>
+
+<div class="linked" data-testid="chat-linked" data-kind={m.kind}>
+  {#each blocks as b, i (i)}
+    <div class="lblock" data-testid="chat-linked-block" data-from={b.from} data-block={b.kind}>
+      <div class="lhead">
+        <svg class="licon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          {#if b.kind === 'report'}
+            <path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+          {:else}
+            <path d="M6 4v8a4 4 0 0 0 4 4h8" /><path d="m15 13 3 3-3 3" />
+          {/if}
+        </svg>
+        <span class="lwhat">{label(b)}</span>
+        {#if b.from != null}
+          <button type="button" class="lchat" title="Open this chat" onclick={() => onopen?.(b.from)} data-testid="chat-linked-open">{b.title || `Chat ${b.from}`}</button>
+        {:else}
+          <span class="lchat plain">{b.title || 'another chat'}</span>
+        {/if}
+        {#if unfinished(b)}
+          <span class="lstatus" data-testid="chat-linked-status">{statusWord(b.status)}</span>
+        {/if}
+      </div>
+      <!-- eslint-disable-next-line svelte/no-at-html-tags — renderMarkdown sanitises its output -->
+      <div class="lbody" class:folded={long(b.text) && !open[i]} use:markdownVisuals>{@html renderMarkdown(b.text)}</div>
+      {#if long(b.text)}
+        <button type="button" class="lmore" onclick={() => (open = { ...open, [i]: !open[i] })} data-testid="chat-linked-more">{open[i] ? 'Show less' : 'Show more'}</button>
+      {/if}
+    </div>
+  {:else}
+    <div class="lblock"><div class="lbody">{m.text}</div></div>
+  {/each}
+</div>
+
+<style>
+  .linked {
+    box-sizing: border-box;
+    width: min(640px, 100%);
+    margin: 6px 0 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .lblock {
+    padding: 8px 12px 9px;
+    border: 1px solid var(--yap-paper-rule);
+    border-left: 3px solid var(--yap-code);
+    border-radius: 8px;
+    background: var(--yap-paper-s1);
+    color: var(--yap-paper-ink);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .lhead {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin-bottom: 3px;
+    color: var(--yap-paper-muted);
+    font-size: 12px;
+  }
+  .licon {
+    flex: 0 0 auto;
+    width: 13px;
+    height: 13px;
+    color: var(--yap-code);
+  }
+  .lchat {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--yap-paper-ink);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .lchat:hover {
+    text-decoration: underline;
+  }
+  .lchat.plain {
+    cursor: default;
+  }
+  .lchat:focus-visible,
+  .lmore:focus-visible {
+    outline: 2px solid var(--yap-focus-ring);
+    outline-offset: 1px;
+    border-radius: 3px;
+  }
+  .lstatus {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--yap-paper-s2);
+    color: var(--yap-paper-danger);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .lbody {
+    overflow-wrap: anywhere;
+  }
+  .lbody :global(p) {
+    margin: 0 0 6px;
+  }
+  .lbody :global(p:last-child) {
+    margin-bottom: 0;
+  }
+  .lbody :global(pre) {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .lbody.folded {
+    max-height: 9.5em;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+    mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  }
+  .lmore {
+    margin-top: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--yap-paper-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .lmore:hover {
+    color: var(--yap-paper-ink);
+  }
+</style>

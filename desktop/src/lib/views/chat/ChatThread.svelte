@@ -32,6 +32,7 @@
   import { agents, agentById } from '../../stores/agents.svelte.js';
   import { pillsByAnswer, pillsByQuestion, answeredAfter, directLine, plainReport, directReport, agentOfReport, reportFolder, messageTurn, notesAfter, turnsOf, turnParts, cardPart, todoAtFoot } from '../../core/agents.js';
   import { picturesOnly } from './shares.js';
+  import { proposalsAt } from '../../core/codeChats.js';
   import { isLive } from '../../core/agentNow.js';
   import { agentLogs } from '../../stores/agentLogs.svelte.js';
   import { threadViewOf } from './threadView.svelte.js';
@@ -123,6 +124,8 @@
   // files" under it (TurnChanges) — no "Agent done · … Changed …" line nor its file chips, nor the to-do list
   // (AgentWork). The pictures it made stay, where the line was.
   /** Marker `m`'s turn when the chat's own Claude did it in a Code chat (`directReport`), else null. */
+  /** Side chats this chat's Claude proposed, by the message their card follows (agents/linked.rs). */
+  const sideCards = $derived(code?.current && code.proposals?.length ? proposalsAt(chat.messages, code.proposals, chat.activeId) : new Map());
   const ownReport = (m) => (code?.current && m?.kind === 'agentReport' ? directReport(m, agentOfReport(agents.list, m.id, chat.activeId, reportFolder(m.text))) : null);
   /** The answer at `i`'s "Edited N files": `{agent, n}` when it answers a marker of the chat's own Claude that changed files. */
   function changesOf(i) {
@@ -505,7 +508,13 @@
                  person's before it: its title, as a divider. -->
             {@render chapterDivider(chapterAt.get(`${i}:above`))}
           {/if}
-          {#if m.kind === 'agentReport' && ownReport(m)}
+          {#if m.kind === 'chatBrief' || m.kind === 'chatEvent'}
+            <!-- A side chat's brief, or what other Code chats sent as this turn (agents/linked.rs): theirs, never the
+                 person's bubble; a click on a chat's name opens it. -->
+            {#await import('./LinkedMessage.svelte') then { default: LinkedMessage }}
+              <LinkedMessage {m} onopen={(id) => chat.selectConversation(id)} />
+            {/await}
+          {:else if m.kind === 'agentReport' && ownReport(m)}
             <!-- The chat's own Claude's turn: no line of its own (its answer's "Edited N files" says what it changed);
                  the pictures it made, as the line had them. -->
             {#if picturesOnly(m.files).length}
@@ -662,6 +671,22 @@
                 {/each}
               {/await}
             {/if}
+          {/if}
+          {#if sideCards.get(i)?.length}
+            <!-- Side chats this turn's Claude proposed (agents/linked.rs): Start makes one under this chat. -->
+            {#await import('./SideChatCard.svelte') then { default: SideChatCard }}
+              {#each sideCards.get(i) as p (p.id)}
+                <SideChatCard
+                  {p}
+                  onstart={async () => {
+                    const id = await code.startProposal(p.id);
+                    if (id != null) chat.selectConversation(id);
+                  }}
+                  ondismiss={() => code.dismissProposal(p.id)}
+                  onopen={(id) => id != null && chat.selectConversation(id)}
+                />
+              {/each}
+            {/await}
           {/if}
           {/if}
         {/each}

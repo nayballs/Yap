@@ -67,6 +67,10 @@
 //! - [`shots`]: a Code chat's screenshots also as files Claude can read or
 //!   hand to a helper (`code-shots/<chat>-<made>/shot-<n>.png`, the chat's
 //!   folder on its runs as `--add-dir`), kept as long as the pictures.
+//! - [`linked`]: Code chats that work together (7 Dec 2026), as the Claude
+//!   app's sessions: a chat's Claude lists and reads the other Code chats,
+//!   starts a side chat (or proposes one: a card), messages one; a turn
+//!   another chat's words began reports back to it (`code_links.json`).
 //!
 //! Chat's side: `chat/tools/agents.rs` (`start_agent`, `agent_status`,
 //! `message_agent`, `stop_agent`), `chat/turn/report.rs` (the report turn).
@@ -83,6 +87,7 @@ pub mod diff;
 pub mod editors;
 pub mod direct;
 pub mod files;
+pub mod linked;
 pub mod mention;
 pub mod menu;
 pub mod workspaces;

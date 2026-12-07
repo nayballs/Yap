@@ -1016,7 +1016,13 @@
   skills with their lines, its MCP servers, its plugins; from a run's init or a
   look), and per chat the folders it added (`--add-dir`), the servers it
   switched off and its `/clear`s (where the thread's divider goes, the agents
-  set aside: `agents/slash.rs`). Files of
+  set aside: `agents/slash.rs`).
+  `%APPDATA%/yap/code_links.json` (`agents/linked.rs`, 7 Dec 2026) — Code chats
+  that work together: which chat started which side chat (`started`), the side
+  chats a chat's Claude proposed (`proposals`: their cards, started or
+  dismissed) and what waits to go to a chat's Claude (`inbox`: a side chat's
+  report, another chat's message). The messages themselves are the chats' own
+  in chats.json (`kind` `chatBrief`, `chatEvent`). Files of
   their own, never fields in chats.json (an older Yap drops fields it doesn't
   know). All of them go with **Yap Code** in Delete some of your data (running agents
   stopped first; the files the agents changed stay) and come in Download your

@@ -682,6 +682,8 @@ pub fn run() {
             agents::commands::code_chat_workspace_get,
             agents::commands::code_chat_workspace_set,
             agents::commands::code_chats_list,
+            agents::commands::code_chat_proposal_start,
+            agents::commands::code_chat_proposal_dismiss,
             agents::commands::agent_bypass_confirmed,
             link::link_status,
             link::link_pair_start,

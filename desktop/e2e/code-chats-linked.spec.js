@@ -1,0 +1,378 @@
+// Code chats that work together (7 Dec 2026, desktop/src-tauri/src/agents/
+// linked.rs), as the Claude app's sessions do (the maintainer: "So our chats on
+// the side, can Claude interact with those i.e like you can with claude
+// desktop?"). A Code chat's own Claude has four tools of Yap's:
+//
+// - start_chat: a side chat with a brief — a new Code chat under it in the
+//   list, its own Claude working from the brief; started at once only when the
+//   person asked this turn (a turn another chat began is refused: propose it),
+//   else a card in the chat the person starts or dismisses.
+// - Its reply goes back by itself: the side chat's final words are the next
+//   turn of the chat that started it ("Reply from …"), which carries on.
+// - list_chats, read_chat: the Code chats and one's conversation.
+// - message_chat: words for another chat's Claude, its next turn; its answer
+//   comes back the same way.
+// - What another chat sent is drawn as theirs (views/chat/LinkedMessage.svelte),
+//   never the person's bubble; a click on its chat's name opens it.
+//
+// Chat is on the plan with Yap's stand-in for Claude Code (`yap.exe fake-claude`,
+// claude-plan.spec.js' way); one script plays every chat, each turn the part its
+// message asks for (`_if_text`). No one's real Claude Code, account or files.
+import fs from 'node:fs';
+import path from 'node:path';
+import { test as base, expect, openView, setConfig, jsonLines } from './support/fixtures.js';
+import { fakeClaude, planConfig } from './support/claude-plan.js';
+import { RUNS } from './support/yap.js';
+import { newCodeChat } from './support/code-chats.js';
+import { nestSideChats, linkedBlocks, proposalsAt, groupByWorkspace } from '../src/lib/core/codeChats.js';
+import { workSummary, stepKind } from '../src/lib/core/agents.js';
+
+const HERE = path.join(RUNS, 'code-chats-linked-spec');
+const SCRIPTS = path.join(HERE, 'scripts');
+const GARDEN = path.join(HERE, 'folders', 'garden-planner');
+const ARGS = path.join(HERE, 'args.jsonl');
+const TOOLS = path.join(HERE, 'tools.jsonl');
+
+const init = () => ({
+  type: 'system',
+  subtype: 'init',
+  cwd: '{{cwd}}',
+  session_id: '{{session_id}}',
+  tools: ['Bash', 'Edit', 'Read', 'Write'],
+  mcp_servers: [{ name: 'yap', status: 'connected' }],
+  model: 'claude-haiku-5-5',
+  permissionMode: 'auto',
+  apiKeySource: 'none',
+  claude_code_version: '2.1.296',
+  capabilities: ['interrupt_receipt_v1'],
+});
+const said = (id, content, stop = 'tool_use') => ({
+  type: 'assistant',
+  message: { id, type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content, stop_reason: stop },
+  parent_tool_use_id: null,
+  session_id: '{{session_id}}',
+});
+const result = (text) => ({
+  type: 'result',
+  subtype: 'success',
+  is_error: false,
+  duration_ms: 900,
+  num_turns: 2,
+  result: text,
+  session_id: '{{session_id}}',
+  total_cost_usd: 0.01,
+  usage: { input_tokens: 4000, output_tokens: 120, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+  permission_denials: [],
+  terminal_reason: 'completed',
+});
+/** A call to one of Yap's tools, answered as Claude Code hands it back, and what it gave appended to TOOLS. */
+const call = (n, tool, args) => [
+  said(`a${n}`, [{ type: 'tool_use', id: `toolu_${n}`, name: `mcp__yap__${tool}`, input: args }]),
+  { _mcp: { tool, arguments: args, result_for: `toolu_${n}`, dump: TOOLS } },
+];
+/** Before a first message's words that pick its part: a chat's title is its first 50 characters, and a side chat's
+ * brief names its starter by title, so the words that pick the starter's part stay out of it. */
+const LEAD = 'When you have a moment and have looked round the garden: ';
+/** A reply that ends the turn. */
+const ends = (id, text) => [said(id, [{ type: 'text', text }], 'end_turn'), result(text)];
+
+const SIDE = { title: 'Run the garden tests', brief: 'Run the garden tests and say how many pass.', propose: false };
+const STARTED = 'I started a side chat for the tests.';
+const SIDE_DONE = 'All 12 garden tests pass.';
+const CARRIED_ON = 'The side chat says all 12 tests pass, so the beds are safe to change.';
+const SUGGEST = { title: 'Tidy the readme', brief: 'Tidy the readme: one heading per bed.', propose: true };
+const SUGGESTED = 'I suggested a side chat for the readme.';
+const BEDS = 'There are 3 beds.';
+const CARRIED_ON2 = 'The side chat counted 3 beds.';
+
+/** Every chat's part, by what its turn was sent. `child`: the side chat's id, once known (list, read, message). */
+function lines(child = 0) {
+  return [
+    { _wait_user: true },
+    { _dump_args: ARGS },
+    init(),
+    { _if_text: 'Start a side chat' },
+    { _mcp: { list: true, dump: TOOLS } },
+    ...call(1, 'start_chat', SIDE),
+    ...ends('s1', STARTED),
+    { _if_text: 'Suggest a side chat' },
+    ...call(2, 'start_chat', SUGGEST),
+    ...ends('s2', SUGGESTED),
+    // The side chat: its brief. It may not start one itself (a turn another chat began), then it answers.
+    { _if_text: '<chat-brief' },
+    ...call(3, 'start_chat', { title: 'More', brief: 'Something else.', propose: false }),
+    ...ends('b1', SIDE_DONE),
+    // The chat that started it: its reply, as its next turn.
+    { _if_text: 'kind="report"' },
+    ...ends('r1', CARRIED_ON),
+    { _if_text: 'List the chats' },
+    ...call(4, 'list_chats', {}),
+    ...call(5, 'read_chat', { chat: child }),
+    ...call(6, 'message_chat', { chat: child, text: 'Also count the beds.' }),
+    ...ends('l1', 'Sent it the question.'),
+    // The side chat: a message from the chat that started it.
+    { _if_text: 'kind="message"' },
+    ...ends('m1', BEDS),
+    { _if_text: '' },
+    { _wait_user: true },
+  ];
+}
+/** After the message: the reply that comes back is about the beds. */
+function linesAfterMessage(child) {
+  const l = lines(child);
+  const at = l.findIndex((x) => x?._if_text === 'kind="report"');
+  l.splice(at + 1, 2, ...ends('r2', CARRIED_ON2));
+  return l;
+}
+
+function writeScript(name, l) {
+  fs.mkdirSync(SCRIPTS, { recursive: true });
+  const file = path.join(SCRIPTS, `${name}.jsonl`);
+  fs.writeFileSync(file, l.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  return file;
+}
+const script = (yap, l, name) => yap.invoke('e2e_claude_script', { script: writeScript(name, l) });
+const toolDumps = () => (fs.existsSync(TOOLS) ? jsonLines(TOOLS) : []);
+const dumpOf = (tool) => toolDumps().filter((d) => d.tool === tool);
+const textOf = (d) => d?.content?.map((c) => c.text || '').join('') ?? '';
+
+const test = base.extend({
+  yapOptions: [
+    async ({}, use) => {
+      await use({
+        name: 'code-chats-linked',
+        env: fakeClaude(writeScript('idle', [{ _wait_user: true }])),
+        config: planConfig({ 'claude-plan': 'claude-plan' }, { memoryLearnChats: false }),
+      });
+    },
+    { scope: 'worker' },
+  ],
+});
+
+const thread = (main) => main.locator('.msgs');
+const agents = (yap) => yap.invoke('agent_list');
+const row = (main, id) => main.locator(`.conv[data-conv="${id}"]`);
+
+async function send(main, text) {
+  await main.getByRole('textbox', { name: 'Message' }).fill(text);
+  await main.getByRole('button', { name: 'Send', exact: true }).click();
+}
+/** Every agent turn in conversation `conv` ended, and at least `n` of them. */
+async function turnsEnded(yap, conv, n) {
+  await expect
+    .poll(
+      async () => {
+        const turns = (await agents(yap)).filter((a) => a.conversation === conv).flatMap((a) => a.turnList || []);
+        return turns.length >= n && turns.every((t) => /^(done|failed|stopped)$/.test(t.status));
+      },
+      { timeout: 45_000, message: `chat ${conv}'s ${n} turns to end` },
+    )
+    .toBe(true);
+}
+async function answers(yap, conv) {
+  return (await yap.invoke('chat_get', { id: conv })).messages.filter((m) => m.role === 'assistant').map((m) => m.text);
+}
+async function sideChatOf(yap, parent) {
+  await expect.poll(async () => Object.entries((await yap.invoke('code_chats_list')).startedBy || {}).find(([, by]) => by === parent)?.[0], { timeout: 20_000, message: 'a side chat' }).toBeTruthy();
+  return Number(Object.entries((await yap.invoke('code_chats_list')).startedBy).find(([, by]) => by === parent)[0]);
+}
+
+test.beforeEach(async ({ yap, main }) => {
+  fs.rmSync(GARDEN, { recursive: true, force: true });
+  fs.mkdirSync(GARDEN, { recursive: true });
+  fs.writeFileSync(path.join(GARDEN, 'notes.md'), 'Draft notes\n');
+  fs.rmSync(ARGS, { force: true });
+  fs.rmSync(TOOLS, { force: true });
+  await yap.invoke('e2e_claude_approve_auto', { allow: true });
+  await setConfig(yap, main, { agentsEnabled: true, agentsDirect: true, agentsAsk: 'new-or-web', agentsSpeak: 'never', agentsMode: 'auto', webSearch: false, speakReplies: false, assistantScreen: false });
+  if (!(await yap.invoke('workspaces_list')).some((f) => f.name === 'garden-planner')) await yap.invoke('workspaces_add', { path: GARDEN });
+});
+
+test("a Code chat's Claude starts a side chat: under it in the list, working from the brief, its reply the chat's next turn; then lists, reads and messages it", async ({ yap, main, shot }) => {
+  await script(yap, lines(), 'start');
+  await openView(main, 'Chat');
+  await newCodeChat(main, 'garden-planner');
+  await send(main, `${LEAD}Start a side chat to run the tests.`);
+  await expect.poll(async () => (await agents(yap)).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  const parent = (await agents(yap))[0].conversation;
+
+  // Its session was offered the four tools, allowed with no prompt; the side chat started.
+  await expect.poll(() => dumpOf('start_chat').length, { timeout: 30_000 }).toBeGreaterThan(0);
+  const listed = toolDumps().find((d) => d.tools);
+  expect(listed.tools.map((t) => t.name)).toEqual(expect.arrayContaining(['list_chats', 'read_chat', 'start_chat', 'message_chat']));
+  expect(listed.tools.filter((t) => /_chats?$/.test(t.name)).map((t) => [t.name, t.readOnlyHint])).toEqual(
+    expect.arrayContaining([['list_chats', true], ['read_chat', true], ['start_chat', false], ['message_chat', false]]),
+  );
+  const allowed = jsonLines(ARGS)[0].args;
+  expect(allowed[allowed.indexOf('--allowedTools') + 1].split(',')).toEqual(expect.arrayContaining(['mcp__yap__start_chat', 'mcp__yap__message_chat']));
+  const [started] = dumpOf('start_chat');
+  expect(started.isError).toBe(false);
+  expect(textOf(started)).toMatch(/^Started side chat \d+ "Run the garden tests" in garden-planner\. It works in this chat's folder, where one Claude works at a time, so it starts once your turn ends/);
+  const child = await sideChatOf(yap, parent);
+
+  // Under the chat that started it, a level in.
+  await expect(row(main, child)).toHaveClass(/sidechat/);
+  await expect(row(main, child)).toHaveAttribute('data-side', String(parent));
+  await expect(row(main, child).getByTestId('chat-side-mark')).toBeVisible();
+  const order = await main.locator('.conv[data-conv]').evaluateAll((els) => els.map((e) => Number(e.dataset.conv)));
+  expect(order.indexOf(child)).toBe(order.indexOf(parent) + 1);
+
+  // The side chat works from the brief; it may not start one itself (its turn came from another chat).
+  await turnsEnded(yap, child, 1);
+  const refused = dumpOf('start_chat').find((d) => d.isError);
+  expect(textOf(refused)).toContain('this turn came from another chat, not from the user. Propose it instead');
+  expect(await answers(yap, child)).toEqual([SIDE_DONE]);
+  const brief = (await yap.invoke('chat_get', { id: child })).messages[0];
+  expect(brief.kind).toBe('chatBrief');
+  expect(linkedBlocks(brief)).toEqual([{ from: parent, title: expect.any(String), kind: 'brief', status: '', text: SIDE.brief }]);
+
+  // …and its reply is the parent's next turn, which carries on.
+  await expect.poll(() => answers(yap, parent), { timeout: 45_000 }).toEqual([STARTED, CARRIED_ON]);
+  const reply = thread(main).getByTestId('chat-linked').last();
+  await expect(reply).toHaveAttribute('data-kind', 'chatEvent');
+  await expect(reply.getByTestId('chat-linked-block')).toHaveAttribute('data-block', 'report');
+  await expect(reply).toContainText('Reply from');
+  await expect(reply.getByTestId('chat-linked-open')).toHaveText('Run the garden tests');
+  await expect(reply).toContainText(SIDE_DONE);
+  // (Never the person's bubble.)
+  await expect(thread(main).locator('.cbubble.user')).toHaveText([`${LEAD}Start a side chat to run the tests.`]);
+  await expect(thread(main).locator('.cbubble.assistant').last()).toHaveText(CARRIED_ON);
+  await shot(main, '01-a-side-chat-and-its-reply');
+
+  // Its name opens it: the brief from the chat that started it, then its answer.
+  await reply.getByTestId('chat-linked-open').click();
+  await expect(row(main, child)).toHaveClass(/active/);
+  const shown = thread(main).getByTestId('chat-linked').first();
+  await expect(shown).toHaveAttribute('data-kind', 'chatBrief');
+  await expect(shown).toContainText('Brief from');
+  await expect(shown).toContainText(SIDE.brief);
+  await expect(thread(main).locator('.cbubble.assistant')).toHaveText([SIDE_DONE]);
+  await shot(main, '02-the-side-chat-its-brief');
+
+  // Back in the parent: it lists and reads the chats, and messages the side chat.
+  await row(main, parent).click();
+  await script(yap, linesAfterMessage(child), 'list-read-message');
+  await send(main, 'List the chats, read the side one and ask it to count the beds.');
+  await expect.poll(() => dumpOf('message_chat').length, { timeout: 30_000 }).toBe(1);
+  const list = JSON.parse(textOf(dumpOf('list_chats')[0]));
+  expect(list.chats[0]).toMatchObject({ id: parent, thisChat: true, workspace: 'garden-planner' });
+  expect(list.chats.find((c) => c.id === child)).toMatchObject({ title: 'Run the garden tests', startedBy: parent, startedByThisChat: true });
+  const read = textOf(dumpOf('read_chat')[0]);
+  expect(read).toContain(`Chat ${child} "Run the garden tests" in garden-planner`);
+  expect(read).toContain('started by this chat');
+  expect(read).toContain(`Brief from another chat:\n[brief from chat ${parent}]\n${SIDE.brief}`);
+  expect(read).toContain(`Claude:\n${SIDE_DONE}`);
+  expect(textOf(dumpOf('message_chat')[0])).toMatch(/^Sent to chat \d+ "Run the garden tests"|is working: it gets your message when its turn ends/);
+
+  // The side chat answers; its answer comes back to the parent, which carries on.
+  await expect.poll(() => answers(yap, child), { timeout: 45_000 }).toEqual([SIDE_DONE, BEDS]);
+  const asked = (await yap.invoke('chat_get', { id: child })).messages.find((m) => m.kind === 'chatEvent');
+  expect(linkedBlocks(asked)).toEqual([{ from: parent, title: expect.any(String), kind: 'message', status: '', text: 'Also count the beds.' }]);
+  await expect.poll(() => answers(yap, parent), { timeout: 45_000 }).toEqual([STARTED, CARRIED_ON, 'Sent it the question.', CARRIED_ON2]);
+  await expect(thread(main).getByTestId('chat-linked').last()).toContainText(BEDS);
+  // (Each turn's end has no line of its own once the page has its report: a reply is the message and the answer.)
+  await expect(thread(main).getByTestId('chat-agent-report')).toHaveCount(0);
+  // Its work in its own words, never "Read 2 files".
+  await expect(thread(main)).toContainText('Looked at your Code chats, read a chat, messaged a chat');
+  await shot(main, '03-its-answer-back');
+  // In the dark theme too.
+  await setConfig(yap, main, { theme: 'dark' });
+  await expect.poll(() => main.evaluate(() => document.documentElement.dataset.yapTheme)).toBe('dark');
+  await shot(main, '03b-its-answer-back-dark');
+  await setConfig(yap, main, { theme: 'light' });
+});
+
+test("a side chat Claude suggests is a card: Start makes it under the chat, Dismiss puts it away", async ({ yap, main, shot }) => {
+  await script(yap, lines(), 'suggest');
+  await openView(main, 'Chat');
+  await newCodeChat(main, 'garden-planner');
+  await send(main, `${LEAD}Suggest a side chat for the readme.`);
+  await expect.poll(async () => (await agents(yap)).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  const parent = (await agents(yap))[0].conversation;
+  await turnsEnded(yap, parent, 1);
+  expect(textOf(dumpOf('start_chat')[0])).toMatch(/^Proposed: a card in this chat offers "Tidy the readme" in garden-planner/);
+  // Nothing started by itself: a card after the turn, under its answer.
+  expect(Object.values((await yap.invoke('code_chats_list')).startedBy || {})).not.toContain(parent);
+  const card = thread(main).getByTestId('chat-side-proposal');
+  await expect(card).toHaveAttribute('data-state', 'proposed');
+  await expect(card).toContainText('Suggested side chat');
+  await expect(card).toContainText('Tidy the readme');
+  await expect(card).toContainText(SUGGEST.brief);
+  const below = await thread(main).evaluate((el) => {
+    const answer = [...el.querySelectorAll('.cbubble.assistant')].at(-1);
+    const c = el.querySelector('[data-testid="chat-side-proposal"]');
+    return !!(answer && c && answer.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(below).toBe(true);
+  await expect(thread(main).getByTestId('chat-agent-report')).toHaveCount(0);
+  await shot(main, '04-a-suggested-side-chat');
+  await setConfig(yap, main, { theme: 'dark' });
+  await expect.poll(() => main.evaluate(() => document.documentElement.dataset.yapTheme)).toBe('dark');
+  await shot(main, '04b-a-suggested-side-chat-dark');
+  await setConfig(yap, main, { theme: 'light' });
+
+  // Start: the side chat under this one, shown, working from the brief.
+  await card.getByTestId('chat-side-proposal-start').click();
+  const child = await sideChatOf(yap, parent);
+  await expect(row(main, child)).toHaveClass(/active/);
+  await expect(row(main, child)).toHaveClass(/sidechat/);
+  await expect(thread(main).getByTestId('chat-linked').first()).toContainText(SUGGEST.brief);
+  await expect.poll(() => answers(yap, child), { timeout: 45_000 }).toEqual([SIDE_DONE]);
+  // Its reply goes back to the chat that suggested it.
+  await expect.poll(() => answers(yap, parent), { timeout: 45_000 }).toEqual([SUGGESTED, CARRIED_ON]);
+  await row(main, parent).click();
+  await expect(thread(main).getByTestId('chat-side-proposal')).toHaveAttribute('data-state', 'started');
+  await thread(main).getByTestId('chat-side-proposal-open').click();
+  await expect(row(main, child)).toHaveClass(/active/);
+
+  // Another suggestion, dismissed: a quiet line, nothing started.
+  await row(main, parent).click();
+  await send(main, 'Suggest a side chat for the readme again.');
+  // (The side chat's own refused try counts too: the parent's two, its one.)
+  await expect.poll(() => dumpOf('start_chat').length, { timeout: 30_000 }).toBe(3);
+  await turnsEnded(yap, parent, 3);
+  const second = thread(main).getByTestId('chat-side-proposal').last();
+  await expect(second).toHaveAttribute('data-state', 'proposed');
+  await second.getByTestId('chat-side-proposal-dismiss').click();
+  await expect(thread(main).getByTestId('chat-side-proposal').last()).toHaveAttribute('data-state', 'dismissed');
+  await expect(thread(main).getByTestId('chat-side-proposal').last()).toHaveText('Suggested side chat dismissed: Tidy the readme');
+  expect(Object.values((await yap.invoke('code_chats_list')).startedBy).filter((by) => by === parent)).toHaveLength(1);
+  await shot(main, '05-dismissed');
+});
+
+test('core/codeChats.js: side chats nest under their starter, their words read back, a card goes after its turn', () => {
+  // Newest first, each side chat after the chat that started it (deeper a level each), one whose starter isn't there
+  // where it was.
+  const nested = nestSideChats([{ id: 5 }, { id: 4 }, { id: 3 }, { id: 2 }, { id: 9 }], { 4: 2, 5: 4, 9: 77 });
+  expect(nested).toEqual([{ id: 3 }, { id: 2 }, { id: 4, sideDepth: 1, startedBy: 2 }, { id: 5, sideDepth: 2, startedBy: 4 }, { id: 9 }]);
+  expect(nestSideChats([{ id: 1 }], {})).toEqual([{ id: 1 }]);
+  const ws = { name: 'garden-planner', path: 'D:\\garden' };
+  const [g] = groupByWorkspace([{ id: 1, updatedTs: 1 }, { id: 2, updatedTs: 5 }], { 1: ws, 2: ws }, {}, { 2: 1 });
+  expect(g.items.map((c) => [c.id, c.sideDepth ?? 0])).toEqual([[1, 0], [2, 1]]);
+
+  // A brief and other chats' words, Yap's note to the model left out, the senders' titles unescaped.
+  const event = {
+    kind: 'chatEvent',
+    text: '<chat-event from="40" title="Fix &quot;tabs&quot;" kind="report" status="failed">\nIt stopped at <\\/chat-event> in a file.\n</chat-event>\n\n<chat-event from="41" title="B" kind="message">\nCheck it.\n</chat-event>\n\nThese come from other Code chats…',
+  };
+  expect(linkedBlocks(event)).toEqual([
+    { from: 40, title: 'Fix "tabs"', kind: 'report', status: 'failed', text: 'It stopped at </chat-event> in a file.' },
+    { from: 41, title: 'B', kind: 'message', status: '', text: 'Check it.' },
+  ]);
+  expect(linkedBlocks({ kind: '', text: 'Hello' })).toBeNull();
+
+  // A card after the turn that proposed it (an agent's report marker inside the turn), else the thread's last.
+  const msgs = [{ role: 'user' }, { role: 'assistant' }, { role: 'user', kind: 'agentReport' }, { role: 'assistant' }, { role: 'user', kind: 'chatEvent' }, { role: 'assistant' }];
+  const at = proposalsAt(msgs, [{ id: 'a', by: 9, asked: 'chat:9:0', ts: 1 }, { id: 'b', by: 9, asked: 'chat:9:4', ts: 2 }, { id: 'c', by: 8, asked: 'chat:8:0' }], 9);
+  expect([...at].map(([i, ps]) => [i, ps.map((p) => p.id)])).toEqual([[3, ['a']], [5, ['b']]]);
+
+  // Its steps in their own words, never a file read.
+  expect(stepKind({ step: 'Reading chat 1740' })).toBe('chats');
+  expect(stepKind({ step: 'Reading notes.md' })).toBe('read');
+  expect(workSummary({ steps: [{ step: 'Looking at your Code chats' }, { step: 'Reading chat 2' }, { step: 'Reading chat 3' }, { step: 'Messaging chat 2' }], edits: [] }).map((p) => p.text)).toEqual([
+    'Looked at your Code chats',
+    'read 2 chats',
+    'messaged a chat',
+  ]);
+  expect(workSummary({ steps: [{ step: 'Starting a side chat · Run the tests' }], edits: [] })).toEqual([{ text: 'Started a side chat · Run the tests' }]);
+});

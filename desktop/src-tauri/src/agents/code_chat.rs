@@ -125,6 +125,8 @@ pub fn chat_deleted(conversation: u64) {
     // (Nor keep its + menu's folders and servers off, nor its screenshots' files.)
     super::menu::chat_deleted(conversation);
     super::shots::chat_deleted(conversation);
+    // (Nor be a side chat of another, or its starter: agents/linked.rs.)
+    super::linked::chat_deleted(conversation);
     let detached = store::detach(conversation);
     if detached > 0 {
         tracing::info!(agents = detached, "Agents: a chat deleted, its agents keep no chat");

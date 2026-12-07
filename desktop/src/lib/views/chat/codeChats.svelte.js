@@ -67,6 +67,10 @@ export function createCodeChats(chat, { opensettings = () => null } = {}) {
   let chats = $state({});
   /** The workspaces, most recently used first (`{name, path, cap?, addedTs, usedTs}`). */
   let workspaces = $state([]);
+  /** A side chat's id → the chat that started it (agents/linked.rs): nested under it in the list. */
+  let startedBy = $state({});
+  /** The side chats chats' Claude proposed (`{id, by, asked, title, brief, workspace, state, chat}`): cards in their chats. */
+  let proposals = $state([]);
   let side = $state(read(SIDE_KEY, 'chat') === 'code' ? 'code' : 'chat');
   /** A new chat's workspace, until its first question makes its conversation. */
   let pending = $state(null);
@@ -103,6 +107,8 @@ export function createCodeChats(chat, { opensettings = () => null } = {}) {
       const r = await invoke('code_chats_list');
       chats = r?.chats ?? {};
       workspaces = r?.workspaces ?? [];
+      startedBy = r?.startedBy ?? {};
+      proposals = r?.proposals ?? [];
       loaded = true;
       // A new code chat's pick that's no longer a workspace (removed in
       // Settings → Yap Code) lets it go: the most recent one instead, or none
@@ -125,7 +131,7 @@ export function createCodeChats(chat, { opensettings = () => null } = {}) {
   chat.groupBy = (conversations, byDate) => {
     if (!enabled) return byDate(conversations);
     if (side === 'chat') return byDate(plainOnly(conversations, chats));
-    return groupByWorkspace(conversations, chats, folded);
+    return groupByWorkspace(conversations, chats, folded, startedBy);
   };
   // A new chat's first question carries its workspace.
   chat.newChatFolder = () => {
@@ -203,6 +209,14 @@ export function createCodeChats(chat, { opensettings = () => null } = {}) {
     const uns = [
       listen('yap-config-saved', loadConfig),
       listen('yap-code-chat', () => refresh()),
+      // A chat's Claude started, proposed or messaged a chat (agents/linked.rs): the list, and the thread when it's
+      // the one shown (a side chat's brief, other chats' words as its next turn, a proposal's card).
+      listen('yap-code-links', async (e) => {
+        await refresh();
+        chat.refreshList();
+        const p = e.payload || {};
+        if (chat.activeId != null && (p.conversation === chat.activeId || p.chat === chat.activeId)) chat.reloadActive();
+      }),
       // An agent started: the workspaces' order changes.
       listen('yap-agent', (e) => {
         if (e.payload?.status === 'queued') refresh();
@@ -289,6 +303,23 @@ export function createCodeChats(chat, { opensettings = () => null } = {}) {
     return workspaces.find((w) => samePath(w.path, f.path)) ?? f;
   }
 
+  /** **A proposed side chat's Start** (its card): the new chat, shown once it's in the list. */
+  async function startProposal(id) {
+    const chatId = await invoke('code_chat_proposal_start', { id });
+    await refresh();
+    return chatId;
+  }
+
+  /** **A proposed side chat's Dismiss** (its card). */
+  async function dismissProposal(id) {
+    proposals = proposals.map((p) => (p.id === id && p.state === 'proposed' ? { ...p, state: 'dismissed' } : p));
+    try {
+      await invoke('code_chat_proposal_dismiss', { id });
+    } finally {
+      refresh();
+    }
+  }
+
   function fold(path) {
     folded = { ...folded, [path]: !folded[path] };
     if (!folded[path]) delete folded[path];
@@ -305,6 +336,12 @@ export function createCodeChats(chat, { opensettings = () => null } = {}) {
     get pending() { return pending; },
     get workspaces() { return workspaces; },
     get chats() { return chats; },
+    get startedBy() { return startedBy; },
+    get proposals() { return proposals; },
+    /** The chat that started side chat `id` (null: none). */
+    parentOf: (id) => (id == null ? null : (startedBy[id] ?? null)),
+    startProposal,
+    dismissProposal,
     get running() { return running; },
     /** The slow light along the box: an agent running here, animation on. */
     get moving() { return !!current && running && animate; },
