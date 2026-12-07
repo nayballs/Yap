@@ -2107,6 +2107,29 @@ fingerprint has the folder; `claude_sessions.json` keeps it as `cwd`). Its
 events' `Read`, `Grep` and `Glob` show as "Reading app.ts", "Searching the
 code · …" (`claude_plan/map.rs` `Tool::Code`), no chip.
 
+**A question asked out loud from another app gets a lean session** (7 Dec
+2026, `plan.rs` `lean_turn`, `sessions::lean_slot`). The maintainer's own
+transcripts showed the cost: a spoken question to his long Code chat went
+to the conversation's session, which holds the whole chat (820–890K
+tokens: every message, every agent's report), and read all of it again —
+written to the cache afresh after an hour's gap — for a two-request answer:
+2.4 times a typed turn's cost (median 1.67M token-equivalents against
+0.69M), about $458 at API prices over a month. Now the Voice Assistant's
+question with Chat not in view (never a phone's, which carries a
+conversation on there; never a research) starts a process of its own
+beside the conversation's (its warm one left as it is, kept warm under
+`lean_slot`, never resuming its session nor saved:
+`--no-session-persistence`), the chat's latest messages going in first as
+the Voice Assistant's history (`Kind::Assistant`: 6,000 tokens at most, as
+on every other model). The next spoken question with nothing between
+carries on in it (`lean_follows`: its answer the chat's latest message);
+anything else between, a new one. The conversation's own session stays its
+own in `claude_sessions.json`, and its next turn hears of the spoken ones as
+"earlier in this chat". The context ring stays the conversation's (a lean
+turn's fill isn't noted). Asked with Chat in view it's the conversation's
+session, as a typed question (in a Code chat that works directly, its own
+Claude's: `agents/direct.rs`). `claude-plan-spoken.spec.js`.
+
 **What a plan chat can do** (7 Nov 2026), a Code chat's too: answer, with
 Claude Code's `WebSearch` and `WebFetch` (the web on); read Yap's meetings,
 notes, tasks, folders, memory (not a Code chat's) and the calendar; start and

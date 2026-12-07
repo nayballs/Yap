@@ -159,7 +159,7 @@ One folder per area (an area's `<area>.rs` lists its modules); a big module's pa
 - `ai/llm.rs` (+ `llm/anthropic.rs`, `llm/responses.rs`) — the OpenAI-compatible client, immutable base prompts; Anthropic's and the ChatGPT plan's APIs.
 - `ai/chatgpt.rs` (+ `chatgpt/`) — Sign in with ChatGPT; tokens in Credential Manager.
 - `ai/claude_code.rs` (+ `claude_code/`) — the person's own Claude Code as a child process; `yap.exe fake-claude` the tests' stand-in.
-- `ai/claude_plan.rs` (+ `claude_plan/`) — Your Claude plan in every scope, through the person's own Claude Code; signed out, said wherever you are with Sign in again, watched until it's back (`claude_plan/sign_in.rs`).
+- `ai/claude_plan.rs` (+ `claude_plan/`) — Your Claude plan in every scope, through the person's own Claude Code; signed out, said wherever you are with Sign in again, watched until it's back (`claude_plan/sign_in.rs`); a question asked out loud from another app gets a lean session of its own with the chat's latest messages, never the conversation's whole-chat session (`chat/turn/plan.rs` `lean_turn`, `sessions::lean_slot`).
 - `ai/cleanup_styles.rs` — cleanup's tone per kind of app; an answer that lost the dictation is thrown out.
 - `ai/writing_samples.rs` — your own writing for rewrites, never cleanup.
 - `ai/cleanup_strength.rs` / `cleanup_format.rs` / `cleanup_context.rs` — strength (None = off), lists laid out, the text before the cursor.

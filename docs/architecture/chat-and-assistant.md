@@ -6116,6 +6116,13 @@ as for every other. Chat, the Voice Assistant on this PC and from the phone.
 - **What the session hasn't seen** goes first, as an `<earlier_in_this_chat>`
   block: answers another model wrote meanwhile, or the chat so far for a new
   session (a conversation changed under it starts a new one this way).
+- **The Voice Assistant asked from another app** (7 Dec 2026): a lean
+  session of its own, never the conversation's — the chat's latest messages
+  only (its 6,000-token history), kept warm beside it for the next spoken
+  question, never saved; the conversation's session hears of it as "earlier
+  in this chat" next time. A long chat's whole history was read again for
+  every spoken question
+  ([ai-models.md](./ai-models.md#a-chat-turn-chatturnplanrs)).
 - **The run**: Yap's own chat prompt **in place of** Claude Code's coding
   agent's (`--system-prompt-file`: the persona and the answering line, how to
   answer here, the context's note, About you, memory's "You"); Claude Code's

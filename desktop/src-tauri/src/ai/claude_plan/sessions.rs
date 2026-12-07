@@ -208,6 +208,11 @@ pub fn put(conv: u64, mut kept: Kept) {
 /// the transcript.
 pub fn forget(conv: u64) {
     super::usage::forget_context(conv);
+    // (Its lean session too: never saved, ended.)
+    end_warm(lean_slot(conv));
+    if let Some(m) = LEAN_NEXT.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+        m.remove(&conv);
+    }
     let warm = take(conv);
     let gone = with_store(|s| {
         let gone = s.conversations.remove(&conv.to_string());
@@ -485,6 +490,32 @@ pub fn end_warm(conv: u64) {
     if let Some(w) = take(conv) {
         w.session.end();
     }
+}
+
+// ---- lean sessions (7 Dec 2026) ------------------------------------------------------------
+
+/// Set in a lean session's warm slot: never a conversation's id.
+const LEAN_BIT: u64 = 1 << 62;
+
+/// **Where conversation `conv`'s lean session is kept warm** (a question
+/// asked out loud from another app: `chat/turn/plan.rs` `lean_turn`): beside
+/// its own session, never in its place. Pure.
+pub fn lean_slot(conv: u64) -> u64 {
+    conv | LEAN_BIT
+}
+
+/// The index the next question must have for `conv`'s lean session to carry
+/// on (its answer the chat's latest message: nothing came between).
+static LEAN_NEXT: Mutex<Option<HashMap<u64, usize>>> = Mutex::new(None);
+
+pub fn set_lean_next(conv: u64, next: usize) {
+    LEAN_NEXT.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(HashMap::new).insert(conv, next);
+}
+
+/// **Does question `index` carry on `conv`'s lean session?** Only when it's
+/// the next message after its last answer.
+pub fn lean_follows(conv: u64, index: usize) -> bool {
+    LEAN_NEXT.lock().unwrap_or_else(|p| p.into_inner()).as_ref().and_then(|m| m.get(&conv)).is_some_and(|n| *n == index)
 }
 
 /// Every warm process still running (the plan's usage is asked on a free
