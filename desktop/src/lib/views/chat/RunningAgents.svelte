@@ -128,13 +128,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12.5px;
+    font-size: 13.5px;
     font-weight: 600;
   }
   .jtime {
     flex: 0 0 auto;
     margin-left: auto;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--yap-muted);
     font-variant-numeric: tabular-nums;
   }
@@ -142,7 +142,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: 12.5px;
     color: var(--yap-muted);
   }
 </style>

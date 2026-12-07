@@ -216,7 +216,8 @@ test('the bar fits the list on one row at 224 and 200 px, its count giving way, 
     const l = await layoutOf(main);
     expect(l.fits).toBe(true);
     for (const p of l.parts) expect(p.right).toBeLessThanOrEqual(l.list.right - 1);
-    expect(l.bar.bottom - l.bar.top).toBeLessThanOrEqual(36);
+    // (One row: as tall as New chat's row, 40 px since the list grew to the Claude app's sizes on 7 Dec 2026.)
+    expect(l.bar.bottom - l.bar.top).toBeLessThanOrEqual(40);
     expect(l.xIsHit).toBe(true);
     // What shows of the count is whole: the number always, "selected" only
     // when it fits, else the rows' ✓ beside the number.
