@@ -250,11 +250,31 @@ never picked one sends no `chat`, and the PC asks it as the Voice Assistant
 chooses — and says where it went (`chat`), which the page keeps from then
 on. Whatever Yap was doing stops first (as Talk does). The conversation is
 kept in `localStorage` (`yap.link.chat`: its id or `"new"`); once the page is
-up it asks the PC for it again (`open_chat`), so a reload shows what was
-written meanwhile, and one deleted or archived on the PC says so and starts
-afresh. A rename in Chat on the PC (`title`) shows in the header and the
+up, and again after every reconnect (7 Dec 2026: a phone back from the lock
+screen or a Wi-Fi drop), it asks the PC for it again (`open_chat`), so a
+reload or a reconnect shows what was written meanwhile, and one deleted or
+archived on the PC says so and starts afresh. A rename in Chat on the PC (`title`) shows in the header and the
 drawer. A PC from before the drawer (no `"chats"` in `ready.can`): no ☰,
 and nothing about a conversation is sent.
+
+## The open chat, followed (7 Dec 2026)
+
+The chat shown here changes as the PC's does, whoever asked there (link.md,
+"The open chat, followed"). **`chat_changed {chat}`** — a question asked on
+the PC or another phone, an answer, a report, a Rewind — asks for the thread
+again (`open_chat`), at once or once this phone's own question is over (as
+`versions` does); the same chat read again leaves the thread where it was
+scrolled. **`live {chat, text, step, agent?}`** is the answer being written
+there now: drawn under the thread's last message as the PC's Chat draws it
+(`liveTurn`: the words with the streaming dot, Chat's activity line — the
+three dots, the step, its time moved on every second), never over this
+phone's own question (its `answer` shows that). A Code chat's own Claude at
+work shows the words it wrote this turn and its step, and with Remote
+Control **See each step** opens its agent's live view. **`end`** lets it go;
+with **`kept`** (its answer saved, or a Code chat's report coming) its words
+stay, their step gone, the thread asked for at once, until a thread comes
+with a message past the question it answers (10 s at most). Its class is
+`.on-pc`, never `.live` (the composer's capsule, hidden until it listens).
 
 ## Versions and the answer's row (16 Nov 2026)
 
@@ -814,7 +834,15 @@ npm run test:link
   in the drawer); + New chat (`new_chat`, `chat: "new"`, the PC's `chat`
   then the next question there, a rename's `title`); a reload asking again,
   one gone on the PC; no `chat` from a phone that never picked one; a PC from
-  before (no ☰). `pictures.spec.js`: + → Choose photos (thumbnails with ✕,
+  before (no ☰). `follow.spec.js` (7 Dec 2026): a question asked on the PC
+  (`chat_changed`, the thread again), its answer as it's written (`live`: the
+  step, then the words, another chat's ignored), then the answer (`end`
+  `kept`, the thread with it); an answer over before its thread has it
+  (kept till the PC's notice) and one over with nothing saved (gone at once);
+  this phone's own question (no live answer over it, the thread after it's
+  over); a dropped connection (the chat asked for again on reconnect, what
+  came meanwhile in it); a Code chat's own Claude at work (its words and
+  step, See each step → `agent_open`). `pictures.spec.js`: + → Choose photos (thumbnails with ✕,
   a 3,000 × 2,000 photo made 2,048 × 1,365, under 3 MB), a typed question
   with two (`picture` and its pieces whole and in order, then `ask` with
   `pictures: 2`, JPEGs of the right size, the bubble's thumbnails), a spoken

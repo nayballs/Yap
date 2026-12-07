@@ -32,7 +32,9 @@
 //   version), ‹ 2/2 › on the question on the phone and in this PC's Chat
 //   view; ‹ on the phone back to the question as it was, here and on this
 //   PC; › on this PC switching the phone's (one version shown a
-//   conversation). Chat's
+//   conversation). A question typed in this PC's Chat on that conversation
+//   (7 Dec 2026): on the phone at once, its answer as it's written, then the
+//   answer, with no reload (`chat_changed`, `live`). Chat's
 //   picker over the wire: the rail, Latest, a switch that switches Chat's
 //   model on this PC.
 // - Remove cuts the phone off at once; a replayed pairing link, a wrong
@@ -68,6 +70,8 @@ const SIGN_ANSWER = 'It says the 10:42 to the coast, from platform 4, is delayed
 const WORDS_ANSWER = 'That came through clearly: a short test from the phone.';
 const EDITED_Q = 'How long should a rye dough rest?';
 const EDIT_ANSWER = 'Rye needs less: rest it about forty minutes, somewhere warm.';
+const PC_Q = 'Can the dough wait in the fridge?';
+const PC_ANSWER = 'It can stay there overnight. A night in the fridge slows it down and gives it more flavour, so bake it straight from cold in the morning.';
 
 /** Every message in Chat on this PC (chats.json). */
 const messages = (store) => store.conversations.reduce((n, c) => n + c.messages.length, 0);
@@ -251,8 +255,10 @@ test('a phone pairs with the code both screens show, asks out loud and hears the
   await expect(page.getByTestId('heard').filter({ hasText: /STT stub: received/ })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(ANSWER)).toBeVisible({ timeout: 20_000 });
   // Yap's voice came down to the phone (at 24 kHz) and played, through its media player.
-  await expect.poll(async () => (await snapshot(page)).player.rate, { timeout: 20_000 }).toBe(24_000);
-  expect((await snapshot(page)).player.via).toBe('media');
+  // (Waited for: the voice starts a moment after the answer's words show — `speak_start` 10 to 100 ms behind them —
+  // and the answer's `last` keeps how it played once it's over.)
+  await expect.poll(async () => (await snapshot(page)).player.last?.via, { timeout: 20_000 }).toBe('media');
+  expect((await snapshot(page)).player.rate).toBe(24_000);
   await shot(page, '04-phone-answered');
   // Said by Yap's speaker (test mode records it), streamed, never on this PC.
   await expect
@@ -479,6 +485,19 @@ test('a phone pairs with the code both screens show, asks out loud and hears the
   await expect(pcAnswers.last()).toContainText(EDIT_ANSWER);
   await expect(page.getByText(EDIT_ANSWER)).toBeVisible({ timeout: 10_000 });
   await shot(page, '04h-phone-follows-the-pc');
+  // A question typed here, in this PC's Chat (7 Dec 2026, link/follow.rs): the phone showing that chat gets it,
+  // then the answer as it's written (its words under the question, its step beside them), then the answer itself
+  // — never a reload. (The maintainer's phone showed only his last message until he closed the page.)
+  fakeLlm.scriptChat([{ content: PC_ANSWER, stream: { gapMs: 250 } }]);
+  await main.getByRole('textbox', { name: 'Message' }).fill(PC_Q);
+  await main.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByTestId('heard').filter({ hasText: PC_Q })).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.getByTestId('live').getByTestId('live-answer')).toContainText('It can stay there overnight.', { timeout: 15_000 });
+  await shot(page, '04l-phone-follows-a-pc-question');
+  await expect(page.getByTestId('live')).toHaveCount(0, { timeout: 30_000 });
+  const pcTurn = page.getByTestId('turn').filter({ has: page.getByTestId('heard').filter({ hasText: PC_Q }) });
+  await expect(pcTurn.getByTestId('answer')).toHaveText(PC_ANSWER);
+  await expect(pcAnswers.last()).toContainText(PC_ANSWER);
   await openSettings(main, 'Phone');
 
   // Chat's picker over the wire: the rail with Groq connected; a switch

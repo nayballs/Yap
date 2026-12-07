@@ -100,6 +100,7 @@ messages: moving there is a change of transport only.
 | `link/lan.rs` | This PC's addresses (IP Helper), which peers may connect, Windows' Public networks (Network List Manager). |
 | `link/wire.rs` | The protocol (below), pure. Its Code side's part is defined once in `desktop/src/lib/core/codeWire.js` (the page imports it; `wire.rs`'s tests hold the two together). |
 | `link/code.rs` (+ `code/gates.rs`, `code/view.rs`) | **Remote Control** (2026-11-08, below): the Code side's messages for one phone, through every gate; what every phone with it hears (the Hub's listeners: the cards, their ends, reports, the Mode, the dots); the ask-first card's way to the phones (`ConfirmTee`). `gates.rs`: the gates in order, the fresh-tap book (`Shown`), the rate limits; pure. `view.rs`: an agent in brief, its snapshot and pages, a file's diff, a card cut to fit; pure. |
+| `link/follow.rs` | **A chat followed on the phone** (7 Dec 2026, "The open chat, followed" below): every chats.json save marks each conversation (`Mark`: its count and its last message's time, size and what it shows; `moved`, pure) and a phone showing one that moved hears `chat_changed`; the answer being written in a chat (`Tee` on a Chat turn's stream, `agent_event` / `agent_saying` for a Code chat's own Claude) goes as `live`, 250 ms apart, to the phones showing it but the one that asked, and again to a phone opening it mid-answer (`replay`). |
 | `link/lanes.rs` | A phone's way out in two lanes: the control lane (never dropped, capped at 8 MiB: past it the phone is cut off and comes back to a fresh state) and the watched agent's lane (coalesced, bounded, `agent_resync` when full). The agent lane's core is pure. |
 | `link/page.rs` | The page's files, embedded at build time from `phone/web/page/` (`build.rs` lists them; its README.md left out) and the desktop's own Chat picker modules and logos beside them (`build.rs` `LINK_SHARED`: `core/`, `providers/`), their content types and the Content-Security-Policy. |
 
@@ -251,6 +252,8 @@ is at most 32,005 bytes (a second of audio); a text frame at most 16 KiB.
 | `ready {pc, model:{id,label,onThisPc}, models:[{id,label,onThisPc}], can⁺, picker⁺}` | Connected: this PC's name, Chat's model (or `null`: none set up) and the others; `can`: what it answers beyond v1 (`["ask", "read_aloud", "picker", "effort", "chats", "pictures", "words", "speak"]`, Remote Control's three, then `"versions"` and `"edit"`, 16 Nov 2026; `"retry"` and `"rate"` were said that day only, and the page offers neither); `picker`: what Chat's picker shows (`{status, catalog, local, images}`, `link/models.rs`; never a key; `status.images` and `status.imagesSwitch` say whether Chat's model reads pictures and which would). Sent again whenever Chat's model changes (here, in Chat, or from a phone: `yap-chat-model-changed`) and after every `set_model`, which the page takes as the truth. |
 | `chats {items:[{id, title, ts}]}` ⁺ | Chat's conversations, newest first (`link/chats.rs`). |
 | `thread {id, title, messages:[{role, text, id?, voice?, pictures?, files?, fileSizes?, version?, ts?, edit?}], more}` ⁺ | A conversation's latest messages (words only; an answer's `id` for ▶; `pictures`: how many a question carried; `files`: the names of the files it shared on the PC (an agent's report's too), ⁺ `fileSizes` their sizes in the same order (16 Nov 2026) — drawn as the PC's file chips (a coloured type badge, the name cut in the middle, the size: `core/fileChip.js`), each name once a turn, then "On your PC"; nothing opens on the phone; ⁺ `version {at, shown, count}`: its versions' ‹ k/n ›, the one shown being the PC's; ⁺ `ts`: its time in Chat, unix seconds, which an answer's row says ("12 minutes ago"); ⁺ `edit`: a question ✎ may edit, its time in Chat, which `edit` names it by), `more` when older ones were left out; `id: null` for a new chat (or one that's gone, after an `error`). |
+| `chat_changed {chat}` ⁺ | Conversation `chat`'s messages changed on the PC (7 Dec 2026: a question asked there or on another phone, an answer, a report, a Rewind, the chat deleted): a phone showing it asks for its thread again (`open_chat`), at once or once nothing of its own is under way there — as for `versions`. 200 ms after the first change (a burst of saves is one notice). |
+| `live {chat, text, step, agent?, end?, kept?}` ⁺ | **The answer being written in conversation `chat` now** (7 Dec 2026), to every phone showing it but the one that asked (its own `answer` shows that): the whole answer so far and what the turn is doing (Chat's activity line's words), every 250 ms at most — a Chat turn's (typed or said on the PC, the Voice Assistant's, another phone's), or a Code chat's own Claude at work (`agent`: its agent's id; `text`: what it wrote this turn, its latest 6,000 characters; `step`: its line now). A Code chat's only to phones with Remote Control for its workspace. `end`: it's over; `kept`: its answer was saved (or its report is coming), so the page keeps what it shows until its thread has it, 10 s at most; without `kept` it goes at once. A phone opening that chat mid-answer gets it straight after the `thread`. |
 | `versions {chat}` ⁺ | Conversation `chat`'s version shown changed (a ‹ › or an Edit on the PC or another phone, or this phone's ✎ at its end; every phone hears): a phone showing it asks for its `thread` again (`open_chat`), once nothing of its own is under way there. |
 | `chat {id, title}` ⁺ | This phone's question went to conversation `id` (the one chosen for it, or a new chat's): its questions go there from now on. |
 | `title {id, title}` ⁺ | Conversation `id` was renamed in Chat (every phone hears it). Chat's titles are a conversation's first words; a rename is the only change. |
@@ -328,6 +331,52 @@ turns them down makes that model a "no" (`snip::vision::refused`) and gets
 after the question instead (`snip::ocr`). The question keeps its pictures in
 Chat, as a typed question's screenshots are kept. A question with pictures
 isn't a Skill or an app to open.
+
+## The open chat, followed (7 Dec 2026)
+
+**A chat open on the phone shows what happens in it on the PC, as it
+happens, whoever asked.** Until then the phone heard only its own
+questions' answers (and, with Remote Control, an agent's report): the
+maintainer typed in a Code chat at the PC, went to another room and opened
+it on the phone — his message was there, but Claude's work and its answer
+never came, though he heard the answer said on the PC's speakers, until he
+closed the page and opened it again. Two causes, both fixed:
+
+- **Nothing told the phone** that a chat it shows changed. Now every save
+  of chats.json goes past `link/follow.rs` (`chats::save_to_disk` →
+  `link::chats_saved`, inside the store's lock: a leaf lock of its own, the
+  telling spawned off it), which marks each conversation — how many
+  messages, and its last one's time, size and what it shows (`Mark`) — and
+  each phone showing one whose mark moved hears **`chat_changed`**, once,
+  200 ms after the first change; the page asks for the thread again (once
+  its own question is over, as for `versions`), and a re-read of the same
+  chat leaves the thread where the person scrolled it. A new conversation
+  is noted, never told (no phone shows it yet); one deleted is told (the
+  phone hears it's gone). While Yap Link is off nothing is marked.
+- **A reconnect never asked again**: the page asked for its chat once per
+  page load, so a phone back from the lock screen or a Wi-Fi drop showed
+  the thread as it was. Now every connection's first `ready` asks
+  (`open_chat`).
+
+And **the answer as it's written** (`live`): a Chat turn tees its watcher
+(`chat/turn.rs`: `follow::Tee` around the stream the page or the Voice
+Assistant reads; dropped when the turn's over, whatever ended it — `kept`
+once its answer was saved), and a Code chat's own Claude sends what it
+writes (`runner::emit_saying`, its whole messages from `said` events) and
+its step (`step`, `now`) from the agent's events (`link::agent_event`; an
+agent Chat sent out isn't the thread's, so never). Each goes 250 ms apart
+at most to the phones showing that chat (`ChatRef::Id`), never to the phone
+whose question it is (`remote::phone_of_message`, as every phone question is
+marked when saved), a Code chat's only to Remote Control's phones for its
+workspace. The page draws it under the thread's last message as the PC's
+Chat does — the words with the streaming dot, Chat's activity line with its
+time — and, in a Code chat with Remote Control, **See each step** (the
+agent's live view). `end` with `kept` keeps the words (their step gone)
+until a thread comes with a message past the question it answers (10 s at
+most); `end` alone lets them go. A phone opening the chat mid-answer gets
+where it is (`follow::replay`, after its `thread`). Tests: `follow.rs`'s
+own, `phone/web/tests/follow.spec.js`, and `desktop/e2e/link.spec.js` (a
+question typed in this PC's Chat reaching the real page).
 
 ## Versions on the phone (16 Nov 2026)
 

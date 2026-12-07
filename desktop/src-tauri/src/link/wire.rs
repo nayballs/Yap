@@ -642,6 +642,28 @@ pub enum Out {
     /// phone that shows it asks for it again (`open_chat`) once nothing of
     /// its own is under way there.
     Versions { chat: u64 },
+    /// **Conversation `chat`'s messages changed on the PC** (7 Dec 2026,
+    /// `follow.rs`: a question saved, an answer, a report, a Rewind, the
+    /// chat gone): a phone showing it asks for its thread again
+    /// (`open_chat`), at once or once nothing of its own is under way there.
+    ChatChanged { chat: u64 },
+    /// **The answer being written in conversation `chat` now** (7 Dec 2026,
+    /// `follow.rs`), to the phones showing it but the one that asked: the
+    /// whole answer so far and what the turn is doing, every 250 ms at most
+    /// — a Chat turn's, or a Code chat's own Claude at work (`agent`: its
+    /// agent, for the phone's Open). `end`: it's over; `kept`: its answer
+    /// was saved, so the phone keeps this until its thread has it.
+    Live {
+        chat: u64,
+        text: String,
+        step: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        agent: Option<String>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        end: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        kept: bool,
+    },
     /// Chat's model can't read the question's pictures (or its server just
     /// turned them down): the page offers Chat's own ways on — another
     /// model, their text instead.
@@ -1345,6 +1367,15 @@ mod tests {
         assert!(v["messages"].as_array().unwrap().iter().all(|m| m.get("retry").is_none() && m.get("rating").is_none()));
         // Another screen switched a version (or edited): every phone hears.
         assert_eq!(j(Out::Versions { chat: 41 }), serde_json::json!({"type":"versions","chat":41}));
+        assert_eq!(j(Out::ChatChanged { chat: 41 }), serde_json::json!({"type":"chat_changed","chat":41}));
+        assert_eq!(
+            j(Out::Live { chat: 41, text: "Basil by".into(), step: "Writing the answer".into(), agent: None, end: false, kept: false }),
+            serde_json::json!({"type":"live","chat":41,"text":"Basil by","step":"Writing the answer"})
+        );
+        assert_eq!(
+            j(Out::Live { chat: 12, text: String::new(), step: String::new(), agent: Some("a1".into()), end: true, kept: true }),
+            serde_json::json!({"type":"live","chat":12,"text":"","step":"","agent":"a1","end":true,"kept":true})
+        );
     }
 
     #[test]

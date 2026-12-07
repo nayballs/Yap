@@ -330,8 +330,15 @@ const S = {
   // Voice Assistant chooses), and its title.
   chat: loadChat(),
   title: '',
-  // Asked the PC for the conversation's messages once this page is up.
+  // Asked the PC for the conversation's messages since this connection
+  // opened (once a page is up, and again after every reconnect).
   synced: false,
+  // **The answer being written in the open chat on the PC** (`live`, 7 Dec
+  // 2026: asked there or on another phone, or a Code chat's own Claude at
+  // work): {chat, text, step, agent, since, after, ended} — `after` the
+  // chat's last message known when it began (its question, once that's
+  // here), `ended` once it's over and its answer is on its way.
+  live: null,
   // The pictures in the composer: {buf, url, w, h, bytes} (photos.js).
   attached: [],
   // Pictures still being made ready (a moment each).
@@ -727,6 +734,9 @@ function connect() {
   const ws = new WebSocket(`${location.protocol === 'http:' ? 'ws' : 'wss'}://${location.host}/ws`);
   ws.binaryType = 'arraybuffer';
   S.ws = ws;
+  // (Its `ready` asks for the open chat as the PC has it now: a phone that
+  // was locked, or lost the Wi-Fi, missed what happened there meanwhile.)
+  S.synced = false;
   S.denied = false;
   ws.onopen = () => {
     if (S.ws !== ws) return;
@@ -764,6 +774,11 @@ function dropped(ws) {
   S.ws = null;
   clearInterval(S.pingTimer);
   clearTimeout(S.pongTimer);
+  // (An answer being written on the PC: told again where it's got to once back.)
+  if (S.live) {
+    liveGone();
+    renderConvo();
+  }
   const wasReady = S.ready;
   S.ready = false;
   // Hands-free talk ends with the connection (said once, below).
@@ -908,8 +923,9 @@ function onText(text) {
       }
       if (S.error.startsWith('Lost the connection')) S.error = '';
       if (S.error === OLD_PC_TYPING && can('ask')) S.error = '';
-      // Once a page is up: the conversation it was in, as the PC has it now
-      // (answers written while it was away, a chat deleted meanwhile).
+      // Once a page is up, and after every reconnect: the conversation it
+      // was in, as the PC has it now (answers written while it was away or
+      // the phone was locked, a chat deleted meanwhile).
       if (!S.synced && can('chats')) {
         S.synced = true;
         if (typeof S.chat === 'number') send({ type: 'open_chat', id: S.chat });
@@ -946,6 +962,14 @@ function onText(text) {
     case 'versions':
       // Another screen switched a version here, or retried or edited: the thread again.
       onVersions(m);
+      break;
+    case 'chat_changed':
+      // Its messages changed on the PC (a question asked there, an answer, a
+      // report, a Rewind): the thread again, as for a version switched.
+      onVersions(m);
+      break;
+    case 'live':
+      onLive(m);
       break;
     case 'cant_read':
       onCantRead(String(m.message || ''));
@@ -1289,6 +1313,7 @@ function onThread(m) {
   for (const t of S.turns) t.pics = kept.get(`${t.q}|${t.answerId}`) || [];
   S.more = !!m.more;
   S.pending = null;
+  liveAfterThread(sameChat);
   // ✎: the question in the box still the one the PC shows? Another chat's
   // thread ends the edit; one switched away on another screen leaves its
   // words in the box, as a new message now (`staleEdit`).
@@ -1313,7 +1338,9 @@ function onThread(m) {
       code.sawThread(id, { answerAt, askedAt });
     }
   }
-  threadPinned = true;
+  // (The same chat again — something changed on the PC — leaves the
+  // thread where it was scrolled to; another one starts at its end.)
+  if (!sameChat) threadPinned = true;
   saveThread();
   renderConvo();
   // The banner's card, once its chat is here.
@@ -1452,6 +1479,7 @@ function openChat(id, title) {
   S.chat = id;
   save(KEY.chat, id);
   S.title = title || '';
+  liveGone();
   S.turns = [];
   S.more = false;
   S.error = '';
@@ -1475,6 +1503,7 @@ function newChat() {
   S.chat = 'new';
   save(KEY.chat, 'new');
   S.title = '';
+  liveGone();
   S.turns = [];
   S.more = false;
   S.error = '';
@@ -1496,6 +1525,136 @@ function newChat() {
 // wherever it was made; every screen follows — this one asks for its thread
 // again when it hears `versions` (a switch, a Retry or an Edit on the PC or
 // another phone), once nothing of its own is under way here.
+
+// ------------------------------------- The open chat, followed (7 Dec 2026)
+//
+// A chat open here changes on the PC too: a question asked there (or on
+// another phone) and its answer, a Code chat's own Claude at work, its
+// report. The PC says `chat_changed` (the thread asked for again, as for
+// `versions`) and, while an answer's being written, `live`: the answer so
+// far and what the turn is doing, drawn under the thread's last message as
+// the PC's Chat shows it, until the thread has the answer.
+
+/** How long an answer over on the PC waits here for its thread, at most. */
+const LIVE_LINGER_MS = 10_000;
+let liveLinger = 0;
+let liveClock = 0;
+
+/** The open chat's last message known here (its place in Chat; -1: none). */
+const lastKnown = () => Math.max(-1, ...S.turns.map((t) => Math.max(t.qAt ?? -1, t.aAt ?? -1)));
+
+/** The live answer gone (its answer's in the thread, or it's over with none). */
+function liveGone() {
+  S.live = null;
+  clearTimeout(liveLinger);
+  clearInterval(liveClock);
+  liveClock = 0;
+}
+
+/**
+ * **`live`**: the answer being written in a chat on the PC, whole so far,
+ * and its step; `end` when it's over (`kept`: its answer was saved, and
+ * stays drawn until the thread has it). Only the chat shown here; never
+ * over this phone's own question, which its `answer` shows.
+ */
+function onLive(m) {
+  if (typeof m.chat !== 'number' || m.chat !== S.chat) return;
+  if (m.end) {
+    if (!S.live) return;
+    if (!m.kept || lastKnown() > S.live.after) {
+      liveGone();
+    } else {
+      S.live.ended = true;
+      S.live.step = '';
+      clearInterval(liveClock);
+      liveClock = 0;
+      clearTimeout(liveLinger);
+      liveLinger = setTimeout(() => {
+        if (S.live?.ended) {
+          liveGone();
+          renderConvo();
+        }
+      }, LIVE_LINGER_MS);
+      // Its answer comes with the thread (asked now; the PC's `chat_changed` may be first).
+      if (busyHere()) S.threadAgain = true;
+      else askThread();
+    }
+    renderConvo();
+    return;
+  }
+  if (busyHere()) return;
+  if (!S.live || S.live.ended) {
+    clearTimeout(liveLinger);
+    S.live = { chat: m.chat, text: '', step: '', agent: '', since: performance.now(), after: lastKnown(), ended: false };
+  }
+  S.live.text = String(m.text || '');
+  S.live.step = String(m.step || '');
+  S.live.agent = typeof m.agent === 'string' ? m.agent : '';
+  // Its time beside its step, every second.
+  if (!liveClock) liveClock = setInterval(tickLive, 1000);
+  renderConvo();
+}
+
+/** The live answer's time, moved on in place. */
+function tickLive() {
+  const node = el.convo.querySelector('[data-testid="live-step"] .step-time');
+  if (!S.live || S.live.ended || !node) return;
+  const s = (performance.now() - S.live.since) / 1000;
+  node.textContent = s >= 1 ? ` · ${elapsed(s)}` : '';
+}
+
+/**
+ * A thread came: another chat's lets the live answer go; this chat's has
+ * the answer once it goes past the question it answers — kept till then.
+ */
+function liveAfterThread(sameChat) {
+  if (!S.live) return;
+  if (!sameChat || S.live.chat !== S.chat) {
+    liveGone();
+    return;
+  }
+  const last = S.turns[S.turns.length - 1];
+  if (S.live.ended) {
+    if (lastKnown() > S.live.after) liveGone();
+  } else if (last && !last.a && !last.report) {
+    // Its question, here now: the answer is what comes after it.
+    S.live.after = Math.max(S.live.after, lastKnown());
+  }
+}
+
+/** **The answer being written on the PC**, under the thread's last message: its words so far, then its step. */
+function liveTurn(lv, coding) {
+  const li = h('li', { class: 'turn on-pc', testid: 'live', data: { ended: String(lv.ended) } });
+  const text = lv.text.trim();
+  if (text) {
+    const a = h('div', { class: 'a streaming', testid: 'live-answer' });
+    a.appendChild(renderAnswer(text));
+    li.appendChild(a);
+  }
+  if (!lv.ended) {
+    const s = (performance.now() - lv.since) / 1000;
+    const step = h(
+      'p',
+      { class: 'activity', testid: 'live-step', role: 'status' },
+      h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+      h('span', { class: 'step-line', text: lv.step || (lv.agent ? 'Working' : 'Thinking') }),
+      h('span', { class: 'step-time', text: s >= 1 ? ` · ${elapsed(s)}` : '' }),
+    );
+    li.appendChild(step);
+    // A Code chat's own Claude (Remote Control on): its steps in full, a tap away.
+    const agent = coding && lv.agent ? S.codeAgents.find((a) => a?.id === lv.agent) || code.agents.get(lv.agent) : null;
+    if (agent) {
+      li.appendChild(
+        h(
+          'button',
+          { type: 'button', class: 'on-pc-steps', testid: 'live-open', on: { click: () => openAgent(agent) } },
+          'See each step',
+        ),
+      );
+    }
+  }
+  return li;
+}
 
 /** Something of this phone's under way in the thread: a question, its answer, its voice, Talk's words. */
 const busyHere = () => {
@@ -1877,6 +2036,8 @@ function onChatMessage(m) {
     if (!(t.qAt >= 0) && at >= 0) t.qAt = at - 1;
     if (typeof S.chat === 'number') code.sawThread(S.chat, { answerAt: at });
   }
+  // (A Code chat's own Claude's words, drawn till its report came: the report has them now.)
+  if (S.live?.ended && lastKnown() > S.live.after) liveGone();
   saveThread();
   renderConvo();
 }
@@ -2398,8 +2559,11 @@ function renderConvo() {
     }
     frag.appendChild(li);
   }
+  // The answer being written in this chat on the PC (`live`).
+  const lv = S.live && S.live.chat === conv ? S.live : null;
+  if (lv) frag.appendChild(liveTurn(lv, coding));
   el.convo.replaceChildren(frag);
-  el.empty.hidden = S.turns.length > 0;
+  el.empty.hidden = S.turns.length > 0 || !!lv;
   el.older.hidden = !(S.more && S.turns.length > 0);
   renderEmpty(coding);
   mountThreadCards();
@@ -4956,6 +5120,8 @@ window.__yapLink = {
         ...(t.edit ? { edit: t.edit } : {}),
       })),
       threadAgain: S.threadAgain,
+      // The answer being written in the open chat on the PC (`live`).
+      live: S.live ? { chat: S.live.chat, text: S.live.text, step: S.live.step, agent: S.live.agent, after: S.live.after, ended: S.live.ended } : null,
       // ✎ open: the question's place and time in Chat (its words are the box's).
       editing: S.editing ? { at: S.editing.at, ts: S.editing.ts } : null,
       input: el.input.value,
