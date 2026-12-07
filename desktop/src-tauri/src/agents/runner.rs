@@ -1462,6 +1462,8 @@ async fn turn(id: &str, message: Option<String>) -> (Status, u32) {
         // a plan Code chat's session always could; an agent Chat sent out
         // doesn't (Chat's model reads for its brief).
         reads: direct,
+        // The other Code chats (agents/linked.rs, 7 Dec 2026): a turn of its own chat's, never a phone's.
+        chats: direct && agent.conversation.is_some() && phone.is_none(),
         // The next-step box and chapters in its chat (chat/cards.rs, 15 Nov 2026), a Code chat's own
         // session's; its questions are Claude Code's own AskUserQuestion (approve.rs).
         cards: if direct && agent.conversation.is_some() { crate::chat::cards::Cards::for_code_session(phone.is_some()) } else { Default::default() },

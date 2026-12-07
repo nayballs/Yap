@@ -568,7 +568,9 @@ async fn sent_directly(t: &Asked<'_>, opened: &Opened) -> Result<Option<ChatTurn
     let text = crate::chat::attachments::after_text(&t.text);
     // (…and the side questions kept since its session last heard from the chat: chat/side.rs.)
     let text = crate::chat::side::with_kept(opened.conv.id, text);
-    let sent = crate::agents::direct::send(opened.conv.id, folder, &text, &shots, message_id, t.by_voice, phone, &t.ep.model, effort.as_deref())?;
+    // (The person's own words: turns from other chats count afresh here, agents/linked.rs.)
+    crate::agents::linked::person_spoke(opened.conv.id);
+    let sent = crate::agents::direct::send(opened.conv.id, folder, &text, &shots, message_id, t.by_voice, phone, &t.ep.model, effort.as_deref(), None)?;
     Ok(Some(ChatTurn {
         conversation_id: opened.conv.id,
         user_index: opened.user_index,

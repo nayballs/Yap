@@ -303,10 +303,27 @@ pub struct CodeChats {
     /// Conversation id → its folder.
     pub chats: std::collections::BTreeMap<u64, Folder>,
     pub workspaces: Vec<code_chat::Workspace>,
+    /// A side chat → the chat that started it (`agents/linked.rs`): nested under it in the list.
+    pub started_by: std::collections::BTreeMap<u64, u64>,
+    /// The side chats chats' Claude proposed: cards in their chats.
+    pub proposals: Vec<crate::agents::linked::Proposal>,
 }
 
 #[tauri::command]
 pub async fn code_chats_list() -> CodeChats {
     let (chats, workspaces) = code_chat::listing();
-    CodeChats { chats, workspaces }
+    let (started_by, proposals) = crate::agents::linked::listing();
+    CodeChats { chats, workspaces, started_by, proposals }
+}
+
+/// **A proposed side chat's Start** (its card): the new chat's id.
+#[tauri::command]
+pub async fn code_chat_proposal_start(id: String) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::agents::linked::proposal_start(&id)).await.map_err(|e| e.to_string())?
+}
+
+/// **A proposed side chat's Dismiss** (its card): whether it was still proposed.
+#[tauri::command]
+pub fn code_chat_proposal_dismiss(id: String) -> bool {
+    crate::agents::linked::proposal_dismiss(&id)
 }

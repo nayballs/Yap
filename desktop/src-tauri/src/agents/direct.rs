@@ -114,9 +114,11 @@ impl Sent {
 /// `phone`: the paired phone that asked (Yap Link) — its turn runs at most
 /// at Auto, never Bypass, whatever the chat's Mode on the PC, and is
 /// reported on that phone (`agents/remote.rs`; the runner checks again as
-/// the turn starts).
+/// the turn starts). `cap`: the Mode the turn may run at, at most — a
+/// turn another Code chat's words begin runs no higher than that chat's
+/// (`agents/linked.rs`).
 #[allow(clippy::too_many_arguments)]
-pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], message_id: String, by_voice: bool, phone: Option<String>, model: &str, effort: Option<&str>) -> Result<Sent, String> {
+pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], message_id: String, by_voice: bool, phone: Option<String>, model: &str, effort: Option<&str>, cap: Option<modes::Mode>) -> Result<Sent, String> {
     use crate::chat::tools::agents as tools;
     let cfg = crate::config::load();
     let effort = effort.map(str::to_string).filter(|e| Effort::parse(e).is_some());
@@ -134,8 +136,11 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
             effort,
             direct: true,
             shots: shots.to_vec(),
-            // A phone's words: a turn at most at Auto, the phone's.
-            mode: phone.as_ref().map(|_| crate::agents::remote::phone_mode(crate::agents::remote::PHONE_MAX)),
+            // A phone's words: a turn at most at Auto, the phone's. Another chat's: at most its sender's.
+            mode: match (phone.as_ref().map(|_| crate::agents::remote::phone_mode(crate::agents::remote::PHONE_MAX)), cap) {
+                (Some(p), Some(c)) => Some(p.min(c)),
+                (p, c) => p.or(c),
+            },
             phone,
             ..Default::default()
         };
@@ -147,6 +152,8 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
     let mode = modes::effective(chip, None, folder.cap_mode(), store::bypass_confirmed()).map_err(|r| r.for_model())?;
     // A phone's question: at most Auto, never Bypass.
     let mode = if phone.is_some() { crate::agents::remote::phone_mode(mode) } else { mode };
+    // Another chat's words (a side chat's brief): at most its sender's Mode.
+    let mode = cap.map_or(mode, |c| mode.min(c));
     let model = if model.trim().is_empty() { cfg.agents_model.clone() } else { model.to_string() };
     let effort = effort.and_then(|e| Effort::parse(&e)).or_else(|| Effort::parse(&cfg.agents_effort)).unwrap_or(Effort::Medium);
     let now = store::now_secs();

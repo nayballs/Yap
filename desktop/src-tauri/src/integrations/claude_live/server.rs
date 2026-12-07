@@ -128,6 +128,9 @@ impl Endpoint {
         // Yap's own data read by an agent's run: its session's only (a Chat run reads it anyway).
         let reads = spec.reads && tools == super::Tools::Agent;
         spec.reads = reads;
+        // The other Code chats' tools (agents/linked.rs): a Code chat's own session's only.
+        spec.chats = spec.chats && reads && spec.approval.as_ref().is_some_and(|a| a.conversation.is_some());
+        let chats = spec.chats;
         let connectors: Vec<String> = spec.connectors.as_ref().map(|l| l.names().map(str::to_string).collect()).unwrap_or_default();
         let servers = super::rpc::servers_offered(&spec);
         let turn = Arc::new(super::turn::Slot::default());
@@ -138,7 +141,7 @@ impl Endpoint {
             runs.len()
         };
         tracing::info!(run = %id, tools = ?tools, agents, eyes = eyes.any(), connectors = connectors.len(), runs = count, "Claude Code endpoint: a run registered");
-        Ok(RunHandle { endpoint: Arc::clone(self), id, key, tools, agents, memory, eyes, connectors, reads, servers, cards, projects, documents, turn })
+        Ok(RunHandle { endpoint: Arc::clone(self), id, key, tools, agents, memory, eyes, connectors, reads, chats, servers, cards, projects, documents, turn })
     }
 
     /// The run's URLs answer 404 from now on; its prompts still waiting

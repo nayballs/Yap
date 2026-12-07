@@ -433,6 +433,11 @@ async fn report(id: &str, n: u32, held: bool) {
     let message_id = format!("chat:{conv}:{index}");
     tracing::info!(id, turn = n, turns = covered.len(), by_model, "Agents: reported in its chat");
     emit(&agent, n, conv, Some(&message_id), &marker_id);
+    // A Code chat's own turn: its words back to a chat that asked in the message that began it, and what waited
+    // for it goes now (agents/linked.rs).
+    if direct {
+        crate::agents::linked::turn_ended(conv, &agent, &covered, &reply);
+    }
     if speaks(&agent, n) {
         // Where it's said follows who asked (Remote Control, 2026-11-08): a
         // turn asked from a phone on that phone, never this PC's speakers.

@@ -51,6 +51,11 @@
 //!   with no tools (one question) — so one script plays a plan chat, the
 //!   agent it starts and the report's question. `all` (as from the top):
 //!   every kind.
+//! - `{"_if_text":"words"}`: the lines up to the next `_if_text` play only
+//!   in a turn whose user message has those words (`{"_if_text":""}`: every
+//!   turn again) — so one script plays a Code chat and the side chat it
+//!   starts (`agents/linked.rs`), each its own part, by what it was sent.
+//!   Keep `_wait_user` outside them: the message is read there.
 //! - `{"_dump_args":true}`: prints `{"type":"system","subtype":"fake_args",
 //!   "args":[…],"cwd":…,"pid":…,"user_text":…,"user_pictures":[…]}` (its
 //!   process id, and the last user message's words: after a `_wait_user`,
@@ -541,6 +546,8 @@ pub fn play(script: &str, ctx: &Ctx, input: Receiver<String>, out: &mut dyn Writ
     // `_for`: the kind of run the lines play in (`None`: every kind).
     let kind = ctx.kind();
     let mut part: Option<String> = None;
+    // `_if_text`: the words the turn's user message must have for the lines to play (`None`: every turn).
+    let mut when: Option<String> = None;
     for raw in script.lines() {
         let line = raw.trim();
         if line.is_empty() || line.starts_with("//") {
@@ -554,6 +561,13 @@ pub fn play(script: &str, ctx: &Ctx, input: Receiver<String>, out: &mut dyn Writ
             continue;
         }
         if part.as_deref().is_some_and(|p| p != kind) {
+            continue;
+        }
+        if let Some(("_if_text", arg)) = control.map(|(k, a)| (k.as_str(), a)) {
+            when = arg.as_str().filter(|s| !s.is_empty()).map(str::to_string);
+            continue;
+        }
+        if when.as_deref().is_some_and(|w| !p.user_text.contains(w)) {
             continue;
         }
         if p.skipping && control.is_none_or(|(k, _)| k != "_wait_user") {
@@ -1322,6 +1336,25 @@ mod tests {
         let Some(crate::ai::claude_code::events::Event::ControlResponse(r)) = crate::ai::claude_code::events::parse_line(&out[1].to_string()) else { panic!() };
         let crate::ai::claude_code::usage::Asked::Answered(Some(u)) = crate::ai::claude_code::usage::from_response(&r) else { panic!() };
         assert_eq!(u.limits[0].title, "Current session");
+    }
+
+    #[test]
+    fn one_script_plays_each_turn_the_part_its_message_asks_for() {
+        let script = "{\"_wait_user\":true}
+{\"_if_text\":\"chat-brief\"}
+{\"type\":\"result\",\"result\":\"side\"}
+{\"_if_text\":\"Start one\"}
+{\"type\":\"result\",\"result\":\"parent\"}
+{\"_if_text\":\"\"}
+{\"type\":\"result\",\"result\":\"every turn\"}
+";
+        let played = |text: &str| -> Vec<String> {
+            let line = json!({"type":"user","message":{"role":"user","content":[{"type":"text","text":text}]}}).to_string();
+            run(script, &ctx(&["-p"]), &[&line], true).1.iter().filter_map(|v| v["result"].as_str().map(str::to_string)).collect()
+        };
+        assert_eq!(played("Start one for the tests."), vec!["parent", "every turn"]);
+        assert_eq!(played("<chat-brief from=\"3\">Run them.</chat-brief>"), vec!["side", "every turn"]);
+        assert_eq!(played("Hello."), vec!["every turn"]);
     }
 
     #[test]

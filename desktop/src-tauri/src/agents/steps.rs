@@ -150,6 +150,14 @@ pub fn of_tool(name: &str, input: &Value, folder: &Path) -> Seen {
         // divider, never a step of the work (`core/agents.js` PLUMBING), as Chat's own have no chip.
         "mcp__yap__suggest_next_step" => Seen { step: "Wrapping up".into(), ..Default::default() },
         "mcp__yap__mark_chapter" => Seen { step: "Marking a chapter".into(), ..Default::default() },
+        // The other Code chats (agents/linked.rs, 7 Dec 2026), each in its own words.
+        "mcp__yap__list_chats" => Seen { step: "Looking at your Code chats".into(), ..Default::default() },
+        "mcp__yap__read_chat" => Seen { step: input["chat"].as_u64().map(|c| c.to_string()).or_else(|| text(&["chat"])).map_or_else(|| "Reading another chat".to_string(), |c| format!("Reading chat {c}")), ..Default::default() },
+        "mcp__yap__start_chat" => {
+            let proposing = input.get("propose").and_then(Value::as_bool).unwrap_or(true);
+            Seen { step: dotted(if proposing { "Suggesting a side chat" } else { "Starting a side chat" }, text(&["title"])), ..Default::default() }
+        }
+        "mcp__yap__message_chat" => Seen { step: input["chat"].as_u64().map(|c| c.to_string()).or_else(|| text(&["chat"])).map_or_else(|| "Messaging another chat".to_string(), |c| format!("Messaging chat {c}")), ..Default::default() },
         // Yap's browser beside the chat (a Code chat's own session, 14 Nov 2026): its own words.
         other if other.strip_prefix("mcp__yap__").and_then(|t| browser_line(t, input)).is_some() => {
             Seen { step: other.strip_prefix("mcp__yap__").and_then(|t| browser_line(t, input)).unwrap_or_default(), ..Default::default() }
@@ -353,6 +361,11 @@ mod tests {
         assert_eq!(of_tool("mcp__yap__list_tasks", &json!({}), &f).step, "Using yap · list tasks");
         assert_eq!(of_tool("mcp__yap__suggest_next_step", &json!({ "recap": "Done." }), &f).step, "Wrapping up");
         assert_eq!(of_tool("mcp__yap__mark_chapter", &json!({ "title": "Beds" }), &f).step, "Marking a chapter");
+        assert_eq!(of_tool("mcp__yap__list_chats", &json!({}), &f).step, "Looking at your Code chats");
+        assert_eq!(of_tool("mcp__yap__read_chat", &json!({ "chat": 1740 }), &f).step, "Reading chat 1740");
+        assert_eq!(of_tool("mcp__yap__start_chat", &json!({ "title": "Run the tests", "propose": false }), &f).step, "Starting a side chat · Run the tests");
+        assert_eq!(of_tool("mcp__yap__start_chat", &json!({ "title": "Run the tests", "propose": true }), &f).step, "Suggesting a side chat · Run the tests");
+        assert_eq!(of_tool("mcp__yap__message_chat", &json!({ "chat": 1740, "text": "Also the readme." }), &f).step, "Messaging chat 1740");
         assert_eq!(of_tool("Frobnicate", &json!({}), &f).step, "Using Frobnicate");
         // Claude Code's own plumbing has its own words (the thread never counts these as work).
         assert_eq!(of_tool("ToolSearch", &json!({ "query": "select:mcp__github__create_issue" }), &f).step, "Finding a tool");

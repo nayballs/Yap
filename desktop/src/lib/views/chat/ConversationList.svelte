@@ -437,6 +437,9 @@
               class:active={chat.activeId === c.id}
               class:picked={chat.picked.includes(c.id)}
               class:menuopen={menuOpenFor(chat.convEls[c.id])}
+              class:sidechat={!!c.sideDepth}
+              style:--side-depth={c.sideDepth || 0}
+              data-side={c.sideDepth ? c.startedBy : undefined}
               role="button"
               tabindex="0"
               aria-haspopup="menu"
@@ -454,13 +457,19 @@
               {#if chat.picked.includes(c.id)}
                 <span class="pickmark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
               {/if}
+              {#if c.sideDepth}
+                <!-- A side chat (agents/linked.rs): under the chat whose Claude started it, as the Claude app nests side sessions. -->
+                <span class="sidemark" title="A side chat: started by the chat above" aria-hidden="true" data-testid="chat-side-mark">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v8a4 4 0 0 0 4 4h8" /><path d="m15 13 3 3-3 3" /></svg>
+                </span>
+              {/if}
               {#if c.routine}
                 <!-- A routine's own chat (chat/routines.rs): the Skill that runs by itself there. -->
                 <span class="rmark" title={`Routine: /${c.routine} runs by itself here`} aria-hidden="true" data-testid="chat-routine-mark">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v4h-4" /><path d="M12 8v4l2.5 1.5" /></svg>
                 </span>
               {/if}
-              <span class="ctitle">{c.title || 'Untitled'}{#if c.routine}<span class="sr-only">, a routine's chat</span>{/if}{#if chat.picked.includes(c.id)}<span class="sr-only">, selected</span>{/if}</span>
+              <span class="ctitle">{c.title || 'Untitled'}{#if c.sideDepth}<span class="sr-only">, a side chat</span>{/if}{#if c.routine}<span class="sr-only">, a routine's chat</span>{/if}{#if chat.picked.includes(c.id)}<span class="sr-only">, selected</span>{/if}</span>
               <StatusDot s={chatStatus.byId[c.id]} code={onCode} />
               <button
                 class="more"
@@ -669,6 +678,23 @@
     height: 13px;
   }
   .conv.active .rmark {
+    color: var(--yap-fg-80);
+  }
+  /* A side chat, under the chat that started it (agents/linked.rs): stepped in a level a depth. */
+  .conv.sidechat {
+    padding-left: calc(10px + 12px * var(--side-depth, 1));
+  }
+  .sidemark {
+    flex: 0 0 auto;
+    display: inline-flex;
+    margin-right: 2px;
+    color: var(--yap-muted);
+  }
+  .sidemark svg {
+    width: 12px;
+    height: 12px;
+  }
+  .conv.active .sidemark {
     color: var(--yap-fg-80);
   }
   .sr-only {

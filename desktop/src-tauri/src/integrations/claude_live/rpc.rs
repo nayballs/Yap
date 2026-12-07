@@ -199,6 +199,7 @@ fn instructions(spec: &RunSpec) -> String {
                 // Apps on the PC switched off, and only that: where the switch is (computer.rs).
                 .chain((spec.computer_off && !spec.eyes.computer).then_some(crate::computer::OFF_LINE))
                 .chain(std::iter::once(VISUALS_INSTRUCTIONS))
+                .chain(spec.chats.then_some(crate::agents::linked::INSTRUCTIONS))
                 .collect::<Vec<_>>()
                 .join(" "),
             spec.cards,
@@ -349,6 +350,10 @@ pub fn tools(ep: &Endpoint, spec: &RunSpec) -> Vec<Value> {
             out.extend(made_tools());
             // The next-step box and chapters (chat/cards.rs, 15 Nov 2026): its questions are Claude Code's own.
             out.extend(cards::definitions(spec.cards));
+            // The other Code chats (agents/linked.rs, 7 Dec 2026), as the Claude app's sessions.
+            if spec.chats {
+                out.extend(crate::agents::linked::definitions());
+            }
             out
         }
         Tools::Agent => vec![approve::definition()],
@@ -410,6 +415,14 @@ fn call(ep: &Endpoint, run: &Run, id: Value, params: &Value) -> Value {
     if connectors::owns(run, name) {
         let rpc = id.to_string();
         return ok(id, connectors::call(run, name, &args, &rpc));
+    }
+    // The other Code chats (agents/linked.rs): the run's own chat and session, from its approval.
+    if run.spec.chats && crate::agents::linked::NAMES.contains(&name) {
+        let Some((agent, conversation)) = run.spec.approval.as_ref().and_then(|a| a.conversation.map(|c| (a.run.clone(), c))) else {
+            return ok(id, text_result("This isn't a Code chat's own session.".into(), true));
+        };
+        let (text, is_error) = crate::agents::linked::call(&agent, conversation, name, &args);
+        return ok(id, text_result(text, is_error));
     }
     // Only the run's own tools; `create_note` is never one (read only).
     // (Its workspace's dev servers, where it lists them: `servers_offered`.)
