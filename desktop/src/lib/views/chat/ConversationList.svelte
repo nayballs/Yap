@@ -511,6 +511,8 @@
     border-right: 1px solid var(--yap-border-subtle);
     background: var(--yap-s0, var(--yap-s1));
   }
+  /* Sized nearer the Claude app's sidebar (7 Dec 2026, the maintainer beside it: "small in comparison"): its rows
+     and tools 13.5px with 16px icons, its groups 12.5px; its width as ever (224px, the person's to drag). */
   /* Its head: the list's button, the Chat | Code switch, ⋯. */
   .head {
     flex: 0 0 auto;
@@ -586,7 +588,7 @@
     position: relative;
     z-index: 4;
     gap: 4px;
-    min-height: 36px;
+    min-height: 40px;
     box-sizing: border-box;
     padding: 2px 8px 4px;
   }
@@ -622,7 +624,7 @@
   }
   .selbtn {
     flex: 0 0 auto;
-    height: 26px;
+    height: 28px;
     padding: 0 8px;
     border: 1px solid var(--yap-border);
     border-radius: var(--yap-r);
@@ -655,8 +657,8 @@
   }
   .pickmark {
     flex: 0 0 auto;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     border-radius: 4px;
     display: grid;
     place-items: center;
@@ -664,8 +666,8 @@
     color: var(--yap-primary-fg);
   }
   .pickmark svg {
-    width: 10px;
-    height: 10px;
+    width: 11px;
+    height: 11px;
   }
   .rmark {
     flex: 0 0 auto;
@@ -674,8 +676,8 @@
     color: var(--yap-muted);
   }
   .rmark svg {
-    width: 13px;
-    height: 13px;
+    width: 15px;
+    height: 15px;
   }
   .conv.active .rmark {
     color: var(--yap-fg-80);
@@ -691,8 +693,8 @@
     color: var(--yap-muted);
   }
   .sidemark svg {
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
   }
   .conv.active .sidemark {
     color: var(--yap-fg-80);
@@ -713,14 +715,14 @@
     width: 100%;
     min-width: 0;
     white-space: nowrap;
-    height: 30px;
+    height: 34px;
     padding: 0 10px;
     border: none;
     border-radius: var(--yap-r);
     background: none;
     color: var(--yap-muted);
     font: inherit;
-    font-size: 12px;
+    font-size: 13.5px;
     text-align: left;
     cursor: pointer;
   }
@@ -734,13 +736,13 @@
     color: var(--yap-fg);
   }
   .tool svg {
-    width: 13px;
-    height: 13px;
+    width: 16px;
+    height: 16px;
     flex: 0 0 auto;
   }
   .convempty {
     margin: 10px 18px;
-    font-size: 11.5px;
+    font-size: 12.5px;
     color: var(--yap-muted-55);
   }
   .convscroll {
@@ -751,7 +753,7 @@
   }
   .gcap {
     padding: 12px 10px 4px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.09em;
@@ -779,7 +781,7 @@
     border-radius: var(--yap-r-sm);
     background: none;
     font: inherit;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: none;
     letter-spacing: 0.02em;
@@ -796,8 +798,8 @@
   }
   .gchev {
     flex: 0 0 auto;
-    width: 10px;
-    height: 10px;
+    width: 12px;
+    height: 12px;
     transition: transform var(--yap-dur);
   }
   .wsgroup[aria-expanded='true'] .gchev {
@@ -805,8 +807,8 @@
   }
   .gglyph {
     flex: 0 0 auto;
-    width: 11px;
-    height: 11px;
+    width: 13px;
+    height: 13px;
     color: var(--yap-code);
   }
   .gname {
@@ -814,12 +816,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 650;
   }
   .gcount {
     margin-left: auto;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--yap-muted-55);
   }
@@ -827,7 +829,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 7px 10px;
+    padding: 8px 10px;
     border-radius: var(--yap-r);
     cursor: pointer;
   }
@@ -840,7 +842,7 @@
   .ctitle {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 12px;
+    font-size: 13.5px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -869,7 +871,7 @@
     gap: 6px;
     margin: 2px 8px 4px;
     padding: 0 8px;
-    height: 28px;
+    height: 32px;
     border: 1px solid var(--yap-border-subtle);
     border-radius: var(--yap-r);
     background: var(--yap-s1);
@@ -879,8 +881,8 @@
     border-color: var(--yap-primary-line);
   }
   .searchrow svg {
-    width: 12px;
-    height: 12px;
+    width: 15px;
+    height: 15px;
     flex: 0 0 auto;
   }
   .searchinput {
@@ -891,7 +893,7 @@
     background: none;
     color: var(--yap-fg);
     font: inherit;
-    font-size: 12px;
+    font-size: 13.5px;
     outline: none;
   }
   /* (Esc clears it; the browser's own × isn't in Yap's colours.) */
@@ -912,7 +914,7 @@
     background: none;
     color: var(--yap-muted);
     font: inherit;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     text-align: left;
     cursor: pointer;
@@ -921,20 +923,20 @@
     color: var(--yap-fg);
   }
   .archivedbtn svg {
-    width: 13px;
-    height: 13px;
+    width: 15px;
+    height: 15px;
     flex: 0 0 auto;
   }
   .archivedbtn .fcount {
     margin-left: auto;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--yap-muted-55);
   }
   .renameinput {
     width: 100%;
     min-width: 0;
-    height: 26px;
+    height: 30px;
     padding: 0 7px;
     box-sizing: border-box;
     border: 1px solid var(--yap-primary-line);
@@ -942,15 +944,15 @@
     background: var(--yap-s1);
     color: var(--yap-fg);
     font: inherit;
-    font-size: 12px;
+    font-size: 13.5px;
     outline: none;
   }
   /* The ⋯ on a row (its menu without right-clicking), as in Notes: shown on
      hover, on focus and while its menu is open. */
   .more {
     display: inline-flex;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     align-items: center;
     justify-content: center;
     border: none;
@@ -971,8 +973,8 @@
     outline-offset: -1px;
   }
   .more svg {
-    width: 13px;
-    height: 13px;
+    width: 15px;
+    height: 15px;
   }
   .conv:hover .more,
   .conv:focus-within .more,
