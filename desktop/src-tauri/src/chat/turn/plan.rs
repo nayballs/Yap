@@ -757,6 +757,9 @@ fn start(
     total_before: Option<f64>,
     // An incognito chat: no memory's tools, and nothing saved.
     incognito: bool,
+    // A question asked out loud from another app ([`lean_turn`]): kept warm in its own slot beside the
+    // conversation's session (`sessions::lean_slot`), never saved (nothing resumes it).
+    lean: bool,
 ) -> Result<(Arc<sessions::Warm>, bool), String> {
     use crate::integrations::claude_live::{register_run, RunSpec, Tools};
     let run = register_run(
@@ -775,7 +778,7 @@ fn start(
         None => Conversation::fresh(),
     };
     let resumed = resume.is_some();
-    let mut s = spec(model, effort, system, web, code, conversation, &run, incognito)?;
+    let mut s = spec(model, effort, system, web, code, conversation, &run, incognito || lean)?;
     // **A Code chat's added folders** (its + menu's Add folder, `agents/menu.rs`): readable as its workspace is
     // (`--add-dir`: working directories, so `blockReadsOutsideWorkingDirectories` lets them through).
     if code.is_some() {
@@ -785,11 +788,21 @@ fn start(
         }
     }
     let (session, rx) = Session::start(s)?;
-    let warm = Arc::new(sessions::Warm::new(session, rx, conv, model.to_string(), effort, print, Some(run)));
+    let slot = if lean { sessions::lean_slot(conv) } else { conv };
+    let warm = Arc::new(sessions::Warm::new(session, rx, slot, model.to_string(), effort, print, Some(run)));
     warm.set_total(total_before);
     sessions::keep(warm.clone());
-    tracing::info!(resumed, code = code.is_some(), warm = sessions::warm_count(), "Claude plan: a session started for a conversation");
+    tracing::info!(resumed, lean, code = code.is_some(), warm = sessions::warm_count(), "Claude plan: a session started for a conversation");
     Ok((warm, resumed))
+}
+
+/// **A lean turn**: the Voice Assistant's question (`scope` "assistant")
+/// asked from another app — not with Chat in view (`in_chat`), not a paired
+/// phone's (a conversation carried on there), never a research. It gets a
+/// lean session of its own with the chat's latest messages, not the
+/// conversation's session holding the whole chat. Pure.
+pub(super) fn lean_turn(scope: Option<&str>, in_chat: bool, phone: bool, research: bool) -> bool {
+    scope == Some("assistant") && !in_chat && !phone && !research
 }
 
 /// The messages `conv` holds from `from` on, as the history gives them.
@@ -1026,12 +1039,22 @@ pub(super) async fn answer(t: &Asked<'_>, opened: &Opened, built: &Built, fitted
     let question = crate::chat::attachments::with_text(&crate::chat::chats::with_context(&context, &t.text));
     let images = if crate::snip::vision::reads_images(plan::PROVIDER, &model) == Some(false) { Vec::new() } else { question_images() };
 
+    // **A question asked out loud from another app** ([`lean_turn`], 7 Dec
+    // 2026): a lean session of its own with the chat's latest messages (the
+    // Voice Assistant's history), never the conversation's own — which holds
+    // the whole chat (a long Code chat's, 800K tokens and more, read again
+    // for every spoken question: 2.4 times a typed turn's cost for no work).
+    // Spoken questions one after another carry on in it while nothing else
+    // came between ([`sessions::lean_follows`]).
+    let message_id = format!("chat:{}:{}", conv.id, opened.user_index);
+    let lean = lean_turn(t.scope, crate::chat::assistant::asked_in_chat(), crate::agents::remote::phone_of_message(&message_id).is_some(), research.is_some());
+    let slot = if lean { sessions::lean_slot(conv.id) } else { conv.id };
     // The conversation's warm process when it fits; another model, effort
     // or prompt ends it (once its turn is over) and resumes the session.
-    let mut warm = match sessions::warm(conv.id) {
-        Some(w) if w.fits(&model, effort, print) => Some(w),
+    let mut warm = match sessions::warm(slot) {
+        Some(w) if w.fits(&model, effort, print) && (!lean || sessions::lean_follows(conv.id, opened.user_index)) => Some(w),
         Some(old) => {
-            sessions::take(conv.id);
+            sessions::take(slot);
             let _turn = old.events.lock().await;
             old.session.end();
             None
@@ -1048,8 +1071,8 @@ pub(super) async fn answer(t: &Asked<'_>, opened: &Opened, built: &Built, fitted
             None => {
                 let kept = sessions::get(conv.id, conv.created_ts);
                 let resume = match sessions::start(kept.as_ref(), conv.messages.len(), &cwd) {
-                    // (An incognito chat's was never saved: a new one, seeded.)
-                    sessions::Start::Resume { id, .. } if !no_resume && !built.incognito => Some(id),
+                    // (An incognito chat's was never saved: a new one, seeded. Nor a lean one's.)
+                    sessions::Start::Resume { id, .. } if !no_resume && !built.incognito && !lean => Some(id),
                     _ => None,
                 };
                 // A new session starts from nothing; a resumed one goes on
@@ -1059,7 +1082,7 @@ pub(super) async fn answer(t: &Asked<'_>, opened: &Opened, built: &Built, fitted
                     (Some(_), None) => None,
                     (None, _) => Some(0.0),
                 };
-                start(conv.id, &model, effort, &system, web, agents, eyes, connectors.clone(), cards, t.gates.project_files, workspace.as_deref(), print, resume.as_deref(), total_before, built.incognito)?
+                start(conv.id, &model, effort, &system, web, agents, eyes, connectors.clone(), cards, t.gates.project_files, workspace.as_deref(), print, resume.as_deref(), total_before, built.incognito, lean)?
             }
         };
         // One turn at a time on it: a turn still answering (stopped, or
@@ -1084,19 +1107,23 @@ pub(super) async fn answer(t: &Asked<'_>, opened: &Opened, built: &Built, fitted
         // What the session hasn't seen: another model's answers since, or —
         // a new session — the chat so far (sized to the model).
         let kept = sessions::get(conv.id, conv.created_ts);
-        let earlier = match (resumed_now, sessions::start(kept.as_ref(), conv.messages.len(), &cwd)) {
-            (true, sessions::Start::Resume { unseen, .. }) => messages_from(conv, unseen),
+        let earlier = match (lean, resumed_now, sessions::start(kept.as_ref(), conv.messages.len(), &cwd)) {
+            // A lean session carrying on from its last answer has seen the chat up to this question.
+            (true, true, _) => Vec::new(),
+            // A new one: the chat's latest messages, as much as the Voice Assistant's history holds.
+            (true, false, _) => fitted.history.clone(),
+            (false, true, sessions::Start::Resume { unseen, .. }) => messages_from(conv, unseen),
             _ => fitted.history.clone(),
         };
         let message = match sessions::earlier_block(&earlier) {
             Some(block) => format!("{block}\n\n{question}"),
             None => question.clone(),
         };
-        tracing::info!(earlier = earlier.len(), images = images.len(), resumed = resumed_now, "Claude plan: a question to the conversation's session");
+        tracing::info!(earlier = earlier.len(), images = images.len(), resumed = resumed_now, lean, "Claude plan: a question to the conversation's session");
         if let Err(e) = w.session.send_user(&message, &images) {
             drop(run_turn);
             drop(rx);
-            sessions::end_warm(conv.id);
+            sessions::end_warm(slot);
             if !retried {
                 retried = true;
                 tracing::info!("Claude plan: the session had ended; starting it again");
@@ -1165,6 +1192,11 @@ pub(super) async fn answer(t: &Asked<'_>, opened: &Opened, built: &Built, fitted
         let shown = close_turn(run_turn.take(), &out);
         let session_id = w.session.session_id();
         let keep = |seen: usize| {
+            // A lean session: only where it's got to (the conversation's own session is as it was).
+            if lean {
+                sessions::set_lean_next(conv.id, seen);
+                return;
+            }
             let total_micros = w.total().map_or(0, |t| (t * 1_000_000.0).round() as u64);
             sessions::put(conv.id, sessions::Kept { session: session_id.clone(), created: conv.created_ts, seen, model: model.clone(), ts: 0, cwd: cwd.clone(), total_micros, unsaved: built.incognito });
         };
@@ -1178,7 +1210,7 @@ pub(super) async fn answer(t: &Asked<'_>, opened: &Opened, built: &Built, fitted
                         if matches!(p, Problem::NotSignedIn) {
                             crate::ai::claude_code::cli::forget();
                         }
-                        sessions::end_warm(conv.id);
+                        sessions::end_warm(slot);
                         w.session.kill();
                     }
                     // At the plan's limit (Claude Code would keep retrying),
@@ -1203,7 +1235,7 @@ pub(super) async fn answer(t: &Asked<'_>, opened: &Opened, built: &Built, fitted
             }
             Ended::Gone { started } => {
                 drop(rx);
-                sessions::end_warm(conv.id);
+                sessions::end_warm(slot);
                 // A session that couldn't be resumed (Claude Code no longer
                 // has it): a new one, the chat so far going in first.
                 if !started && !retried {
@@ -1261,7 +1293,8 @@ pub(super) async fn answer(t: &Asked<'_>, opened: &Opened, built: &Built, fitted
         // stand: asked on this session once it's free (`claude_plan/usage.rs`).
         if !result.is_error {
             let answered = if mapper.model().is_empty() { model.as_str() } else { mapper.model() };
-            if let Some(fill) = fill_of(&mapper, &result, answered).await {
+            // (Not a lean session's: the ring is the conversation's own.)
+            if let Some(fill) = fill_of(&mapper, &result, answered).await.filter(|_| !lean) {
                 plan::usage::note_context(conv.id, fill);
             }
         }
@@ -1404,7 +1437,29 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_prompt_or_the_web_switched_starts_the_session_again() {
+    fn a_question_asked_out_loud_from_another_app_gets_a_lean_session_of_its_own() {
+        // The Voice Assistant from another app: lean.
+        assert!(lean_turn(Some("assistant"), false, false, false));
+        // With Chat in view, a phone's, a research, typed in Chat, across the meetings: the conversation's own.
+        assert!(!lean_turn(Some("assistant"), true, false, false));
+        assert!(!lean_turn(Some("assistant"), false, true, false));
+        assert!(!lean_turn(Some("assistant"), false, false, true));
+        assert!(!lean_turn(None, false, false, false));
+        assert!(!lean_turn(Some("meetings"), false, false, false));
+        // Kept warm beside the conversation's own session, never in its place; carried on only by the next question.
+        let slot = sessions::lean_slot(7);
+        assert_ne!(slot, 7);
+        assert_eq!(sessions::lean_slot(7), slot);
+        assert_ne!(sessions::lean_slot(8), slot);
+        assert!(!sessions::lean_follows(7, 4));
+        sessions::set_lean_next(7, 4);
+        assert!(sessions::lean_follows(7, 4));
+        assert!(!sessions::lean_follows(7, 6), "something came between: a new lean session");
+        assert!(!sessions::lean_follows(8, 4));
+    }
+
+    #[test]
+        fn a_changed_prompt_or_the_web_switched_starts_the_session_again() {
         assert_eq!(fingerprint("p", true, false, Eyes::default(), "", 0), fingerprint("p", true, false, Eyes::default(), "", 0));
         assert_ne!(fingerprint("p", true, false, Eyes::default(), "", 0), fingerprint("p", false, false, Eyes::default(), "", 0));
         assert_ne!(fingerprint("p", true, false, Eyes::default(), "", 0), fingerprint("q", true, false, Eyes::default(), "", 0));
