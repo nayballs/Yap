@@ -883,7 +883,9 @@ test('every size, 900 to 2560 px: Home and Chat, a document and a Code chat’s 
     await shot(main, `19-code-agent-tab-${w}`);
   }
   await main.setViewportSize({ width: 1280, height: 800 });
-  await agentTab(main).getByRole('button', { name: 'Stop' }).click();
+  // (Stopped from the chat since the tab lost its own Stop, 21 Nov 2026: the box's ■ and Esc call agent_stop.)
+  const live = (await yap.invoke('agent_list')).find((a) => ['queued', 'running', 'asking'].includes(a.status));
+  await yap.invoke('agent_stop', { id: live.id });
   await expect(main.getByTestId('chat-agent-status')).toHaveText('Stopped', { timeout: 20_000 });
   await agentTab(main).getByRole('button', { name: 'Close the panel' }).click();
   await toSide(main, 'Chat');

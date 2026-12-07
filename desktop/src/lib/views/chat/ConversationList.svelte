@@ -525,8 +525,8 @@
   }
   .sidebtn {
     flex: 0 0 auto;
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     display: grid;
     place-items: center;
     padding: 0;
@@ -546,8 +546,8 @@
     outline-offset: 1px;
   }
   .sidebtn svg {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
   }
   .tools {
     padding: 2px 8px 4px;
@@ -558,8 +558,8 @@
   }
   .listmore {
     flex: 0 0 auto;
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     display: grid;
     place-items: center;
     border: none;
@@ -573,8 +573,8 @@
     color: var(--yap-fg);
   }
   .listmore svg {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
   }
   /* (As tall as New chat's row: picking never moves the list.) One row inside
      the list at every width its edge allows (200–420 px), never past its

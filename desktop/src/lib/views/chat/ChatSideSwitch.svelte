@@ -68,6 +68,8 @@
 </div>
 
 <style>
+  /* Sized as the Claude app's (7 Dec 2026, the maintainer beside it: "small in comparison"): segments wider than
+     tall, icons 18px. */
   .sideswitch {
     flex: 0 0 auto;
     display: inline-flex;
@@ -75,14 +77,14 @@
     padding: 2px;
     margin-right: 2px;
     border: 1px solid var(--yap-border-subtle);
-    border-radius: var(--yap-r);
+    border-radius: 9px;
     background: var(--yap-s1);
     outline: none;
   }
   .seg {
     position: relative;
-    width: 25px;
-    height: 24px;
+    width: 32px;
+    height: 26px;
     display: grid;
     place-items: center;
     padding: 0;
@@ -104,8 +106,8 @@
     white-space: nowrap;
   }
   .seg svg {
-    width: 14px;
-    height: 14px;
+    width: 18px;
+    height: 18px;
   }
   .seg:hover {
     color: var(--yap-fg);
@@ -125,7 +127,7 @@
   /* (The side not shown's dot: on the segment's top right, ringed in the switch's own surface.) */
   .seg {
     --sdot-top: 2px;
-    --sdot-right: 2px;
+    --sdot-right: 4px;
     --sdot-bg: var(--yap-s1);
   }
 </style>
