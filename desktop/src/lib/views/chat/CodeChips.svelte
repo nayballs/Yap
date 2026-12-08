@@ -3,7 +3,8 @@
   // the workspace chip — "</> garden-planner ▾", the workspace picker above
   // it to switch the chat's workspace or make it a plain chat — and Agents'
   // Mode chip beside it. A plain chat shows neither (the Mode chip stays
-  // mounted, hidden, so a new chat's pick still reaches its conversation).
+  // mounted, hidden, so a new chat's pick still reaches its conversation),
+  // but its own permissions chip: Ask, or Bypass permissions (ModeChip `plain`).
   import { tick } from 'svelte';
   import ModeChip from './ModeChip.svelte';
   import WorkspacePicker from './WorkspacePicker.svelte';
@@ -46,6 +47,8 @@
   {/if}
 {/if}
 <ModeChip {chat} shown={!!ws} />
+<!-- A plain chat's permissions (chat/mode.rs): Ask, or Bypass — every plain chat's. -->
+<ModeChip {chat} plain shown={!ws && !(code?.enabled && code?.onCode)} />
 
 <style>
   /* The model chip's quiet look, in the Code accent. */

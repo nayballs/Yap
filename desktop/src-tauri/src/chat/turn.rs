@@ -491,7 +491,21 @@ async fn answer_turn(
     // phones showing this chat see it written too, but the one that asked
     // (its own answer shows it: link/follow.rs).
     let question = format!("chat:{}:{}", opened.conv.id, opened.user_index);
-    let tee = t.watcher.map(|w| crate::link::follow::Tee::new(w, opened.conv.id, &question));
+    // **Bypass permissions** (the chat's Mode, chat/mode.rs): typed or said
+    // with Chat in view, nothing asks — no card before a page action, an
+    // app's access or a connector's call, no question or outline.
+    let at = crate::chat::mode::Where {
+        chat_in_view,
+        phone: crate::chat::cards::from_phone() || crate::agents::remote::phone_of_message(&question).is_some(),
+        meetings: t.meetings,
+        routine: crate::chat::routines::unattended(),
+    };
+    let unasked = crate::chat::mode::unasked(crate::chat::mode::bypass_for(&t.cfg, opened.conv.id, opened.code.is_some()), at);
+    if unasked {
+        tracing::info!("Chat: this turn asks nothing (Bypass permissions)");
+    }
+    let asks = t.watcher.map(|w| crate::chat::stream::Unasked { inner: w, on: unasked });
+    let tee = asks.as_ref().map(|w| crate::link::follow::Tee::new(w, opened.conv.id, &question));
     let watch = tee.as_ref().map(|w| crate::chat::stream::Watch::new(w));
     let beside = t
         .app

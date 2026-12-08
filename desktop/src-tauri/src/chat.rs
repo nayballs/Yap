@@ -15,6 +15,7 @@ pub mod documents;
 pub mod export;
 pub mod incognito;
 pub mod made;
+pub mod mode;
 pub mod note_chats;
 pub mod note_text;
 pub mod pages;

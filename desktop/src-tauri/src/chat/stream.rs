@@ -302,6 +302,27 @@ impl Sink for Watch<'_> {
         }
         self.inner.send(ev);
     }
+
+    fn unattended(&self) -> bool {
+        self.inner.unattended()
+    }
+}
+
+/// **A turn's stream where nobody is asked when `on`** (a chat in Bypass
+/// permissions, `chat/mode.rs`): what it shows goes on to `inner` as it is.
+pub struct Unasked<'a> {
+    pub inner: &'a dyn Sink,
+    pub on: bool,
+}
+
+impl Sink for Unasked<'_> {
+    fn send(&self, ev: Event) {
+        self.inner.send(ev);
+    }
+
+    fn unattended(&self) -> bool {
+        self.on || self.inner.unattended()
+    }
 }
 
 /// **A step whose words are never the answer**: a search that must come
@@ -322,6 +343,10 @@ impl Sink for ChipsOnly<'_> {
         if !words {
             self.0.send(ev);
         }
+    }
+
+    fn unattended(&self) -> bool {
+        self.0.unattended()
     }
 }
 
@@ -1419,6 +1444,32 @@ mod tests {
     use super::*;
 
     const BLOCK: &str = "You can find a spade very early in the game, in the first area you explore.\nSpecific Locations:\n- The First Area (Caves): look in the caves near the start.\n- The Ruins: the spade is in the ruins area.\n";
+
+    /// A Chat turn's stream as `chat/turn.rs` wraps it: Bypass permissions
+    /// ([`Unasked`]) reaches the tools through the phones' tee and the watch,
+    /// and what's shown still goes through.
+    #[test]
+    fn bypass_permissions_reaches_the_tools_through_every_wrapper() {
+        #[derive(Default)]
+        struct Seen(Mutex<usize>);
+        impl Sink for Seen {
+            fn send(&self, _: Event) {
+                *self.0.lock().unwrap() += 1;
+            }
+        }
+        for on in [true, false] {
+            let page = Seen::default();
+            let asks = Unasked { inner: &page, on };
+            let tee = crate::link::follow::Tee::new(&asks, 9_902, "chat:9902:0");
+            let watch = Watch::new(&tee);
+            let only = ChipsOnly(&watch);
+            assert_eq!(watch.unattended(), on);
+            assert_eq!(only.unattended(), on);
+            assert_eq!(Live { sink: &watch, beside: None }.sink.unattended(), on);
+            watch.send(Event::Text { text: "Hello".into() });
+            assert_eq!(*page.0.lock().unwrap(), 1, "shown as ever");
+        }
+    }
 
     #[test]
     fn an_answer_that_repeats_a_paragraph_stops_after_one_copy() {

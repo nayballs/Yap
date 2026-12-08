@@ -1012,6 +1012,17 @@ pub struct YapConfig {
     /// default; an older Yap drops it (on again).
     #[serde(default = "default_true")]
     pub chat_outline_review: bool,
+    /// **Chat's Mode: Bypass permissions** (the Mode chip under a plain
+    /// chat's box, 8 Dec 2026; `chat/mode.rs`): every plain chat's turn,
+    /// typed or asked out loud with Chat in view, goes ahead without a card —
+    /// a page action that asks first, an app's access, a connector's call —
+    /// and asks no questions, as a Code chat's in Bypass. Off by default
+    /// (Ask permissions); an older Yap drops it (asks again).
+    #[serde(default)]
+    pub chat_bypass: bool,
+    /// Its warning confirmed once (the chip asks the first time).
+    #[serde(default)]
+    pub chat_bypass_confirmed: bool,
     /// "Let Yap open apps when you ask" (Settings → Voice Assistant → Opening
     /// apps; `apps.rs`): "open Spotify" in Chat or to the Voice Assistant
     /// opens an app from the Start menu's list of apps installed on this PC
@@ -1765,6 +1776,8 @@ impl Default for YapConfig {
             spoken_length: default_spoken_length(),
             chat_clean_speech: true,
             chat_outline_review: true,
+            chat_bypass: false,
+            chat_bypass_confirmed: false,
             open_apps: true,
             apps_blocked: Vec::new(),
             app_nicknames: Vec::new(),

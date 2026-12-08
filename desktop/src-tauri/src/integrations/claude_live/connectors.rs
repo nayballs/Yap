@@ -338,7 +338,9 @@ pub(super) async fn run_for(slot: &Slot, turn: &Call, name: &str, wire: &str, ar
     }
     let outside = !counted || slot.web(turn.n);
     let own: Vec<&str> = turn.ctx.said.iter().map(String::as_str).collect();
-    let sink = ToTurn(turn.events.clone());
+    let turn_sink = ToTurn(turn.events.clone());
+    // (Bypass permissions, the chat's Mode: its card answered yes by itself.)
+    let sink = crate::chat::stream::Unasked { inner: &turn_sink, on: turn.ctx.unattended };
     let live = turn.ctx.watched.then_some(Live { sink: &sink, beside: None });
     // The line, as the tool loop says it ("Asking Home lights · List lights").
     if let Some(l) = live {
