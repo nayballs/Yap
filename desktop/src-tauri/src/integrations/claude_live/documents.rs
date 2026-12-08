@@ -187,7 +187,9 @@ fn run_for(slot: &Slot, id: &str, turn: &Call, name: &str, mut args: Value, wait
     // card waits in the plan turn's thread for Go or Edit before anything is
     // made; nobody watching (an evaluation), made at once.
     let result = if name == "create_document" && turn.ctx.cards.outline && turn.ctx.watched {
-        let sink = ToTurn(turn.events.clone());
+        let turn_sink = ToTurn(turn.events.clone());
+        // (Bypass permissions: no outline to wait on, made at once.)
+        let sink = crate::chat::stream::Unasked { inner: &turn_sink, on: turn.ctx.unattended };
         let voice = super::cards::by_voice(turn.ctx.feature);
         let reviews = docs.reviewed();
         let events = turn.events.clone();

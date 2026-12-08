@@ -342,6 +342,62 @@ test('a plan chat acts on a page with the same card: a click that buys waits for
   expect(JSON.parse(await yap.invoke('e2e_page_view_eval', { key: page.key, script: 'location.pathname' }))).toMatch(/\/results$/);
 });
 
+test('Bypass permissions on a plain chat’s chip: its warning once, then a click that buys goes ahead with no card; Ask permissions asks again', async ({ yap, main, shot }) => {
+  const bypassOn = async () => (await yap.invoke('get_config')).chatBypass;
+  await setConfig(yap, main, { chatBypass: false, chatBypassConfirmed: false });
+  await freshChat(main);
+  // The chip under a plain chat's box: Ask permissions (never a Code chat's Mode chip).
+  const chip = main.getByTestId('chat-permissions-chip');
+  await expect(chip).toHaveAttribute('data-mode', 'ask');
+  await expect(chip).toContainText('Ask permissions');
+  await expect(main.getByTestId('chat-mode-chip')).toHaveCount(0);
+  await chip.click();
+  const menu = main.getByRole('menu', { name: 'Permissions' });
+  await expect(menu.getByRole('menuitemradio')).toHaveText([/Ask permissions.*Always ask before acting for you/, /Bypass permissions.*Accepts all permissions/]);
+  await shot(main, '07-permissions-menu');
+  // Bypass: its warning first, once.
+  await menu.getByRole('menuitemradio', { name: /Bypass permissions/ }).click();
+  const warning = main.getByRole('alertdialog', { name: 'Use Bypass permissions?' });
+  await expect(warning).toContainText('Yap won’t ask before it acts for you in any chat');
+  await shot(main, '08-bypass-permissions-warning');
+  await warning.getByRole('button', { name: 'Use Bypass permissions' }).click();
+  await expect(chip).toHaveAttribute('data-mode', 'bypassPermissions');
+  await expect(chip).toContainText('Bypass permissions');
+  await expect.poll(bypassOn).toBe(true);
+
+  // The click that buys: no card, it goes ahead.
+  const DUMP = fresh('bypass.jsonl');
+  const DONE = 'The payment page for the 09:42 is open beside the chat.';
+  const results = 'https://rail.example.com/results?from=Kellbrook&to=Port+Ellis&when=Today';
+  await play(yap, 'bypass', [
+    turn(
+      yapCall('m1', 'toolu_open', 'browser_navigate', { url: results }, DUMP),
+      yapCall('m2', 'toolu_find', 'browser_find', { query: 'Buy tickets' }, DUMP),
+      yapCall('m3', 'toolu_click', 'browser_click', { ref: 1 }, DUMP),
+      answers('m4', DONE)
+    ),
+  ]);
+  await send(main, `Buy me the 09:42 ticket on ${results}`);
+  await expect(lastAnswer(main)).toHaveText(DONE, { timeout: 40_000 });
+  await expect(main.getByTestId('chat-page-confirm')).toHaveCount(0);
+  expect(resultOf(linesOf(DUMP)[2])).toMatchObject({ success: true, data: { asked: true, allowed: true } });
+  const page = (await yap.invoke('e2e_page_views')).find((v) => v.url.startsWith('https://rail.example.com/'));
+  expect(JSON.parse(await yap.invoke('e2e_page_view_eval', { key: page.key, script: 'location.pathname' }))).toMatch(/\/buy$/);
+  await shot(main, '09-bypass-permissions-no-card');
+  await theme(yap, main, 'dark');
+  await shot(main, '10-bypass-permissions-no-card-dark');
+  await theme(yap, main, 'light');
+
+  // Every plain chat: a new one is in Bypass too. Ask permissions again: no warning, it asks again.
+  await freshChat(main);
+  await expect(chip).toHaveAttribute('data-mode', 'bypassPermissions');
+  await chip.click();
+  await menu.getByRole('menuitemradio', { name: /Ask permissions/ }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(chip).toHaveAttribute('data-mode', 'ask');
+  await expect.poll(bypassOn).toBe(false);
+});
+
 test('a Code chat on the plan looks at the screen too: its session allows the tools, the screenshots show with the question', async ({ yap, main, shot }) => {
   fs.rmSync(GARDEN, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   fs.mkdirSync(GARDEN, { recursive: true });

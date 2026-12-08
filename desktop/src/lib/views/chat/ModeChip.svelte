@@ -11,22 +11,30 @@
   // Yap Code on. **Bypass permissions** asks once (a ConfirmDialog: "Claude
   // Code can run anything on your PC without asking…"; `agent_bypass_confirmed`)
   // and then switches freely; the chip is amber while it's on.
+  //
+  // **A plain chat's** (`plain`, chat/mode.rs, 8 Dec 2026): "Ask permissions ▾"
+  // opens **Permissions** — Ask permissions · Bypass permissions — one for
+  // every plain chat (`chat_mode_get` / `chat_mode_set`), shown whether or not
+  // Yap Code is on. Bypass: nothing asks before Yap acts for you (no card
+  // before a page action, an app's access or a connector's call, no
+  // question); its own warning once (`chat_bypass_confirmed`).
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte';
   import { toast } from '../../ui/toast.svelte.js';
-  import { modeForKey, MODE_KEYS, BYPASS_WARNING } from '../../core/agents.js';
+  import { modeForKey, MODE_KEYS, BYPASS_WARNING, CHAT_BYPASS_WARNING } from '../../core/agents.js';
 
   /**
    * `chat`: the Chat view's state (its conversation, and whether a question
    * is on its way). `shown`: a Code chat's (CodeChips.svelte) — hidden in a
    * plain chat, still mounted so a new chat's pick reaches its conversation.
    */
-  let { chat, shown: visible = true } = $props();
+  let { chat, shown: visible = true, plain = false } = $props();
 
   const BYPASS = 'bypassPermissions';
-  const WARNING = BYPASS_WARNING;
+  const WARNING = $derived(plain ? CHAT_BYPASS_WARNING : BYPASS_WARNING);
+  const KIND = $derived(plain ? 'permissions' : 'mode');
 
   let enabled = $state(false);
   let view = $state(null); // { mode, label, bypassConfirmed, modes: [{mode, label, says}] }
@@ -41,11 +49,17 @@
   let pos = $state({ left: 12, bottom: 60 });
 
   const modes = $derived(view?.modes ?? []);
-  const shown = $derived(pending ?? view?.mode ?? 'auto');
-  const shownLabel = $derived(modes.find((m) => m.mode === shown)?.label ?? view?.label ?? 'Auto');
+  const shown = $derived(pending ?? view?.mode ?? (plain ? 'ask' : 'auto'));
+  const shownLabel = $derived(modes.find((m) => m.mode === shown)?.label ?? view?.label ?? (plain ? 'Ask permissions' : 'Auto'));
   const bypass = $derived(shown === BYPASS);
 
   async function loadEnabled() {
+    // (A plain chat's: there whether or not Yap Code is on; its mode read again, another window may have changed it.)
+    if (plain) {
+      enabled = true;
+      load(null);
+      return;
+    }
     try {
       enabled = !!(await invoke('get_config'))?.agentsEnabled;
     } catch {
@@ -54,6 +68,14 @@
   }
 
   async function load(conversation) {
+    if (plain) {
+      try {
+        view = await invoke('chat_mode_get');
+      } catch {
+        /* keep the last */
+      }
+      return;
+    }
     try {
       const v = await invoke('agent_mode_get', { conversation: conversation ?? null });
       if ((chat.activeId ?? null) === (conversation ?? null)) view = v;
@@ -69,7 +91,8 @@
   $effect(() => {
     const id = chat.activeId ?? null;
     untrack(() => {
-      if (id === lastId) return;
+      // (A plain chat's is every chat's: nothing per conversation.)
+      if (plain || id === lastId) return;
       const was = lastId;
       lastId = id;
       if (was === null && id !== null && pending && (chat.sending || chat.assistantPending === id)) {
@@ -133,6 +156,14 @@
   }
 
   async function apply(mode) {
+    if (plain) {
+      try {
+        view = await invoke('chat_mode_set', { mode });
+      } catch (e) {
+        toast({ title: "Couldn't change the permissions", description: String(e?.message ?? e), variant: 'destructive' });
+      }
+      return;
+    }
     const id = chat.activeId ?? null;
     if (id == null) {
       // A new chat: kept for the conversation its first question makes.
@@ -148,7 +179,7 @@
 
   async function confirmBypass() {
     try {
-      await invoke('agent_bypass_confirmed');
+      await invoke(plain ? 'chat_bypass_confirmed' : 'agent_bypass_confirmed');
       if (view) view = { ...view, bypassConfirmed: true };
     } catch {
       return;
@@ -202,9 +233,9 @@
       bind:this={chipEl}
       aria-haspopup="menu"
       aria-expanded={open}
-      aria-label={`Mode for agents: ${shownLabel}. Change mode`}
-      title={bypass ? `Bypass permissions: ${WARNING}` : 'The mode agents from this chat run in'}
-      data-testid="chat-mode-chip"
+      aria-label={plain ? `Permissions in Chat: ${shownLabel}. Change them` : `Mode for agents: ${shownLabel}. Change mode`}
+      title={bypass ? `Bypass permissions: ${WARNING}` : plain ? 'Whether Yap asks before it acts for you, in every chat' : 'The mode agents from this chat run in'}
+      data-testid={`chat-${KIND}-chip`}
       data-mode={shown}
       onclick={toggle}
     >
@@ -217,8 +248,8 @@
 
     {#if open}
       <!-- svelte-ignore a11y_interactive_supports_focus -->
-      <div class="menu" role="menu" aria-label="Mode" tabindex="-1" bind:this={menuEl} style="left: {pos.left}px; bottom: {pos.bottom}px" onkeydown={onMenuKey} data-testid="chat-mode-menu">
-        <p class="mtitle" aria-hidden="true">Mode</p>
+      <div class="menu" role="menu" aria-label={plain ? 'Permissions' : 'Mode'} tabindex="-1" bind:this={menuEl} style="left: {pos.left}px; bottom: {pos.bottom}px" onkeydown={onMenuKey} data-testid={`chat-${KIND}-menu`}>
+        <p class="mtitle" aria-hidden="true">{plain ? 'Permissions' : 'Mode'}</p>
         {#each modes as m, i (m.mode)}
           {@const on = m.mode === shown}
           <button
@@ -234,7 +265,7 @@
             onpointerenter={() => (active = i)}
           >
             <span class="mtext">
-              <span class="mname">{m.label}{#if m.mode === 'auto'}<span class="rec">Recommended</span>{/if}</span>
+              <span class="mname">{m.label}{#if m.mode === 'auto' || (plain && m.mode === 'ask')}<span class="rec">Recommended</span>{/if}</span>
               <span class="msays">{m.says}</span>
             </span>
             <span class="mcheck" aria-hidden="true">

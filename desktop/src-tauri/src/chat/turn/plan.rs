@@ -655,7 +655,8 @@ fn run_context(
         // What a look takes this turn: the window in front, asked out loud
         // from another app (`gates.rs`).
         takes: t.gates.screen_takes,
-        // A plan chat has no Mode: its page actions' cards ask, as Chat's own.
+        // Its Mode (chat/mode.rs): set by `answer` from the turn's stream —
+        // in Bypass permissions nothing asks.
         unattended: false,
         // Nor a workspace: no dev servers (a Code chat's own session has them, `agents/runner.rs`).
         workspace: None,
@@ -1096,6 +1097,8 @@ pub(super) async fn answer(t: &Asked<'_>, opened: &Opened, built: &Built, fitted
         // (The documents beside the chat: a plain plan chat's, this turn's own; a research's report is Yap's.)
         let docs = (built.code.is_none() && research.is_none()).then(|| Arc::clone(&built.doc_turn));
         let mut ctx = run_context(t, opened, this_turn, this_connectors, fitted, watch.is_some(), docs);
+        // The chat in Bypass permissions (chat/mode.rs): its cards answered yes by themselves.
+        ctx.unattended = watch.is_some_and(crate::chat::stream::Sink::unattended);
         // A big project's parts: its tools number theirs with the turn's sources.
         ctx.project = built.project.clone();
         if research.is_some() {

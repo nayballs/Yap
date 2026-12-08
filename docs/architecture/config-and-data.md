@@ -309,6 +309,10 @@
   Language Models → Chat & Voice Assistant: a new document's outline a card
   first, Go or Edit, `chat/cards/outline.rs`; true) — 2026-11-15, a new
   field: an older Yap drops it, on again +
+  chat_bypass (Chat's permissions, the chip under a plain chat's box: Bypass
+  permissions, nothing asks in any plain chat, `chat/mode.rs`; false) +
+  chat_bypass_confirmed (its warning seen once; false) — 2026-12-08, new
+  fields: an older Yap drops them, Ask permissions again +
   (assistant_stop_on_pause, "Stop listening when I pause", removed
   2026-10-25: an older Yap still reads it, default on), Read aloud's read_hotkey ("" = unbound, the
   default; `voice/read_aloud.rs`: the selection in any app read aloud, its speed

@@ -335,6 +335,10 @@ impl crate::chat::stream::Sink for Tee<'_> {
         }
         self.inner.send(ev);
     }
+
+    fn unattended(&self) -> bool {
+        self.inner.unattended()
+    }
 }
 
 impl Drop for Tee<'_> {

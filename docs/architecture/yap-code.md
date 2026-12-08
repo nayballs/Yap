@@ -1648,7 +1648,9 @@ Claude Code's own permission modes, in the words of its Shift+Tab menu
 - **Ranked by what runs without asking**: Plan (changes nothing) < Manual <
   Accept edits < Auto < Bypass.
 - **The chat's Mode decides** (`modes::effective`): the Mode chip
-  (`ModeChip.svelte`, in a Code chat only, kept per conversation), else
+  (`ModeChip.svelte`, in a Code chat only, kept per conversation; a plain
+  chat's own, `plain`, is Ask or Bypass permissions for every plain chat:
+  chat-and-assistant.md "Chat's permissions", 8 Dec 2026), else
   Settings → Yap Code' default (`agents_mode`, Auto). The chip: "Auto ▾" opens
   **Mode**, a check on the one in use, 1–5 to pick, ↑ ↓ and Enter, Esc. A new
   chat shows the default and keeps a pick for the conversation its first

@@ -2033,6 +2033,10 @@ one side.
   question about the chat open, answered by Chat's model in a box over the
   thread with no tools, never saved; Keep it adds it to the thread
   ([below](#side-questions-ctrl-2026-11-15)).
+- **`chat/mode.rs`** — **Chat's permissions: Ask or Bypass** (8 Dec 2026):
+  the chip under a plain chat's box, one for every plain chat
+  (`chat_bypass`); in Bypass permissions a turn at Chat asks nothing
+  ([below](#chats-permissions-ask-or-bypass-8-dec-2026)).
 
 ## Questions about selected text (2026-10-31)
 
@@ -7576,3 +7580,50 @@ answered in a box over the thread and not added to it.
   a Code chat on the plan with its Claude mid-turn: a one-shot run with no
   tools and no transcript, Keep it after Claude is done, the next message
   carrying it; light and dark).
+
+## Chat's permissions: Ask or Bypass (8 Dec 2026)
+
+The maintainer, 8 Dec 2026, filling in a form on a page beside a plain chat
+on the Claude plan: the cards before each field were "annoying" — Bypass
+permissions in the chat window instead. A Code chat already had it (its Mode
+chip, [yap-code.md](./yap-code.md)); a plain chat now has its own.
+
+- **The chip** (`ModeChip.svelte` with `plain`, mounted by `CodeChips` while
+  the chat has no workspace and isn't a new Code chat): "Ask permissions ▾"
+  first under the box, opening **Permissions** — **Ask permissions** ("Always
+  ask before acting for you", Recommended) · **Bypass permissions** ("Accepts
+  all permissions") — with the Mode menu's keys (1, 2, ↑ ↓, Enter, Esc). It is
+  every plain chat's (`YapConfig::chat_bypass`, `chat_mode_get` /
+  `chat_mode_set`: "ask" or "bypassPermissions"; every window follows
+  `yap-config-saved`), shown whether or not Yap Code is on. Bypass asks once
+  (`chat_bypass_confirmed`, a ConfirmDialog: "Yap won't ask before it acts for
+  you in any chat…", `core/agents.js` `CHAT_BYPASS_WARNING`), then switches
+  freely; the chip is amber while it's on. Test ids `chat-permissions-chip`,
+  `chat-permissions-menu` (a Code chat's stay `chat-mode-chip`).
+- **What Bypass does** (`chat/mode.rs` `unasked`): the turn's stream says
+  nobody is asked (`stream::Unasked` under the phones' `Tee` and the `Watch`,
+  each passing `Sink::unattended` on) — exactly a Code chat's Bypass: a page
+  action that asks first goes ahead (`pages/act/confirm.rs`, its result still
+  `asked`/`allowed`), an app's access for computer use is given and shown
+  answered (`computer/access.rs`; the tool loop's `Ctx::unattended` from the
+  turn's stream, `tools/agent/dispatch.rs`), a connector's call goes, and no
+  question (`ask_user`: the model is told nobody is asked), outline or other
+  card waits. What Yap never does stays refused (a password, card details):
+  that asks no one. On the Claude plan the turn's run context carries it
+  (`turn/plan.rs`: `Context::unattended` from the stream), and so do the
+  plan's connector calls and a new document's outline (`claude_live/
+  connectors.rs`, `documents.rs`, which a Code chat's own session in Bypass
+  now shares).
+- **Only where the person is**: typed in Chat, or asked out loud with Chat in
+  view — never a paired phone's question, one asked from another app, across
+  the meetings, nor a routine's run (`mode::Where`). A Code chat's Chat turns
+  follow its own Mode (`mode::bypass_for`: the chip, else Settings → Yap Code's
+  default), so in Bypass they ask nothing either.
+- **Kept**: `chat_bypass` and `chat_bypass_confirmed` in config.json; an older
+  Yap's save drops them (Ask permissions again, asked once more).
+- **Tests**: `chat/mode.rs` (where it applies, the chip's two modes, a Code
+  chat's own Mode), `stream.rs` (Bypass through every wrapper); e2e
+  `plan-eyes.spec.js` (a plain plan chat: the chip, the menu, the warning
+  once, the click that buys going ahead with no card and the page at its
+  payment step, a new chat in Bypass too, Ask permissions again with no
+  warning; light and dark).
