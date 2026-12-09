@@ -696,11 +696,11 @@ Flow's dark mode of 19 Oct 2026), for every Yap window.
     (`shell/page_watch.rs`, [app-shell.md](./app-shell.md)) loads a page
     again that never says its view is in, and one whose renderer crashed.
 
-  e2e `page-load-retry.spec.js` (the entry refused once, then always) and
-  `never-blank.spec.js` (a view that throws — its own chunk served with its
-  component swapped for one that throws, no hook in the app — main.js
-  throwing, the dark message, Rust's watchdog and its cap, WebView2's error
-  page, a renderer crash, the bar).
+  e2e `page-load-retry.spec.js` (the entry refused once) and
+  `never-blank.spec.js` (the entry refused every time, a view that throws —
+  its own chunk served with its component swapped for one that throws, no
+  hook in the app — main.js throwing, the dark message, Rust's watchdog and
+  its cap, WebView2's error page, a renderer crash, the bar).
 - **One chunk per window** (`App.svelte`, 2026-10-22): each window imports
   only its own view (`VIEWS[label]()`, a dynamic `import()` each — never a
   ternary of imports, which Vite gave one preload list, the last one's, so

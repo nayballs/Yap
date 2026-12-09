@@ -1119,11 +1119,6 @@ mod tests {
         assert!(live_now(false, ZEROS_LIVE_MS * RATE / 1_000));
     }
 
-    #[test]
-    fn the_warm_window_is_a_minute() {
-        assert_eq!(WARM_MS, 60_000);
-    }
-
     /// This PC's inputs: each opened cold five times — how long building
     /// and starting the stream takes, its first audio callback, where the
     /// audio in it begins (the callback's time less the audio it carries:

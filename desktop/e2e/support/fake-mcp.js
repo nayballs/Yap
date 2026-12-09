@@ -6,13 +6,12 @@
 // `server/discover` with "method not found", as most servers do today, so
 // Yap's client falls back. No network beyond 127.0.0.1; fictional data only.
 //
-//   node fake-mcp.js [--log <file>] [--stderr] [--spawn-child --pid-file <file>] [--exit-after <n>] [--chat] [--many <n>] [--fail-if <file>]
+//   node fake-mcp.js [--log <file>] [--stderr] [--spawn-child --pid-file <file>] [--chat] [--many <n>] [--fail-if <file>]
 //   node fake-mcp.js --http <port|0> --port-file <file> [--token <t>] [--slow-ms <n>] [--hang] [--redirect]
 //
 // --log         every request and cancel as a JSON line ({ kind, method, tool, auth })
 // --stderr      a few lines on stderr (Show details)
 // --spawn-child a grandchild that runs until it's killed; its pid in --pid-file
-// --exit-after  exit after that many tool calls (a crash)
 // --chat        Chat's tools too (chat-connectors.spec.js): `read_issue` (a read
 //               whose result tries to give orders) and `create_page` (a write)
 // --many        that many more read-only tools (`record_<i>`), past Chat's budget
@@ -51,8 +50,6 @@ const PNG = (() => {
 })();
 
 let lists = 0;
-let calls = 0;
-const exitAfter = Number(option('--exit-after') ?? 0);
 
 function tools() {
   const none = { type: 'object', properties: {} };
@@ -143,10 +140,8 @@ async function answer(msg, auth) {
     case 'ping':
       return ok({});
     case 'tools/call': {
-      calls += 1;
       const name = params?.name;
       const args = params?.arguments ?? {};
-      if (exitAfter && calls >= exitAfter) setTimeout(() => process.exit(3), 10);
       const text = (t) => ok({ content: [{ type: 'text', text: t }] });
       switch (name) {
         case 'list_lights':

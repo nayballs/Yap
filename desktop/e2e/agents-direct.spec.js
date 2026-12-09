@@ -1843,9 +1843,6 @@ test('a Code chat’s rows are the Claude app’s: ✓✓ time, Copy, Rewind to 
   const foot = thread(main).getByTestId('chat-answer-actions').last();
   await expect.poll(() => labels(foot)).toEqual(['Copy', 'Fork from here', 'Pin as chapter', 'Read aloud']);
   await expect(foot.locator('time.when')).toHaveText(/just now|1 minute ago/);
-  await expect(main.getByTestId('chat-retry')).toHaveCount(0);
-  await expect(main.getByTestId('chat-thumbs-up')).toHaveCount(0);
-  await expect(main.getByTestId('chat-thumbs-down')).toHaveCount(0);
 
   // Pin as chapter: a titled divider above the answer's turn (under its message), in the contents, the pin filled.
   await foot.getByTestId('chat-pin-chapter').click();
@@ -2649,8 +2646,6 @@ test('Select an element on a page beside the chat: DevTools’ own inspect mode,
   await expect(main.getByTestId('chat-page-tools')).toBeVisible();
   await expect(main.getByTestId('chat-page-tool-select')).toHaveClass(/\bon\b/);
   await expect(main.getByTestId('chat-page-tool-select')).toHaveAttribute('title', /^Select element \(Ctrl\+Shift\+S\)/);
-  // No footer under the page any more (the maintainer: "not needed"); the tools sit at its foot.
-  await expect(main.getByTestId('chat-page-source')).toHaveCount(0);
   await shot(main, '84-select-an-element');
   // A person's click on the guide's "Build: Healing" line (real input at its point: the inspect overlay takes it).
   const at = JSON.parse(

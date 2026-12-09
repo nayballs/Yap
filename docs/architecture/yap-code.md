@@ -782,7 +782,8 @@ workspace, word for word, and no model of Chat's is asked.
   it 0.1 s in and the work past 15 s, its answer whole and the stopped task
   one quiet line). The e2e base config has
   `agentsDirect: false`, so every older spec still tests the hand-off; Yap
-  Lab's `code-chat-direct` script runs it on the real Claude Code.
+  Lab's `direct-screenshot`, `tool-lines` and `question-card` scripts run a
+  Code chat that works directly on the real Claude Code.
 
 ## Code chats that work together (2026-12-07)
 

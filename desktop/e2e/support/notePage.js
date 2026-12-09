@@ -49,13 +49,3 @@ export async function selectText(box, start, end = start) {
     [start, end]
   );
 }
-
-/**
- * The caret to the end of its line (End), and a moment for the editor to
- * take it in: a key the editor acts on itself (Enter) goes where its own
- * selection is, which follows the page's a beat later.
- */
-export async function toLineEnd(page) {
-  await page.keyboard.press('End');
-  await page.waitForTimeout(80);
-}

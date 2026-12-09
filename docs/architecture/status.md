@@ -1370,7 +1370,7 @@ sources; the receipts say "Voice Assistant + the window in front".
 two follow-ups taking nothing, where it may go, the gates offering the
 window's look), e2e (`desktop/e2e/assistant-screen.spec.js`, fake monitors and
 window: the follow-ups with no screenshot and no request first, the model's
-own look getting the window), Yap Lab's `voice-screen` (`--fake`), and on the
+own look getting the window), and on the
 real Qwen3.5-4B (`eval --vision --vision-path window`, model-evals.md).
 **Not yet tried**: in the dev build with a real microphone and real windows
 (the capture of a real window, its HDR, a window moved over it while asking),
