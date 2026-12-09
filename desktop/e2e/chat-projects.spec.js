@@ -369,9 +369,11 @@ test("a big project's parts are the answer's numbered sources, each opening its 
   await page(main).getByRole('button', { name: 'New chat in Facilities' }).click();
 
   // The question's parts ([1], [2]) and one a search reads ([3]): the fake cites each where its words are.
+  // (Read from the question's own message: once the search fills the fake's 8K, the loop's last call ends
+  // with Yap's "answer from what you have" note, chat/tools/agent.rs `LoopEnd::Full`.)
   const docsOf = (record) => {
-    const user = record.messages.filter((m) => m.role === 'user').at(-1);
-    const text = typeof user.content === 'string' ? user.content : user.content.map((c) => c.text ?? '').join('');
+    const texts = record.messages.filter((m) => m.role === 'user').map((m) => (typeof m.content === 'string' ? m.content : m.content.map((c) => c.text ?? '').join('')));
+    const text = texts.find((t) => t.includes('<documents>')) ?? '';
     return [...text.matchAll(/<document index="(\d+)">\n<source>([^<]*)<\/source>\n<document_content>\n([\s\S]*?)\n<\/document_content>/g)].map((m) => ({ n: Number(m[1]), source: m[2], text: m[3] }));
   };
   const searched = (record) => {
@@ -386,6 +388,8 @@ test("a big project's parts are the answer's numbered sources, each opening its 
   fakeLlm.scriptChat([
     { tools: [{ name: 'search_project_files', args: { query: 'annual leave carry over', file: 'staff-handbook.md' } }] },
     {
+      // (`plain`: the answer whether that last call offers tools or not.)
+      plain: true,
       content: (record) => {
         const docs = docsOf(record);
         const shed = docs.find((d) => d.text.includes('bike shed'));
