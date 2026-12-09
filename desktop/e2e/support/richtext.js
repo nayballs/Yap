@@ -26,9 +26,6 @@ export function withoutDom() {
   dom = null;
 }
 
-/** The editor's schema (after `withDom`). */
-export const theSchema = () => schema;
-
 /** `md` read and written back, untouched. */
 export function roundTrip(md) {
   const r = readMarkdown(schema, md);

@@ -309,9 +309,6 @@ test('Outputs: every page, document and file the chat made, from its ⋯', async
   await expect(button).toHaveAttribute('aria-pressed', 'false');
   await button.click();
   await expect(outputs).toBeVisible();
-  // The panel's row has the tabs and +, and none of the chat's own buttons (they're the title bar's).
-  await expect(main.getByTestId('chat-panel-outputs')).toHaveCount(0);
-  await expect(main.getByTestId('chat-panel-summary')).toHaveCount(0);
 });
 
 test('refused: a page id that isn’t this chat’s', async ({ main, fakeLlm }) => {

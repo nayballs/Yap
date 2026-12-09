@@ -1941,7 +1941,7 @@ one side.
   e2e `assistant-screen.spec.js` (fake monitors and a fake window in front
   through `e2e_snip {start: false}`, `snip::take_fake`: never the real
   screen; the follow-ups with no screenshot and no request first, the
-  model's own look getting the window), Yap Lab's `voice-screen` script.
+  model's own look getting the window).
   **Commands use the same rule and capture** (2026-10-31,
   `dictation/command_screen.rs`, [dictation.md](./dictation.md)): a Command
   that replies to what's on screen ("Hey Jarvis, reply saying Thursday
@@ -6600,8 +6600,7 @@ Delete your data's chats, and in Download your data as it was left
 Tests: `chat-answer-row.spec.js` (each row's buttons and order, the
 tooltips, light and dark; their size against the answer's text at two reading
 sizes; Copy, Read aloud; Fork from here and the fork going on alone; Pin as
-chapter, its divider, contents and menu, unpinned; a chat saved with a thumb
-opening, its file left as it was), `agents-direct.spec.js` (a Code chat's
+chapter, its divider, contents and menu, unpinned), `agents-direct.spec.js` (a Code chat's
 rows, Pin and Fork from its answer), `right-click.spec.js` (the answer's
 menu); `cargo test chapters` (`pin_title`'s words, `pinned` kept) and
 `privacy::export` (the thumbs' file as it was left).
@@ -7490,11 +7489,10 @@ a chat whose last message is that many days old or more moves to
   `chat-auto-archive.spec.js` (archived at start, a newer chat and a
   meeting's Ask kept, the setting on its page, Undo; a run's notice with
   Undo, a Code chat with a ▶ Run running kept until it's stopped, then
-  archived); Yap Lab's `auto-archive` script (16 Nov 2026) on real chats,
-  made older by test mode's `e2e_chat_age` (`chats::age_by`: their start,
-  last use and messages' times moved back; `lab age`), the run asked for
-  with `e2e_chat_auto_archive` (`lab archive`: what it took, the notice, its
-  Undo; [lab.md](../lab.md#the-labs-own-turns-16-nov-2026)).
+  archived); by hand on real chats, Yap Lab's `age` (test mode's
+  `e2e_chat_age`, `chats::age_by`: their start, last use and messages'
+  times moved back) and `archive` (`e2e_chat_auto_archive`: what it took,
+  the notice, its Undo; [lab.md](../lab.md#the-labs-own-turns-16-nov-2026)).
 
 ## Side questions (Ctrl+;, 2026-11-15)
 

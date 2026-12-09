@@ -379,7 +379,6 @@ test('a Markdown file and a text file: chips that open beside the chat, a ⋯ me
   await expect(notes.getByTestId('chat-file-size')).toHaveText(/^\d+B$/);
   await expect(card(main, 'todo.txt').getByTestId('chat-file-badge')).toHaveText('TXT');
   await expect(notes.getByRole('button')).toHaveCount(2); // itself and its ⋯
-  await expect(main.getByTestId('chat-file-preview')).toHaveCount(0);
   await expect(notes.getByTestId('chat-file-open')).toHaveAttribute('title', NOTES);
   // Side by side, the caption a quiet line under them.
   const [n, t] = await Promise.all([notes.boundingBox(), card(main, 'todo.txt').boundingBox()]);

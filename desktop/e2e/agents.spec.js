@@ -338,9 +338,8 @@ test('a typed request runs an agent in a workspace, follows it, reports it in th
   expect(await spoken(yap)).toEqual([]);
   await shot(main, '01-agent-started-and-reported');
 
-  // Open in terminal once it's done (test runs open nothing). No Undo of Yap's any more.
+  // Open in terminal once it's done (test runs open nothing).
   await yap.invoke('agent_open_terminal', { id: agent.id });
-  await expect(yap.invoke('agent_undo', { id: agent.id })).rejects.toThrow();
 });
 
 test('an agent only starts on the person own words, in a folder they name, at the chat Mode or lower', async ({ yap, main, fakeLlm }) => {

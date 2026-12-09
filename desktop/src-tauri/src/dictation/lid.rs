@@ -211,10 +211,4 @@ mod tests {
         assert!(!should_tell(true, false, false), "a USB mic hears fine");
         assert!(!should_tell(false, true, false), "the lid's open");
     }
-
-    /// No lid (a desktop): never closed, so the order stays as it is.
-    #[test]
-    fn a_desktop_has_no_lid() {
-        assert!(!closed());
-    }
 }

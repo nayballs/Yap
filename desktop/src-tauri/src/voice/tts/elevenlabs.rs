@@ -1244,30 +1244,4 @@ mod tests {
         let mut bad = Timestamped::default();
         assert!(bad.push(b"<html>oops</html>\n").is_err());
     }
-
-    /// Yap's own share of the first-audio wait, against a local stand-in
-    /// that answers at once and one that waits like a real service (250 ms):
-    /// request built, sent, the first 100 ms of PCM decoded and handed on.
-    /// `cargo test tts::elevenlabs::tests::first_audio_overhead -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn first_audio_overhead() {
-        let _one_at_a_time = serial();
-        for delay in [Duration::ZERO, Duration::from_millis(250)] {
-            let mut firsts = Vec::new();
-            for _ in 0..10 {
-                let s = stub(vec![Reply::Pcm { bytes: pcm_bytes(48_000), pieces: vec![4_096; 23].into_iter().chain([1_792]).collect(), delay }]);
-                let req = speech_request(&s.base, &Key::new(SECRET), "v1", "", 1.0, "The quick brown fox jumps over the lazy dog.").unwrap();
-                firsts.push(run(&req).0.unwrap().first_audio.unwrap());
-            }
-            firsts.sort();
-            println!(
-                "stand-in waiting {:?}: first audio median {:.1} ms, best {:.1} ms, worst {:.1} ms",
-                delay,
-                firsts[5].as_secs_f64() * 1000.0,
-                firsts[0].as_secs_f64() * 1000.0,
-                firsts[9].as_secs_f64() * 1000.0
-            );
-        }
-    }
 }

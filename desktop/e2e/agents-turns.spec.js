@@ -1083,7 +1083,6 @@ test('two requests in a Code chat: one agent, one tab with two turns, two report
   await expect(turnAt(main, 2).getByTestId('chat-agent-said')).toHaveText(['Now the minimap button.']);
   // No Undo (as the Claude app).
   await expect(tab(main).getByRole('button', { name: /^Undo/ })).toHaveCount(0);
-  await expect(turnAt(main, 2).getByTestId('chat-agent-undo-turn')).toHaveCount(0);
   // The earlier one opens to its own.
   await turnAt(main, 1).getByTestId('chat-agent-turn-head').click();
   await expect(turnAt(main, 1)).toHaveAttribute('data-open', 'true');

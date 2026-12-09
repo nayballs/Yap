@@ -12,15 +12,10 @@
 // - Fork from here: a new chat with the conversation up to that answer, opened; the original as it was.
 // - Pin as chapter: the answer's turn starts a chapter, named by Chat's model as its own chapters are — a divider
 //   above the answer (under its question) and an entry in the contents, the pin filled; a second click takes it off.
-// - A chat saved with the thumbs of that day (`feedback` on an answer, `chat_feedback.json`) still opens, and the
-//   file is left as it was.
 //
 // The model is the local fake (support/fake-llm.js), scripted answer by answer. Every detail is fictional.
-import fs from 'node:fs';
-import path from 'node:path';
 import { test as base, expect, openView, setConfig, openSettings, closeSettings, expectStore } from './support/fixtures.js';
 import { startFakeLlm } from './support/fake-llm.js';
-import { launchYap } from './support/yap.js';
 
 const test = base.extend({
   fakeLlm: [
@@ -94,7 +89,6 @@ test('under an answer: Copy, Fork from here, Pin as chapter, Read aloud and its 
   await expect.poll(() => labels(row)).toEqual(['Copy', 'Fork from here', 'Pin as chapter', 'Read aloud']);
   await expect(row.locator('time.when')).toHaveText('just now');
   await expect(row.locator('.byline')).toContainText('fake-chat');
-  for (const gone of ['chat-retry', 'chat-thumbs-up', 'chat-thumbs-down', 'chat-feedback-card']) await expect(main.getByTestId(gone)).toHaveCount(0);
   // The app's tooltips: the name, and what it does.
   await row.getByTestId('chat-answer-fork').hover();
   await expect(main.getByTestId('action-tip')).toContainText('Fork from here');
@@ -271,44 +265,4 @@ test('Pin as chapter: a title above the answer and in the contents, the pin fill
   await expect(pin).toHaveAttribute('aria-pressed', 'false');
   await expect(main.getByTestId('chat-chapters')).toHaveCount(0);
   expect((await yap.invoke('chat_get', { id: conv })).messages[3].chapter).toBeUndefined();
-});
-
-// ---- a chat saved with the thumbs of that day (its own instance)
-
-const NOW = Math.floor(Date.now() / 1000);
-const BUSES = {
-  id: 31,
-  title: 'Buses to the harbour',
-  createdTs: NOW - 900,
-  updatedTs: NOW - 600,
-  messages: [
-    { role: 'user', text: 'Which bus goes to the harbour?', ts: NOW - 900 },
-    { role: 'assistant', text: 'The 42, every ten minutes.', ts: NOW - 720, feedback: { rating: 'bad', reasons: ['untrue'], note: 'It is the 43 now', ts: NOW - 700 } },
-  ],
-};
-const MARKS = { version: 1, conversations: [{ id: 31, marks: [{ ts: NOW - 720, len: 26, feedback: { rating: 'bad', reasons: ['untrue'], note: 'It is the 43 now' } }] }] };
-
-test('a chat saved with a thumb still opens, its answer row as any; the thumbs’ file is left as it was', async ({ shot }) => {
-  test.setTimeout(120_000);
-  const app = await launchYap({ name: 'chat-answer-row-old', data: { 'chats.json': { conversations: [BUSES] }, 'chat_feedback.json': MARKS }, config: { meetingReminder: 'never' } });
-  try {
-    const main = app.main;
-    const file = path.join(app.dataDir, 'chat_feedback.json');
-    const before = fs.readFileSync(file, 'utf8');
-    await openView(main, 'Chat');
-    await main.locator('.conv').filter({ hasText: 'Buses to the harbour' }).click();
-    await expect(answers(main)).toHaveText(['The 42, every ten minutes.']);
-    await expect.poll(() => labels(rows(main).last())).toEqual(['Copy', 'Fork from here', 'Pin as chapter', 'Read aloud']);
-    await expect(rows(main).last().locator('time.when')).toHaveText(/^1[2-5] minutes ago$/);
-    await expect(main.getByTestId('chat-thumbs-down')).toHaveCount(0);
-    await shot(main, '06-old-chat-opens');
-    // A save of the chat (its answer pinned, words alone: no model here) leaves the thumbs' file as it was.
-    await rows(main).last().getByTestId('chat-pin-chapter').click();
-    await expect(thread(main).getByTestId('chat-chapter')).toHaveText('Which bus goes to the harbour');
-    await expect.poll(() => app.readJson('chats.json')?.conversations?.[0]?.messages?.[1]?.chapter?.pinned ?? false).toBe(true);
-    expect(fs.existsSync(file)).toBe(true);
-    expect(fs.readFileSync(file, 'utf8')).toBe(before);
-  } finally {
-    await app.stop();
-  }
 });

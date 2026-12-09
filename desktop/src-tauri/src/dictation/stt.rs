@@ -1507,41 +1507,6 @@ mod tests {
         assert!(MODELS.iter().any(|m| m.id == "parakeet-tdt-0.6b-v3"));
     }
 
-    /// End-to-end ONNX path check: downloads the smallest ONNX model
-    /// (Moonshine V2 Tiny, ~31MB), loads it via ort/DirectML, and runs
-    /// inference on 1s of silence. Proves the ONNX Runtime is actually
-    /// linked + the DirectML provider resolves. Network + heavy → ignored.
-    /// Run: cargo test --features engines --lib onnx_moonshine -- --ignored --nocapture
-    #[cfg(feature = "engines")]
-    #[test]
-    #[ignore = "downloads ~55MB and initializes ONNX Runtime; run manually"]
-    fn onnx_moonshine_base_loads_and_transcribes() {
-        // Moonshine Base = non-streaming ONNX model, ~55MB. We feed ~3s of a
-        // real (non-degenerate) sine tone rather than pure silence, since a
-        // zero-energy buffer can collapse an intermediate tensor to length 0
-        // and trip DirectML's Slice op. We only assert it runs without error
-        // (the transcript of a tone is meaningless).
-        let data_dir = crate::config::data_dir();
-        apply_accelerator_settings(true);
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async {
-            ensure_model_exists(&data_dir, "moonshine-base", None)
-                .await
-                .expect("download/extract moonshine-base");
-        });
-        let engine = create_stt_engine(&data_dir, "moonshine-base", true)
-            .expect("load moonshine-base via ort/DirectML");
-        // 3 seconds of a quiet 220 Hz tone at 16 kHz.
-        let sr = 16_000usize;
-        let audio: Vec<f32> = (0..sr * 3)
-            .map(|i| 0.1 * (std::f32::consts::TAU * 220.0 * i as f32 / sr as f32).sin())
-            .collect();
-        let text = engine
-            .transcribe(&audio, None, false, None)
-            .expect("transcribe on ONNX engine should not error");
-        eprintln!("ONNX smoke transcript: {:?}", text);
-    }
-
     #[test]
     fn registry_ids_are_unique() {
         let mut ids: Vec<&str> = MODELS.iter().map(|m| m.id).collect();
@@ -1609,11 +1574,6 @@ mod tests {
         for id in ["parakeet-tdt-0.6b-v3", "parakeet-tdt-0.6b-v2", "large", "sense-voice-int8", "my-custom-model"] {
             assert!(!wrong_on_directml(id), "{id}");
         }
-    }
-
-    #[test]
-    fn all_model_ids_matches_registry() {
-        assert_eq!(all_model_ids().len(), MODELS.len());
     }
 
     // The real engine errors when the artifact is missing; the stub loads

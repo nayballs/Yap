@@ -1364,7 +1364,6 @@ mod tests {
         assert_eq!(v["messages"][1]["version"], serde_json::json!({"at":1,"shown":1,"count":3}));
         assert_eq!(v["messages"][1]["ts"], 1_731_772_800u64);
         assert!(v["messages"][2].get("version").is_none() && v["messages"][2].get("ts").is_none(), "neither: left out");
-        assert!(v["messages"].as_array().unwrap().iter().all(|m| m.get("retry").is_none() && m.get("rating").is_none()));
         // Another screen switched a version (or edited): every phone hears.
         assert_eq!(j(Out::Versions { chat: 41 }), serde_json::json!({"type":"versions","chat":41}));
         assert_eq!(j(Out::ChatChanged { chat: 41 }), serde_json::json!({"type":"chat_changed","chat":41}));

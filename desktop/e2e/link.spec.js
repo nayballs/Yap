@@ -433,10 +433,9 @@ test('a phone pairs with the code both screens show, asks out loud and hears the
   const pcCount = main.locator('.msgs').getByTestId('chat-branch-count');
   await expect(pcAnswers.last()).toContainText(TYPED_ANSWER);
   const typedTurn = page.getByTestId('turn').filter({ has: page.getByTestId('heard').filter({ hasText: TYPED }) });
-  // Its answer's row, as the PC's: Copy, the speaker, its time — no ↻.
+  // Its answer's row, as the PC's: Copy, the speaker, its time.
   await expect(typedTurn.getByTestId('copy')).toBeVisible();
   await expect(typedTurn.getByTestId('answer-when')).toBeVisible();
-  await expect(typedTurn.getByTestId('retry')).toHaveCount(0);
 
   // ✎ Edit on the phone: the typed question in its box, changed and sent — a
   // new version of it with its own answer; ‹ 2/2 › on the question, here and

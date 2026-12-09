@@ -764,7 +764,6 @@ test('an agent: its tab opens at once and follows it, the pill, the report card,
 
   // No Undo (as the Claude app): the person asks Claude to take a change back, or rewinds.
   await expect(tab(main).getByRole('button', { name: /^Undo/ })).toHaveCount(0);
-  await expect(tab(main).getByTestId('chat-agent-undo-turn')).toHaveCount(0);
   expect(fs.readFileSync(path.join(GARDEN, 'notes.md'), 'utf8')).toBe('Final notes\n');
 });
 
