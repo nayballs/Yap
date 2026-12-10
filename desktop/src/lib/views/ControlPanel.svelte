@@ -240,6 +240,17 @@
   // built-in). Close goes through close() so hide-on-close keeps working.
   const appWindow = getCurrentWindow();
   let maximized = $state(false);
+  // **No hover box left on Minimize or Close** (10 Dec 2026, the maintainer:
+  // Minimize "got its own little square box"): their click takes the window
+  // away under the pointer, so the page never sees it leave and the button
+  // kept its hover when the window came back. Off until the pointer moves.
+  let winHoverOff = $state(false);
+  $effect(() => {
+    if (!winHoverOff) return;
+    const back = () => (winHoverOff = false);
+    document.addEventListener('pointermove', back, { once: true });
+    return () => document.removeEventListener('pointermove', back);
+  });
   async function refreshMaximized() {
     try {
       maximized = await appWindow.isMaximized();
@@ -432,7 +443,7 @@
       <img class="brandlogo" data-tauri-drag-region src={yapIcon} alt="" aria-hidden="true" />
       <span class="brandname" data-tauri-drag-region>Yap</span>
     </div>
-    <div class="winbtns">
+    <div class="winbtns" class:nohover={winHoverOff}>
       {#if activeView === 'chat' && chatOutputs.shown}
         <!-- The chat's Outputs beside the chat (views/chat/OutputsTab.svelte): the pages it kept, documents it wrote and files it shared. -->
         <button
@@ -520,7 +531,15 @@
           </div>
         {/if}
       </div>
-      <button class="winbtn" title="Minimize" aria-label="Minimize" onclick={() => appWindow.minimize()}>
+      <button
+        class="winbtn"
+        title="Minimize"
+        aria-label="Minimize"
+        onclick={() => {
+          winHoverOff = true;
+          appWindow.minimize();
+        }}
+      >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M4 12h16" /></svg>
       </button>
       <button class="winbtn" title={maximized ? 'Restore' : 'Maximize'} aria-label={maximized ? 'Restore' : 'Maximize'} onclick={() => appWindow.toggleMaximize()}>
@@ -530,7 +549,15 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="1.5" /></svg>
         {/if}
       </button>
-      <button class="winbtn close" title="Close" aria-label="Close" onclick={() => appWindow.close()}>
+      <button
+        class="winbtn close"
+        title="Close"
+        aria-label="Close"
+        onclick={() => {
+          winHoverOff = true;
+          appWindow.close();
+        }}
+      >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
@@ -833,6 +860,11 @@
   .winbtn.close:hover {
     background: #c42b1c;
     color: #fff;
+  }
+  /* (Minimized or closed under the pointer: no hover until it moves again.) */
+  .winbtns.nohover .winbtn:not(.open):hover {
+    background: none;
+    color: var(--yap-fg);
   }
 
   /* Notification bell (Wispr's title-bar bell + dark tooltip). */
