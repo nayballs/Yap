@@ -315,6 +315,7 @@ export const SETTINGS_INDEX = [
   // ---- About ----
   { page: 'about', section: 'Updates', label: 'Updates', desc: 'Check for updates, release notes', keywords: 'update version check release notes', anchor: 'updates' },
   { page: 'about', section: 'Report a problem', label: 'Report a problem', desc: 'A diagnostic file you check before saving', keywords: 'bug report problem issue diagnostics diagnostic logs support crash help feedback github', anchor: 'report-problem' },
+  { page: 'about', section: 'Learn more', label: "What's new", desc: "This version's changes", keywords: 'changelog patch notes release notes new features updated', anchor: 'whats-new' },
   { page: 'about', section: 'Learn more', label: 'Setup guide', desc: 'The first-run steps again', keywords: 'onboarding tutorial setup welcome', anchor: 'setup-guide' },
   { page: 'about', section: 'Learn more', label: 'Source code', desc: 'Yap on GitHub', keywords: 'github open source', anchor: 'github' },
 

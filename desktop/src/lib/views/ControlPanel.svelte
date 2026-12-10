@@ -63,6 +63,7 @@
   import { RAIL_WIDE, RAIL_NARROW, RAIL_SHORTCUT, isRailKey } from '../core/navRail.js';
   import { navRail, railIsNarrow, toggleRail, glided } from '../stores/navRail.svelte.js';
   import { watchViewFit } from '../core/viewFit.js';
+  import { patchNotes, openPatchNotes } from '../stores/patchNotes.svelte.js';
 
   // Home is in this window's chunk; every other view is a chunk of its own,
   // loaded the first time it shows and fetched once the window is idle
@@ -216,7 +217,8 @@
   // Help (views/help/): its menu, the shortcut sheet (Ctrl+/ too) and What's new.
   let helpOpen = $state(false);
   let sheetOpen = $state(false);
-  let whatsNewOpen = $state(false);
+  // (What's new: its own store, opened after an update by stores/updates.svelte.js too.)
+  const whatsNewOpen = $derived(patchNotes.open);
 
   // Sidebar nav (Wispr order: Home, Insights, then the work surfaces).
   const NAV = [
@@ -479,7 +481,7 @@
           bind:open={helpOpen}
           onshortcuts={() => (sheetOpen = true)}
           onsettings={(section) => openSettings(section)}
-          onwhatsnew={() => (whatsNewOpen = true)}
+          onwhatsnew={() => openPatchNotes()}
         />
       {/await}
       <div class="bellwrap">
@@ -727,7 +729,7 @@
 {/if}
 {#if whatsNewOpen}
   {#await import('./help/WhatsNew.svelte') then { default: WhatsNew }}
-    <WhatsNew onclose={() => (whatsNewOpen = false)} />
+    <WhatsNew />
   {/await}
 {/if}
 

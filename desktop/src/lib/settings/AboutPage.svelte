@@ -15,6 +15,7 @@
   import Button from '../ui/Button.svelte';
   import ReportProblem from './ReportProblem.svelte';
   import { updates, installUpdate, checkForUpdates, openRelease, formatAgo } from '../stores/updates.svelte.js';
+  import { openPatchNotes } from '../stores/patchNotes.svelte.js';
   import { renderMarkdown } from '../core/markdown.js';
   import { markdownVisuals } from '../ui/markdownVisuals.js';
   import { createExternalLinkHandler } from '../core/externalLinks.js';
@@ -128,6 +129,9 @@
 </Group>
 
 <Group title="Learn more" id="settings-links">
+  <Row label="What's new" desc="This version's changes, with pictures where there are some" setting="whats-new">
+    <Button variant="secondary" size="sm" onclick={() => openPatchNotes()}>Show what's new</Button>
+  </Row>
   <Row label="Setup guide" desc="The first-run steps again: model, microphone, AI cleanup" setting="setup-guide">
     <Button variant="secondary" size="sm" onclick={() => invoke('open_onboarding')}>Show setup guide again</Button>
   </Row>
