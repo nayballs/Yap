@@ -929,6 +929,8 @@ pub fn run() {
             #[cfg(debug_assertions)]
             shell::e2e::e2e_meeting_feed,
             #[cfg(debug_assertions)]
+            updates::e2e_update_updated_from,
+            #[cfg(debug_assertions)]
             shell::e2e::e2e_meeting_dictation,
             #[cfg(debug_assertions)]
             shell::e2e::e2e_meeting_output_change,

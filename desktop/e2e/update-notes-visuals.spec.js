@@ -3,7 +3,7 @@
 // - the update toast's What's new, unfolded (ui/ToastHost.svelte), on the
 //   toast's own dark colours whatever the app's theme;
 // - Settings → About's "What's new in …" (settings/AboutPage.svelte);
-// - Help → What's new (views/help/WhatsNew.svelte).
+// - Help → What's new (views/help/WhatsNew.svelte): the waiting update's "What's in …", unfolded.
 // A picture in them is "Show image": nothing fetched until it's clicked.
 //
 // A local feed announces the next patch version (support/update-feed.js), the
@@ -160,6 +160,7 @@ test("Settings → About and Help → What's new draw the notes, and a picture c
   await main.getByRole('menu', { name: 'Help' }).getByRole('menuitem', { name: "What's new" }).click();
   const whatsNew = main.getByRole('dialog', { name: "What's new" });
   await expect(whatsNew).toBeVisible();
+  await whatsNew.getByTestId('patch-ready').getByText(`What's in ${VERSION}`).click();
   const box = await expectDrawn(whatsNew.locator('.notes'));
   const light = await diagramFill(box);
   await shot(main, '05-help-whats-new-light');

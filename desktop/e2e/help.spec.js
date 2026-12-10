@@ -1,7 +1,7 @@
 // The main window's Help (2026-10-29; views/help/, shell/help.rs): a "?"
 // in the title bar beside the bell, with Keyboard shortcuts (also Ctrl+/),
 // Microphone help (Settings → Dictation → the mic quiz), Languages, Report
-// a problem, What's new (the release page without notes here) and GitHub.
+// a problem, What's new (this version's patch notes: whats-new.spec.js) and GitHub.
 // The shortcut sheet lists every binding the input hook knows, as set now:
 // the seeded dictation key (F24), more keys beside it, "Not set" for the
 // unbound ones, a transform's key; Esc closes it, "Change them in
@@ -52,11 +52,13 @@ test('the Help menu: every entry goes where it says', async ({ yap, main, shot }
   await expect(dialog.locator('#settings-report')).toBeInViewport();
   await closeSettings(main);
 
-  // What's new: no release notes on this PC (no update found), so the
-  // release page; GitHub: Yap's.
+  // What's new: this version's patch notes (whats-new.spec.js has the rest); GitHub: Yap's.
   await help(main).click();
   await menu(main).getByRole('menuitem', { name: "What's new" }).click();
-  await expect.poll(() => yap.invoke('e2e_opened_urls')).toContainEqual(expect.stringContaining('github.com/nayballs/Yap/releases'));
+  const notes = main.getByRole('dialog', { name: "What's new in Yap" });
+  await expect(notes).toBeVisible();
+  await main.keyboard.press('Escape');
+  await expect(notes).toBeHidden();
   await help(main).click();
   await menu(main).getByRole('menuitem', { name: 'GitHub' }).click();
   await expect.poll(() => yap.invoke('e2e_opened_urls')).toContain('https://github.com/nayballs/Yap');

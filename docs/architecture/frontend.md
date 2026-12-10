@@ -257,10 +257,36 @@ unchanged).
   keys inside Yap's window; "Change them in Settings" → Shortcuts; a
   dialog: Esc, ✕, the scrim), **Microphone help** (Settings → Dictation at
   the mic quiz, `dictation#mic-quiz`), **Languages** (`dictation#languages`),
-  **Report a problem** (`about#report`), **What's new** (`WhatsNew.svelte`:
-  the release notes Yap has here — an update's, `updates.notes` — rendered,
-  maths, diagrams and pictures drawn (`use:markdownVisuals`, as About's);
-  without any, the release page on GitHub) and **GitHub**. `help.spec.js`.
+  **Report a problem** (`about#report`), **What's new** (below) and
+  **GitHub**. `help.spec.js`.
+- **What's new (10 Dec 2026, `lib/views/help/WhatsNew.svelte`)** — this
+  version's patch notes, a game's patch-notes screen (the maintainer: "a game
+  type changelog screen … every update gets this screen … when you boot up
+  the app it shows What's new", "places for pictures"). **The entries** are
+  Markdown files in `lib/whatsNew/entries/` (front matter `pr`, `date`,
+  `kind` new | improved | fixed, `title`, optional `image` from
+  `src/assets/whats-new/` and `caption`; a short paragraph), bundled with the
+  build by `lib/whatsNew/index.js` (`import.meta.glob`): nothing fetched.
+  **Every PR people would notice adds one** (a PR may add several), in
+  plain words for the person, not the code. `core/patchNotes.js` reads,
+  sorts (newest day, then pull request), groups by day and counts them, and
+  draws **the release's own waveform** (`waveBars`: bar heights from the
+  version string, the same version the same shape) — the hero's one bold
+  thing, on the feature band in the recording orange, rising once as it
+  opens (still under Reduced motion), the version over it in the display
+  serif ("0.2.1", "Nightly build 193"). Entries by day, each with its kind's
+  dot and left rule (New `--yap-success`, Improved `--yap-status-new`, Fixed
+  `--yap-warning`), its picture and caption; filters by kind with counts;
+  an update waiting says so with Restart to update and its notes folded
+  ("What's in X", drawn as About's: `use:markdownVisuals`); Every change on
+  GitHub; Got it, Esc, ✕ or the scrim close it. **When**: Help → What's new
+  and Settings → About → Learn more → What's new show every entry; after an
+  update restart (`stores/updates.svelte.js` `announce`, News allowed) it
+  opens by itself with the entries after the newest pull request this PC
+  has seen (`stores/patchNotes.svelte.js`, kept in the window's storage when
+  it closes) — nothing new: the "Updated to X" toast, its What's new the
+  screen. `whats-new.spec.js` (`e2e_update_updated_from` pretends an update
+  restart), `update-notes-visuals.spec.js` (the waiting update's notes).
 - **"Set up meeting notes" (2026-10-29, `lib/views/MeetingSetup.svelte`)**
   — a small card in the sidebar above Settings (Wispr Flow's "Set up
   Notetaker", by behaviour): Connect a calendar (the dialog, over

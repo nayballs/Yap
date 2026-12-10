@@ -1309,6 +1309,19 @@ pub fn update_ack(app: AppHandle, version: String, reminder: bool) {
 }
 
 /// The page confirmed the "Updated to X" toast.
+/// **Test mode: as if Yap had just restarted from `from` after an update**
+/// — the page's "Updated to X" or What's new (whats-new.spec.js).
+#[cfg(debug_assertions)]
+#[tauri::command]
+pub fn e2e_update_updated_from(app: AppHandle, from: String) -> Result<(), String> {
+    if !crate::shell::e2e::active() {
+        return Err("Only in e2e test mode".to_string());
+    }
+    lock().updated_from = Some(from);
+    changed(&app);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn update_ack_updated() {
     lock().updated_from = None;

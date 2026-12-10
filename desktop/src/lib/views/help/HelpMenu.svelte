@@ -5,18 +5,16 @@
   //   Microphone help      Settings → Dictation → Microphone, at the mic quiz
   //   Languages            Settings → Dictation → My languages
   //   Report a problem     Settings → About → Report a problem
-  //   What's new           the release notes, when Yap has them here; else
-  //                        the release page on GitHub
+  //   What's new           this version's patch notes (views/help/WhatsNew.svelte)
   //   GitHub               Yap's source and issues
   // ↑/↓ move through it, Esc or a click outside closes it (ControlPanel).
   //
   //   open         bindable: the menu is open
   //   onshortcuts  open the shortcut sheet
   //   onsettings   open Settings at a section
-  //   onwhatsnew   show the release notes
+  //   onwhatsnew   show What's new
   import { tick } from 'svelte';
   import { openExternalLink } from '../../core/externalLinks.js';
-  import { updates, releaseUrlFor } from '../../stores/updates.svelte.js';
 
   let { open = $bindable(false), onshortcuts, onsettings, onwhatsnew } = $props();
 
@@ -32,7 +30,7 @@
     {
       id: 'whatsnew',
       label: "What's new",
-      run: () => (updates.notes ? onwhatsnew?.() : openExternalLink(releaseUrlFor(updates.currentVersion))),
+      run: () => onwhatsnew?.(),
     },
     { id: 'github', label: 'GitHub', external: true, run: () => openExternalLink(GITHUB) },
   ]);

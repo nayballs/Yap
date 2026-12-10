@@ -21,6 +21,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openExternalLink } from '../core/externalLinks.js';
 import { toast, updateToast, dismiss, isToastLive } from '../ui/toast.svelte.js';
+import { openPatchNotes, unseen, seenPr } from './patchNotes.svelte.js';
 
 const RELEASES = 'https://github.com/nayballs/Yap/releases';
 
@@ -102,13 +103,19 @@ function announce() {
     updatedShown = true;
     updates.updatedFrom = null;
     invoke('update_ack_updated').catch(() => {});
-    const url = releaseUrlFor(updates.currentVersion);
     // News (Settings → General → Notifications, notices/kinds.rs): its switch
     // and its one a day.
     invoke('notice_allow', { kind: 'news' })
       .catch(() => true)
       .then((ok) => {
         if (!ok) return;
+        // **What's new** (views/help/WhatsNew.svelte, 10 Dec 2026): what this
+        // version brings that this PC hasn't seen yet, as its own screen;
+        // nothing written up since: the toast, its button the screen.
+        if (unseen().length) {
+          openPatchNotes({ since: seenPr() });
+          return;
+        }
         toast({
           kind: 'info',
           title: `Updated to ${updates.currentVersion}`,
@@ -116,7 +123,7 @@ function announce() {
           variant: 'success',
           chip: 'Updated',
           duration: 6000,
-          action: { label: "What's new", onClick: () => openExternalLink(url) },
+          action: { label: "What's new", onClick: () => openPatchNotes() },
         });
       });
   }
