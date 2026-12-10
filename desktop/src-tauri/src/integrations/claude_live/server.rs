@@ -34,6 +34,9 @@ pub struct Run {
     pub spec: RunSpec,
     /// The chat turn its calls belong to (`turn.rs`), shared with its handle.
     pub turn: Arc<super::turn::Slot>,
+    /// A question shown in Bypass permissions on a run with no chat turn open
+    /// (an agent's): one a run (`approve.rs`).
+    pub asked: std::sync::atomic::AtomicBool,
 }
 
 /// **The endpoint**: the listener, its runs, its permission prompts.
@@ -134,7 +137,7 @@ impl Endpoint {
         let connectors: Vec<String> = spec.connectors.as_ref().map(|l| l.names().map(str::to_string).collect()).unwrap_or_default();
         let servers = super::rpc::servers_offered(&spec);
         let turn = Arc::new(super::turn::Slot::default());
-        let run = Arc::new(Run { id: id.clone(), digest: digest(&format!("Bearer {key}")), spec, turn: Arc::clone(&turn) });
+        let run = Arc::new(Run { id: id.clone(), digest: digest(&format!("Bearer {key}")), spec, turn: Arc::clone(&turn), asked: Default::default() });
         let count = {
             let mut runs = self.runs.lock().unwrap_or_else(|p| p.into_inner());
             runs.insert(id.clone(), run);

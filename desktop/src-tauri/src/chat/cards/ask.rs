@@ -464,17 +464,32 @@ pub fn result_of(questions: &[Question], state: &str, answers: &BTreeMap<String,
     }
 }
 
+/// **Bypass permissions: a question only when stuck, one a turn** (10 Dec
+/// 2026, the maintainer: "I don't want to get asked a bunch of questions in
+/// bypass mode", picking "Only when stuck"): what the model is told up front
+/// in a Bypass turn ([`BYPASS_INSTRUCTIONS`]), and a second question's answer
+/// ([`asked_already`]). Every path counts its turn's: the tool loop
+/// (`tools/agent/dispatch.rs`), Yap's `ask_user` and Claude Code's own
+/// `AskUserQuestion` on a run (`claude_live/cards.rs`, `approve.rs`).
+pub const BYPASS_INSTRUCTIONS: &str = "The user chose Bypass permissions so as not to be interrupted: ask them a question only when the choice is really theirs and a wrong guess would waste the work (which of several things to build, say), and at most once a turn. Anything else, choose yourself and say what you chose.";
+pub const ASKED_ALREADY: &str = "The user chose Bypass permissions so as not to be interrupted, and Yap asks them at most one question a turn: this turn has had it.";
+
+/// A second question in a Bypass turn: the model chooses. Pure.
+pub fn asked_already() -> Value {
+    json!({ "success": false, "error": format!("{ASKED_ALREADY} {CHOOSE}"), "data": Value::Null, "displayText": "Didn't ask: one question a turn in Bypass" })
+}
+
 /// **Nobody to ask** (`why`): the model asks in words or chooses. Pure.
 fn nobody(why: &str) -> Value {
     json!({ "success": false, "error": format!("{why} Ask the user in words in your answer instead, or, if you can, {}", CHOOSE.to_lowercase()), "data": Value::Null, "displayText": "Didn't ask: no card here" })
 }
 
-/// Who may see the card: a reason it can't be shown, if one. Pure.
-pub fn refused(watched: bool, phone: bool, unattended: bool) -> Option<&'static str> {
+/// Who may see the card: a reason it can't be shown, if one. Bypass
+/// permissions isn't one: they skip permission cards, never a question about
+/// the work (10 Dec 2026, the maintainer: "Yes, show questions"). Pure.
+pub fn refused(watched: bool, phone: bool) -> Option<&'static str> {
     if phone {
         Some("This question came from the user's phone, which shows no cards.")
-    } else if unattended {
-        Some("This chat runs in Bypass permissions, so nobody is asked while it works.")
     } else if !watched {
         Some("Nobody can see a card for this turn.")
     } else {
@@ -500,7 +515,7 @@ pub async fn ask(live: Option<Live<'_>>, args: &Value, voice: bool) -> Value {
     }
     let Some(live) = live else { return nobody("Nobody can see a card for this turn.") };
     // (A phone's turn is never offered the tool: `Cards::for_turn`.)
-    if let Some(why) = refused(true, super::from_phone(), live.sink.unattended()) {
+    if let Some(why) = refused(true, super::from_phone()) {
         tracing::info!("Chat: a question card not shown (nobody is asked here)");
         return nobody(why);
     }
@@ -723,8 +738,8 @@ mod tests {
         let (state, answers, said) = settle(&qs, Reply::Said("Plain text".into()));
         assert_eq!((state, answers.get("Which format?").map(String::as_str), said.as_str()), ("answered", Some("Plain text"), "Plain text"));
         assert_eq!(settle(&qs, Reply::Deny).0, "skipped");
-        assert_eq!(refused(true, true, false), Some("This question came from the user's phone, which shows no cards."));
-        assert!(refused(true, false, true).is_some() && refused(false, false, false).is_some() && refused(true, false, false).is_none());
+        assert_eq!(refused(true, true), Some("This question came from the user's phone, which shows no cards."));
+        assert!(refused(false, false).is_some() && refused(true, false).is_none());
     }
 
     #[tokio::test]

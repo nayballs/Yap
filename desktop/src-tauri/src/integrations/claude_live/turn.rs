@@ -144,6 +144,8 @@ struct Now {
     side: Option<WebSide>,
     /// The pages Claude Code's searches and reads found so far.
     found: Vec<crate::chat::chats::Source>,
+    /// A question shown this turn in Bypass permissions (one a turn there: [`Slot::first_question`]).
+    asked: bool,
 }
 
 #[derive(Default)]
@@ -192,6 +194,7 @@ impl Slot {
                 taken: HashMap::new(),
                 side: side.clone(),
                 found: Vec::new(),
+                asked: false,
             });
             n
         };
@@ -213,6 +216,12 @@ impl Slot {
 
     /// **The turn a call belongs to**: the one open now (`None` between
     /// turns).
+    /// **A question in Bypass permissions**: whether it's the open turn's
+    /// first (and from now on it's had one); `None`: no turn open.
+    pub fn first_question(&self) -> Option<bool> {
+        self.lock().now.as_mut().map(|t| !std::mem::replace(&mut t.asked, true))
+    }
+
     pub fn call(&self) -> Option<Call> {
         self.lock().now.as_ref().map(|t| Call { n: t.n, ctx: Arc::clone(&t.ctx), events: t.events.clone(), web: t.side.clone() })
     }

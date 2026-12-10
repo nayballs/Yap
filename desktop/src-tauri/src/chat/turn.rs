@@ -503,6 +503,11 @@ async fn answer_turn(
     let unasked = crate::chat::mode::unasked(crate::chat::mode::bypass_for(&t.cfg, opened.conv.id, opened.code.is_some()), at);
     if unasked {
         tracing::info!("Chat: this turn asks nothing (Bypass permissions)");
+        // A question only when stuck, one a turn (chat/cards/ask.rs).
+        if t.gates.cards.ask {
+            built.prompt.system.push(' ');
+            built.prompt.system.push_str(crate::chat::cards::ask::BYPASS_INSTRUCTIONS);
+        }
     }
     let asks = t.watcher.map(|w| crate::chat::stream::Unasked { inner: w, on: unasked });
     let tee = asks.as_ref().map(|w| crate::link::follow::Tee::new(w, opened.conv.id, &question));

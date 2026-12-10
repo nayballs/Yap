@@ -424,6 +424,11 @@ impl Loop<'_> {
             // A question waits for the person's answer on its card (asked
             // out loud: said and on the bar too); the box and a chapter go to
             // the page at once.
+            // (Bypass permissions: one question a turn, `cards::ask::asked_already`.)
+            Source::Cards if name == crate::chat::cards::ask::NAME && self.live.is_some_and(|l| l.sink.unattended()) && std::mem::replace(&mut self.asked_unattended, true) => {
+                tracing::info!("Chat: a second question in a Bypass turn; left to the model");
+                crate::chat::cards::ask::asked_already()
+            }
             Source::Cards => crate::chat::cards::execute(name, &args, self.live, crate::chat::cards::by_voice(), crate::chat::cards::answers_in(self.extra.conversation)).await,
             // **A new document's outline, seen first** (chat/cards/outline.rs):
             // its card waits for Go or Edit before the document is made.

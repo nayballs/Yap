@@ -646,21 +646,31 @@ fn in_bypass_permissions_a_prompt_is_answered_no_at_once_with_no_card() {
     let mut spec = RunSpec::new("Catch up on the add-on", Tools::Agent);
     spec.approval = Some(Approval { run: "agent-8".into(), conversation: Some(43), origin: Origin::Voice, unattended: true });
     let h = ep.register(spec).unwrap();
-    let c = Client::of(&h);
+    let mut c = Client::of(&h);
     // A safety check Claude Code still asks about in Bypass: no card, no wait, a no.
     let started = Instant::now();
     let decision = approving(&c, json!({ "tool_name": "Write", "input": { "file_path": ".claude/settings.json", "content": "{}" } })).join().unwrap();
     assert!(started.elapsed() < Duration::from_secs(10), "never a wait for a card");
     assert_eq!(decision["behavior"], "deny");
     assert_eq!(decision["message"], super::approve::UNATTENDED);
-    // A question of its own: nobody is asked either; Claude chooses, and says what it chose.
+    assert!(ep.approvals.pending().is_empty());
+    assert!(!events.lock().unwrap().iter().any(|(n, _)| n == "yap-claude-approve" || n == "yap-claude-approve-done"), "no card for a permission");
+    // A question of its own about the work still comes (10 Dec 2026, "Yes, show questions"): its card, the answer back.
     let question = json!({ "questions": [{ "question": "Which bed first?", "header": "Bed", "options": [{ "label": "North", "description": "" }, { "label": "South", "description": "" }], "multiSelect": false }] });
+    let call = approving(&c, json!({ "tool_name": "AskUserQuestion", "input": question }));
+    let card = waiting(&ep);
+    assert_eq!((card.tool.as_str(), card.summary.as_str()), ("AskUserQuestion", "Which bed first?"));
+    assert!(ep.approvals.reply(card.id, &json!({ "Which bed first?": "South" }), By::Pc));
+    let decision = call.join().unwrap();
+    assert_eq!(decision["behavior"], "allow");
+    assert_eq!(decision["updatedInput"]["answers"], json!({ "Which bed first?": "South" }));
+    // Only when stuck, one a turn ("I don't want to get asked a bunch of questions in bypass mode"): a second is Claude's.
     let decision = approving(&c, json!({ "tool_name": "AskUserQuestion", "input": question })).join().unwrap();
     assert_eq!(decision["behavior"], "deny");
-    let message = decision["message"].as_str().unwrap();
-    assert!(message.starts_with("This agent runs in Bypass permissions in Yap") && message.contains("Make the most sensible choice yourself"), "{decision}");
+    assert!(decision["message"].as_str().unwrap().starts_with(crate::chat::cards::ask::ASKED_ALREADY), "{decision}");
     assert!(ep.approvals.pending().is_empty());
-    assert!(!events.lock().unwrap().iter().any(|(n, _)| n == "yap-claude-approve" || n == "yap-claude-approve-done"), "no card at all");
+    let told = c.request("initialize", json!({ "protocolVersion": "2025-11-25" }))["result"]["instructions"].as_str().unwrap().to_string();
+    assert!(told.ends_with(crate::chat::cards::ask::BYPASS_INSTRUCTIONS), "{told}");
 }
 
 #[test]

@@ -83,6 +83,11 @@ pub(super) fn call(run: &Run, name: &str, args: &Map<String, Value>) -> Value {
         };
         return mcp_result(&failed(why));
     }
+    // Bypass permissions: one question a turn (chat/cards/ask.rs).
+    if name == cards::ask::NAME && turn.ctx.unattended && run.turn.first_question() == Some(false) {
+        tracing::info!(run = %run.id, "Claude Code: a second question in a Bypass turn; left to the model");
+        return mcp_result(&cards::ask::asked_already());
+    }
     let args = Value::Object(args.clone());
     let events = turn.events.clone();
     let sink = ToTurn(turn.events.clone());
