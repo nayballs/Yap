@@ -510,7 +510,9 @@ async fn run_for(slot: &Slot, turn: &Call, name: &str, args: &Value, wait: std::
             outside,
             search: Some("WebSearch"),
         };
-        (pages::dev::execute(&mut w, name, args, &ctx).await, Vec::new())
+        // (A Code chat's own session: save_to writes in its workspace and the folders it added.)
+        let ws = turn.ctx.workspace.as_deref().map(std::path::Path::new);
+        (pages::dev::execute(&mut w, name, args, &ctx, ws, turn.ctx.conversation).await, Vec::new())
     } else if name == shares::NAME {
         // Files shared into the conversation (chat/shares.rs): its stream
         // hears each share at once; nothing comes to the model but names.

@@ -398,6 +398,13 @@ pub async fn devtools_call(key: &str, method: &str, params: &Value) -> Result<St
     view::devtools(key, method, params).await
 }
 
+/// [`devtools_call`] that waits up to `within` (a model's script: `dev.rs`).
+pub async fn devtools_call_within(key: &str, method: &str, params: &Value, within: std::time::Duration) -> Result<String, String> {
+    sim!(|_| Err("Not in the simulator.".to_string()));
+    wait_loaded(key).await;
+    view::devtools_within(key, method, params, within).await
+}
+
 /// **Whether real input may go to the pages** (not in the simulator: its
 /// pages take the script's own events).
 pub fn real_input() -> bool {

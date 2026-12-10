@@ -664,8 +664,9 @@ workspace, word for word, and no model of Chat's is asked.
     address row's arrow, Ctrl+Shift+S: chat-and-assistant.md, "Select an
     element or annotate"), and the session has the
     **developer's tools**: `browser_console`, `browser_network`,
-    `browser_javascript` (asked first, but in Bypass) and `browser_view`
-    (`pages/dev.rs`). Left out on purpose: none of Claude Code's browser
+    `browser_javascript` (asked first, but in Bypass; its own scope, a
+    promise awaited, `timeout_ms`, `offset`, `save_to` into the workspace:
+    chat-and-assistant.md) and `browser_view` (`pages/dev.rs`). Left out on purpose: none of Claude Code's browser
     tools; its dev servers (`preview_*`) are a coding app's, and Yap's
     panel opens public pages only.
     Checked in Yap Lab on Opus against the real web (a wiki guide: a folded
@@ -715,7 +716,16 @@ workspace, word for word, and no model of Chat's is asked.
     (`Follow::web_back`: a search result may then open). Every rule of
     `pages::checked` holds: public http(s), from the person's words, a
     site they named, a search's result or a link on a page read; after
-    outside content an address the model writes doesn't open.
+    outside content an address the model writes doesn't open — but in
+    Bypass permissions (10 Dec 2026, chat-and-assistant.md).
+  - **Every turn of the chat's own session has them** (10 Dec 2026,
+    `runner::own_session`): one Chat's model handed it — a question asked
+    out loud from another app, through `start_agent` — runs the same
+    session, and it had none of Yap's tools (browser, screen, apps, reads,
+    the other chats: "every mcp__yap__* tool disappeared between turns",
+    ten such turns in one chat over three days). Now an agent that ever took
+    a message straight from its chat keeps them on every turn; the box,
+    chapters and visuals stay a typed turn's (they draw in the thread).
   - **What it shows** goes to the chat at once (`yap-agent-shown`:
     `chatState` `agentShown` opens the panel on the page or picture), and
     its answer keeps it — the turn's `beside` (`store::Beside`), then the

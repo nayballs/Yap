@@ -749,13 +749,13 @@ pub const WEB_SEARCH: &str = "web_search";
 pub fn written(url: &str, outside: bool, search: Option<&str>) -> Result<String, String> {
     let url = url.trim();
     let instead = match search {
-        Some(s) => format!("open a link from a page read (browser_read lists them) or find the page with {s}"),
-        None => "open a link from a page read (browser_read lists them), or ask the user for the address (this turn has no web search)".to_string(),
+        Some(s) => format!("open a link from a page read (browser_read lists them; browser_find finds one on the open page by a description and browser_click follows it) or find the page with {s}"),
+        None => "open a link from a page read (browser_read lists them; browser_find finds one on the open page by a description and browser_click follows it), or ask the user for the address (this turn has no web search)".to_string(),
     };
     crate::web::check_url(url)?;
     if outside {
         return Err(format!(
-            "Something from outside came into this turn (a page, search results, a connector's or an agent's words), so browser_navigate now opens only a link from the user's message, this turn's search results or a page read, never an address you write (a page could have put the user's data in it). Instead, {instead}."
+            "This address isn't a link on a page read this turn, one of this turn's search results or in the user's message (the addresses that opened before were). Something from outside came into this turn (a page, search results, a connector's or an agent's words), so browser_navigate now opens only those, never an address you write (a page could have put the user's data in it). Instead, {instead}."
         ));
     }
     let parsed = reqwest::Url::parse(url).map_err(|_| "That isn't a web address.".to_string())?;
@@ -821,7 +821,13 @@ pub fn checked(turn: &crate::web::Turn, args: &Value, doing: &str, ctx: &Ctx<'_>
 /// [`written`] for a call, its refusal with the chip (`didnt`: "Didn't go
 /// to …"). Pure but for the turn it reads.
 pub(crate) fn written_or_refused(url: &str, turn: &crate::web::Turn, ctx: &Ctx<'_>, didnt: &str) -> Result<String, Value> {
-    let outside = ctx.after_outside(turn);
+    // **Bypass permissions**: an address it writes opens after outside
+    // content too (10 Dec 2026, a Code chat's Claude refused a guide page it
+    // typed on a site already open). Nothing else in Bypass stops a
+    // session reaching an address — its own fetch, a page script's, Claude
+    // Code's WebFetch — so the rule only got in the way there; the other
+    // Modes keep it (the Bypass warning says what a page could steer).
+    let outside = ctx.after_outside(turn) && !ctx.live.is_some_and(|l| l.sink.unattended());
     match written(url, outside, ctx.search) {
         Ok(u) => {
             tracing::info!("Chat: an address the model wrote opened (nothing from outside in the turn yet)");

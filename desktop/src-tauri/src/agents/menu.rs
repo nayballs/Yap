@@ -817,7 +817,7 @@ fn resolved(path: &Path) -> String {
 }
 
 /// This PC's guard for a chat in `workspace`.
-fn guard_for(workspace: &str) -> Guard {
+pub(crate) fn guard_for(workspace: &str) -> Guard {
     let mut system: Vec<String> = ["SystemRoot", "windir", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"]
         .iter()
         .filter_map(std::env::var_os)

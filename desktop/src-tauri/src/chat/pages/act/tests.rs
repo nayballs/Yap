@@ -202,7 +202,7 @@ async fn go_to_takes_only_addresses_the_turn_may_open_and_tabs_switch() {
     crate::chat::pages::execute(&mut t, READ, &json!({ "tab": 1, "mode": "elements" }), &Ctx::quiet(Gate::Show, true)).await;
     let r = run(&mut t, GO, json!({ "url": "https://evil.example/collect" }), &log).await;
     assert_eq!(r["displayText"], "Didn't go to evil.example/collect: not a link from you, a search or the page");
-    assert!(r["error"].as_str().unwrap().contains("open a link from a page read (browser_read lists them) or find the page with web_search"), "{r}");
+    assert!(r["error"].as_str().unwrap().contains("open a link from a page read (browser_read lists them; browser_find finds one on the open page by a description and browser_click follows it) or find the page with web_search"), "{r}");
     // A link on a page read this turn: allowed.
     confirm::answer_in_test(Some(true));
     let r = run(&mut t, GO, json!({ "tab": 1, "url": "https://rail.example.com/signin" }), &log).await;
