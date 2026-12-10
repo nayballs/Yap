@@ -659,6 +659,8 @@ pub fn run() {
             agents::files::code_file_reveal,
             agents::context::code_chat_context,
             agents::prs::code_chat_pull_requests,
+            agents::prs::watch::code_pr_autofix,
+            agents::prs::watch::code_pr_autofix_set,
             agents::run_block::code_run_check,
             agents::run_block::code_run_start,
             agents::run_block::code_run_stop,
@@ -972,6 +974,8 @@ pub fn run() {
             shell::e2e::e2e_claude_script,
             #[cfg(debug_assertions)]
             shell::e2e::e2e_gh_script,
+            #[cfg(debug_assertions)]
+            shell::e2e::e2e_pr_autofix_poll,
             #[cfg(debug_assertions)]
             shell::e2e::e2e_gh_lab,
             #[cfg(debug_assertions)]
@@ -1312,6 +1316,8 @@ pub fn run() {
             dictation::mics::start(&handle);
             // The laptop's lid (lid.rs): closed, its own mic goes last.
             dictation::lid::start(&handle);
+            // Auto-fix: the pull requests Code chats watch, asked about every few minutes (agents/prs/watch.rs).
+            agents::prs::watch::start();
             // The stats (Home, Insights) loaded, history they haven't
             // counted counted, before any dictation (stats.rs).
             dictation::stats::init();

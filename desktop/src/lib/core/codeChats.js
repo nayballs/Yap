@@ -107,31 +107,41 @@ export function nestSideChats(items, startedBy = {}) {
   return out;
 }
 
+/** Each kind of message from outside the person, and its blocks' tag. */
+const LINKED_TAGS = { chatBrief: 'chat-brief', chatEvent: 'chat-event', prEvent: 'pr-event' };
+
 /**
  * **A message from other Code chats, in parts** (agents/linked.rs): a side
  * chat's brief (`kind: "chatBrief"`) or what other chats sent as a turn
  * (`"chatEvent"`): each block's sender (`from`, its `title` as it was),
  * `kind` ("brief", "report", "message"), a report's `status` and its words,
- * without Yap's note to the model after them. `null` for any other message.
- * Pure.
+ * without Yap's note to the model after them. GitHub's news about the chat's
+ * pull request (`"prEvent"`, Auto-fix: agents/prs/watch.rs): `github: true`,
+ * `from` null, its pull request as `title`, its `url`, `kind` "checks",
+ * "conflict" or "comments". `null` for any other message. Pure.
  */
 export function linkedBlocks(m) {
-  if (m?.kind !== 'chatBrief' && m?.kind !== 'chatEvent') return null;
-  const tag = m.kind === 'chatBrief' ? 'chat-brief' : 'chat-event';
+  const tag = LINKED_TAGS[m?.kind];
+  if (!tag) return null;
   const re = new RegExp(`<${tag} ([^>]*)>\\n?([\\s\\S]*?)\\n?</${tag}>`, 'g');
   const attr = (head, k) => {
     const v = new RegExp(`${k}="([^"]*)"`).exec(head)?.[1] ?? '';
     return v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
   };
+  const words = (body) => body.replace(/<\\\/(chat|pr)-/g, '</$1-').trim();
   const out = [];
   for (const [, head, body] of String(m.text || '').matchAll(re)) {
+    if (m.kind === 'prEvent') {
+      out.push({ from: null, github: true, title: attr(head, 'pr'), url: attr(head, 'url'), kind: attr(head, 'kind') || 'comments', status: '', text: words(body) });
+      continue;
+    }
     const from = Number(attr(head, 'from'));
     out.push({
       from: Number.isFinite(from) ? from : null,
       title: attr(head, 'title'),
       kind: m.kind === 'chatBrief' ? 'brief' : attr(head, 'kind') || 'message',
       status: attr(head, 'status'),
-      text: body.replace(/<\\\/chat-/g, '</chat-').trim(),
+      text: words(body),
     });
   }
   return out;

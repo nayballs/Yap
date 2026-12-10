@@ -1031,7 +1031,12 @@
   side chat's own git worktree: the chat, where it works, the worktree's folder,
   its branch, what it was cut from (a branch and its commit) and its workspace.
   The worktrees themselves are folders in the person's repository
-  (`.claude/worktrees/<name>`): they stay when this file goes. Files of
+  (`.claude/worktrees/<name>`): they stay when this file goes.
+  `%APPDATA%/yap/pr_watch.json` (`agents/prs/watch.rs`, 10 Dec 2026) — Auto-fix:
+  the pull requests Code chats watch (the chat, `owner/repo` and number, its
+  link and title, when it was switched on, the person's GitHub login, what
+  Claude was last told — the commit and failing checks, a conflict, the
+  comments read — and why a watch ended). Files of
   their own, never fields in chats.json (an older Yap drops fields it doesn't
   know). All of them go with **Yap Code** in Delete some of your data (running agents
   stopped first; the files the agents changed stay) and come in Download your

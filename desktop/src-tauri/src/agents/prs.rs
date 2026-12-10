@@ -42,6 +42,7 @@ use crate::ai::claude_code::cli::{self, Place, Program};
 pub mod fake;
 #[cfg(debug_assertions)]
 pub mod lab;
+pub mod watch;
 
 /// How long `gh` may take.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -351,7 +352,7 @@ fn debug_override() -> Option<Program> {
 }
 
 /// The person's `gh`, if it's on this PC (a test run: only its stand-in).
-fn find() -> Option<Program> {
+pub(super) fn find() -> Option<Program> {
     #[cfg(debug_assertions)]
     if let Some(p) = debug_override() {
         return Some(p);
@@ -364,7 +365,7 @@ fn find() -> Option<Program> {
 
 /// `gh`'s environment: Yap's, with its prompts, pager, colours and update
 /// notices off and git never asking for a password.
-fn gh_env() -> Vec<(OsString, OsString)> {
+pub(super) fn gh_env() -> Vec<(OsString, OsString)> {
     const SET: [(&str, &str); 7] = [("GH_PROMPT_DISABLED", "1"), ("GH_NO_UPDATE_NOTIFIER", "1"), ("GH_NO_EXTENSION_UPDATE_NOTIFIER", "1"), ("GH_SPINNER_DISABLED", "1"), ("GH_PAGER", ""), ("NO_COLOR", "1"), ("GIT_TERMINAL_PROMPT", "0")];
     let mut env: Vec<(OsString, OsString)> = std::env::vars_os().filter(|(k, _)| !SET.iter().any(|(s, _)| k.to_string_lossy().eq_ignore_ascii_case(s))).collect();
     env.extend(SET.iter().map(|(k, v)| (OsString::from(k), OsString::from(v))));

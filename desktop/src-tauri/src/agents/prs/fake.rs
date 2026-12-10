@@ -7,6 +7,9 @@
 //! `code` (its exit code, 0 by default), `sleep_ms` (a slow `gh`), and
 //! `dump` (a file it appends `{"args":[…],"cwd":…,"prompts":…}` to: what it
 //! was started with, `prompts` whether `GH_PROMPT_DISABLED` was missing).
+//! `by` (a list): the first entry whose `when` words are each in one of its
+//! arguments answers instead (its own `stdout`, `stderr`, `code`), so one
+//! script plays `gh pr list`, `gh pr view` and `gh api` (Auto-fix).
 
 use std::io::Write;
 
@@ -35,6 +38,9 @@ pub fn main(args: Vec<String>) -> i32 {
             let _ = writeln!(f, "{line}");
         }
     }
+    // The answer for these arguments: the first `by` entry whose words are all in them, else the script's own.
+    let matches = |e: &&Value| e.get("when").and_then(Value::as_array).is_some_and(|w| w.iter().filter_map(Value::as_str).all(|word| gh_args.iter().any(|a| a.contains(word))));
+    let script = script.get("by").and_then(Value::as_array).and_then(|by| by.iter().find(matches)).cloned().unwrap_or(script);
     if let Some(ms) = script.get("sleep_ms").and_then(Value::as_u64) {
         std::thread::sleep(std::time::Duration::from_millis(ms.min(60_000)));
     }

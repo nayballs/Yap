@@ -298,6 +298,7 @@ One folder per area (an area's `<area>.rs` lists its modules); a big module's pa
 - `agents/changes.rs` — files a turn's commands made or changed (a script, `npm`, a formatter), for Outputs and Files changed: the workspace before and after (`git status`, else a capped walk), only what changed while a command ran; nothing copied (Rewind leaves a command's changes, as the Claude app).
 - `agents/context.rs` — the summary's Context broken down: Claude Code's own `/context` for the chat's session (`--resume … --no-session-persistence`: never written into it, no turn, no cost; never while it works), its `context_usage` read, the markdown the fallback, else the one number.
 - `agents/prs.rs` (+ `prs/fake.rs`) — the summary's Changes: the branch's pull requests from the person's own `gh` (no token of Yap's; a quiet line without `gh`, a sign-in or a remote), checks in GitHub's words (each one's latest run; cancelled, skipped, neutral never failing); `yap.exe fake-gh` the tests' stand-in.
+- `agents/prs/watch.rs` — Auto-fix (10 Dec 2026, the Claude app's): an open pull request's switch in the summary; while Yap runs its `gh` asks every 3 minutes, and a failing check, a conflict or someone else's new comment wakes the chat's Claude once (`linked::from_github`: idle only, its own Mode, framed as GitHub's, never merge); ends merged, closed or after a week; `pr_watch.json`.
 - `agents/files.rs` — a Code chat's paths as links to its files (`code_files_check`): only files in its own workspace, resolved from the conversation in Rust (`..`, device paths and links out refused after `canonicalize`); the read-only file view, Open in editor (never a file's default app), the summary's Environment (branch, worktree from `.git`).
 - `agents/run_block.rs` — ▶ Run on a one-line shell block of a Code chat's answer: run in its workspace by Yap itself (not the session), asked first but in Bypass (refused unasked), Git Bash / PowerShell / cmd, output to the Runs tab (`yap-code-run`), never outliving Yap.
 - `agents/output.rs` — what a command printed, its start and its end, for its row in the thread; in the agent's own log, never sent to a phone.
@@ -529,7 +530,7 @@ Everything lives in `%APPDATA%/yap/` (portable: `<exe>/Data/`); what each holds:
 `memory.json`, `writing_samples.json`, `chat_styles.json`, `projects.json` (+ `projects/`), `chat-images/` (+ `thumbs/`), `code-shots/`, `chat-files/`, `chat_attachments.json`, `connections.json`,
 `quieted_apps.json`, `stt_speed.json`, `recent-audio/`, `meeting-audio/` (+ `cuts.json`),
 `search-index/`, `link_devices.json`, `link/`, `claude_sessions.json`, `claude/`,
-`agents.json`, `agents/`, `workspaces.json`, `code_menu.json`, `code_links.json`, `code_worktrees.json`, `remote_control.json`, `connectors.json`,
+`agents.json`, `agents/`, `workspaces.json`, `code_menu.json`, `code_links.json`, `code_worktrees.json`, `pr_watch.json`, `remote_control.json`, `connectors.json`,
 `connector_tools.json`, `connector_chats.json`, `connectors/`, `icons/`, `logs/`.
 
 Every JSON store writes atomically and quarantines a corrupt file instead of crashing —
