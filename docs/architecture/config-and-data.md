@@ -1026,7 +1026,12 @@
   chats a chat's Claude proposed (`proposals`: their cards, started or
   dismissed) and what waits to go to a chat's Claude (`inbox`: a side chat's
   report, another chat's message). The messages themselves are the chats' own
-  in chats.json (`kind` `chatBrief`, `chatEvent`). Files of
+  in chats.json (`kind` `chatBrief`, `chatEvent`).
+  `%APPDATA%/yap/code_worktrees.json` (`agents/worktrees.rs`, 10 Dec 2026) — each
+  side chat's own git worktree: the chat, where it works, the worktree's folder,
+  its branch, what it was cut from (a branch and its commit) and its workspace.
+  The worktrees themselves are folders in the person's repository
+  (`.claude/worktrees/<name>`): they stay when this file goes. Files of
   their own, never fields in chats.json (an older Yap drops fields it doesn't
   know). All of them go with **Yap Code** in Delete some of your data (running agents
   stopped first; the files the agents changed stay) and come in Download your

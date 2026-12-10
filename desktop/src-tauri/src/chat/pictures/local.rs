@@ -107,6 +107,8 @@ impl Places {
     pub fn of(ctx: &Context) -> Places {
         let code = ctx.conversation.and_then(crate::agents::store::code_chat_of).map(|c| c.path).filter(|p| !p.trim().is_empty());
         let mut roots: Vec<String> = code.iter().cloned().collect();
+        // (A side chat's own worktree: agents/worktrees.rs.)
+        roots.extend(ctx.conversation.and_then(crate::agents::worktrees::of).map(|k| k.path));
         roots.extend(crate::agents::workspaces::list().into_iter().map(|f| f.path));
         let files: Vec<String> = ctx
             .conversation

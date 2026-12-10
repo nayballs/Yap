@@ -474,7 +474,7 @@ enum GitErr {
     TimedOut,
 }
 
-fn git_command(git: &Program, dir: &Path, args: &[&str]) -> Option<std::process::Command> {
+pub(crate) fn git_command(git: &Program, dir: &Path, args: &[&str]) -> Option<std::process::Command> {
     let mut all = vec!["-c".to_string(), "core.fsmonitor=false".to_string()];
     all.extend(args.iter().map(|a| a.to_string()));
     let mut cmd = git.command(&all).ok()?;
@@ -483,7 +483,7 @@ fn git_command(git: &Program, dir: &Path, args: &[&str]) -> Option<std::process:
 }
 
 /// Waits for `child` until `until`: its exit code, or `None` (killed).
-fn wait_until(child: &mut std::process::Child, until: Instant) -> Option<Option<i32>> {
+pub(crate) fn wait_until(child: &mut std::process::Child, until: Instant) -> Option<Option<i32>> {
     loop {
         match child.try_wait() {
             Ok(Some(s)) => return Some(s.code()),

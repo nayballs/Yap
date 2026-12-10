@@ -374,6 +374,8 @@ pub struct Inputs {
     /// Which Code chat started which, the side chats proposed and what waits
     /// to go to a chat (`agents/linked.rs`), when any.
     pub code_links: Option<Value>,
+    /// Side chats' own worktrees: where each is and its branch (`agents/worktrees.rs`), when any.
+    pub code_worktrees: Option<Value>,
     pub agent_logs: Vec<(String, String)>,
     /// About you's lines for Memory's You.md.
     pub about: Vec<(&'static str, String)>,
@@ -417,7 +419,7 @@ the day Yap had them, when you gave any (kept on this PC only: Yap never sent th
 - memory/: what Yap remembers about you, as Markdown, and memory.json.\n\
 - agents/: Yap Code's agents, the tasks Chat handed to Claude Code (agents.json), the workspaces they may work in (workspaces.json), \
 the folders each Code chat added and the servers it switched off (code_chats.json, when any), \
-which Code chat started which side chat (code_links.json, when any) \
+which Code chat started which side chat (code_links.json, when any), the worktrees side chats work in (code_worktrees.json, when any) \
 and each agent's log (<id>.log.jsonl), with the pictures its steps read or took (<id>.pictures/). \
 Not the backups: they're copies of your own files.\n\
 - dictionary/dictionary.csv: your corrections and snippets, as the Dictionary's Export writes them \
@@ -525,6 +527,9 @@ screenshots/: Chat's screenshots (PNG).\n"
     }
     if let Some(links) = &i.code_links {
         files.push(("agents/code_links.json".into(), pretty(links)));
+    }
+    if let Some(trees) = &i.code_worktrees {
+        files.push(("agents/code_worktrees.json".into(), pretty(trees)));
     }
     for (id, log) in &i.agent_logs {
         files.push((format!("agents/{}.log.jsonl", file_stem(id)), log.clone().into_bytes()));
@@ -793,6 +798,7 @@ fn inputs(audio: bool) -> Inputs {
         workspaces: serde_json::to_value(crate::agents::workspaces::list()).unwrap_or(Value::Null),
         code_chat_choices: crate::agents::menu::export(),
         code_links: crate::agents::linked::snapshot(),
+        code_worktrees: crate::agents::worktrees::snapshot(),
         agent_logs: crate::agents::store::list()
             .iter()
             .filter_map(|j| crate::agents::store::log_path(&j.id).and_then(|p| std::fs::read_to_string(p).ok()).map(|l| (j.id.clone(), l)))
@@ -1050,6 +1056,7 @@ mod tests {
             workspaces: json!([{ "name": "garden-planner", "path": "D:\\Projects\\garden-planner" }]),
             code_chat_choices: json!({ "3": { "folders": ["D:\\Shared\\seeds"], "serversOff": ["issue-tracker"] } }),
             code_links: Some(json!({ "started": [{ "chat": 4, "by": 3, "ts": 1_790_000_200u64 }], "proposals": [], "inbox": [] })),
+            code_worktrees: None,
             agent_logs: vec![("ab12".into(), "{\"id\":\"ab12\",\"status\":\"running\",\"step\":\"Reading README.md\"}\n".into())],
             about: vec![("Name", "Robin Example".into())],
             dictionary: cfg.dictionary.clone(),
