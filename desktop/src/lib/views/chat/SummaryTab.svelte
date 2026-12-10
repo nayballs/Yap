@@ -13,7 +13,10 @@
   //   cancelled, never failing; "8 of 10 passed"; every state on hover:
   //   contextBreakdown.js `prChecks`); a click opens it in their browser, a
   //   merged one's Archive archives this chat; a quiet line when there's no
-  //   `gh`, no sign-in or no GitHub remote, no section without git;
+  //   `gh`, no sign-in or no GitHub remote, no section without git; an open
+  //   one's **Auto-fix** switch (agents/prs/watch.rs, the Claude app's):
+  //   while Yap runs, a failing check, a conflict or a new comment wakes the
+  //   chat's Claude to fix it;
   // - **Context**: broken down by category from Claude Code's own `/context`
   //   for the chat's session (agents/context.rs `code_chat_context`,
   //   contextBreakdown.js: "16% used · 156k / 1M", a bar by category, the
@@ -50,7 +53,7 @@
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte';
   import OutputsList from './OutputsList.svelte';
   import { outputMenuItems, outputPath, outputRefs } from './outputsOpen.js';
-  import { contextView, fmtTokens, CATEGORY_TIPS, PR_STATE, PR_CHECKS, prChecks, prsNote } from './contextBreakdown.js';
+  import { contextView, fmtTokens, CATEGORY_TIPS, PR_STATE, PR_CHECKS, prChecks, prsNote, autofixOf, autofixOn, autofixNote, AUTOFIX_TIP } from './contextBreakdown.js';
   import { REMOTE_ASK, remoteStatus, remoteOn, toggleRemote, remoteOnEverywhere } from './remoteControl.js';
 
   /** `doc`: the panel's state; `conversationId`: the Code chat (null: a new one); `workspace`: its folder's path; `messages`: its thread. */
@@ -65,6 +68,8 @@
   let breakdown = $state(null);
   /** The branch's pull requests (agents/prs.rs `Prs`), or null until read. */
   let prs = $state(null);
+  /** The pull requests Auto-fix watches for this chat (agents/prs/watch.rs `Watch`). */
+  let autofix = $state([]);
   /** The workspace's Remote Control (`link_remote_status`), or null. */
   let remote = $state(null);
   let askingRemote = $state(false);
@@ -75,8 +80,13 @@
     const t = setInterval(() => (now = Date.now() / 1000), 1000);
     let un = null;
     let unMenu = null;
+    let unFix = null;
     let gone = false;
     listen('yap-link-changed', () => loadRemote()).then((u) => (gone ? u() : (un = u)));
+    // Auto-fix switched, told Claude something, or ended (agents/prs/watch.rs): the pull requests and its rows read again.
+    listen('yap-pr-autofix', (e) => {
+      if (e.payload?.conversation === conversationId) loadPrs(true);
+    }).then((u) => (gone ? u() : (unFix = u)));
     // The + menu's Add folder (agents/menu.rs): its folders read again.
     listen('yap-code-menu', (e) => {
       const p = e.payload || {};
@@ -87,8 +97,35 @@
       clearInterval(t);
       un?.();
       unMenu?.();
+      unFix?.();
     };
   });
+
+  /** The chat's Auto-fix watches. */
+  async function loadAutofix() {
+    const conv = conversationId;
+    if (conv == null) {
+      autofix = [];
+      return;
+    }
+    let got = [];
+    try {
+      got = await invoke('code_pr_autofix', { conversation: conv });
+    } catch {
+      got = [];
+    }
+    if (conv === conversationId) autofix = got ?? [];
+  }
+
+  /** The Auto-fix switch on pull request `p`'s row. */
+  async function toggleAutofix(p) {
+    const on = !autofixOn(autofixOf(autofix, p));
+    try {
+      autofix = await invoke('code_pr_autofix_set', { conversation: conversationId, repo: p.repo, number: p.number, url: p.url, title: p.title, on });
+    } catch (e) {
+      toast({ title: `Couldn't switch Auto-fix ${on ? 'on' : 'off'}`, description: String(e?.message ?? e), variant: 'destructive' });
+    }
+  }
 
   /** The chat's added folders, read again (the + menu's Add folder, a × here). */
   async function loadFolders() {
@@ -143,6 +180,7 @@
       got = null;
     }
     if (conv === conversationId && ws === workspace) prs = got;
+    loadAutofix();
   }
 
   async function load() {
@@ -409,6 +447,16 @@
               <button type="button" class="prarchive" data-testid="chat-summary-pr-archive" onclick={() => files.archive(conversationId)} title="Archive this chat: its pull request is merged">Archive</button>
             {/if}
           </div>
+          {@const fix = autofixOf(autofix, p)}
+          {#if conversationId != null && (p.state === 'open' || p.state === 'draft')}
+            <!-- Auto-fix (agents/prs/watch.rs): a failing check, a conflict or a new comment wakes this chat's Claude. -->
+            <div class="srow prfix" data-testid="chat-summary-pr-autofix" data-on={autofixOn(fix)} title={AUTOFIX_TIP}>
+              <span class="sv">Auto-fix <span class="sdim">· {autofixNote(fix)}</span></span>
+              <button type="button" class="switch" role="switch" aria-checked={autofixOn(fix)} aria-label={`Auto-fix for ${p.repo} #${p.number}`} data-testid="chat-summary-pr-autofix-switch" onclick={() => toggleAutofix(p)}><span class="knob" aria-hidden="true"></span></button>
+            </div>
+          {:else if fix?.ended}
+            <p class="snote prfixed" data-testid="chat-summary-pr-autofix-ended">Auto-fix · {autofixNote(fix)}</p>
+          {/if}
         {/each}
         {#if prsLine}
           <p class="snote" data-testid="chat-summary-changes-note">{prsLine}</p>
@@ -1034,6 +1082,12 @@
   .prchecksn {
     color: var(--yap-paper-muted);
     white-space: nowrap;
+  }
+  .prfix {
+    margin: 0 0 4px 30px;
+  }
+  .prfixed {
+    margin: 0 0 4px 30px;
   }
   .prarchive {
     flex: 0 0 auto;

@@ -508,9 +508,9 @@
                  person's before it: its title, as a divider. -->
             {@render chapterDivider(chapterAt.get(`${i}:above`))}
           {/if}
-          {#if m.kind === 'chatBrief' || m.kind === 'chatEvent'}
-            <!-- A side chat's brief, or what other Code chats sent as this turn (agents/linked.rs): theirs, never the
-                 person's bubble; a click on a chat's name opens it. -->
+          {#if m.kind === 'chatBrief' || m.kind === 'chatEvent' || m.kind === 'prEvent'}
+            <!-- A side chat's brief, or what other Code chats sent as this turn (agents/linked.rs), or GitHub's news about
+                 its pull request (Auto-fix): theirs, never the person's bubble; a click on a chat's name opens it. -->
             {#await import('./LinkedMessage.svelte') then { default: LinkedMessage }}
               <LinkedMessage {m} onopen={(id) => chat.selectConversation(id)} />
             {/await}

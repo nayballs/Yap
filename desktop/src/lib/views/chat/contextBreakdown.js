@@ -138,6 +138,37 @@ export function prChecks(p) {
   return { word, detail: passed < total ? `${passed} of ${total} passed` : '', title };
 }
 
+/**
+ * **Auto-fix's watch of pull request `p`** among `watches` (agents/prs/watch.rs `Watch`, the chat's), or null. Pure.
+ */
+export function autofixOf(watches, p) {
+  return (watches ?? []).find((w) => w.number === p?.number && String(w.repo).toLowerCase() === String(p?.repo).toLowerCase()) ?? null;
+}
+
+/** Whether Auto-fix is watching `w` now. Pure. */
+export const autofixOn = (w) => !!w && !w.ended;
+
+/** What Auto-fix does, on its switch's hover. */
+export const AUTOFIX_TIP = "While Yap runs, a failing check, a merge conflict or someone else's new comment on this pull request wakes this chat's Claude to fix it on the branch. It never merges, and stops when the pull request is merged or closed, or after a week.";
+
+/**
+ * **Auto-fix's line on a pull request's row** (10 Dec 2026, the Claude app's Auto-fix): what it does while on, and
+ * why a watch ended. Pure.
+ */
+export function autofixNote(w) {
+  if (autofixOn(w)) return 'Watching checks, conflicts, comments';
+  switch (w?.ended) {
+    case 'merged':
+      return 'Stopped: it was merged';
+    case 'closed':
+      return 'Stopped: it was closed';
+    case 'expired':
+      return 'Stopped after a week';
+    default:
+      return 'Off';
+  }
+}
+
 /** The quiet line for a Changes section with no list (agents/prs.rs `Status`), or null: no section. Pure. */
 export function prsNote(prs) {
   switch (prs?.status) {

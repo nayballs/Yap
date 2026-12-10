@@ -136,6 +136,8 @@ pub fn chat_deleted(conversation: u64) {
     super::shots::chat_deleted(conversation);
     // (Nor be a side chat of another, or its starter: agents/linked.rs.)
     super::linked::chat_deleted(conversation);
+    // (Nor keep a pull request watched for it: Auto-fix, prs/watch.rs.)
+    super::prs::watch::chat_deleted(conversation);
     // (Its own worktree goes when nothing in it changed: worktrees.rs.)
     if super::worktrees::of(conversation).is_some() {
         std::thread::spawn(move || super::worktrees::chat_gone(conversation, true));

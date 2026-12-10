@@ -747,6 +747,18 @@ pub fn e2e_claude_script(script: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Test mode only: **every pull request Auto-fix watches, looked at now**
+/// (`agents/prs/watch.rs`: a test run never polls by itself). How many
+/// pieces of news went to the chats' Claude.
+#[cfg(debug_assertions)]
+#[tauri::command]
+pub async fn e2e_pr_autofix_poll() -> Result<usize, String> {
+    if !active() {
+        return Err("Only in e2e test mode".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(|| crate::agents::prs::watch::poll(true)).await.map_err(|e| e.to_string())
+}
+
 /// Test mode only: **GitHub's `gh` from now on** — `yap.exe fake-gh
 /// <script>` answering from `script` (a JSON file: `agents/prs/fake.rs`), or
 /// none again (`null`: no `gh` on this PC). A test run never reaches the

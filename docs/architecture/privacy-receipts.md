@@ -32,7 +32,11 @@ requests to Yap's own endpoint on 127.0.0.1 (`integrations/claude_live.rs`).
 pull requests by running the person's own GitHub CLI in the workspace
 (`gh pr list`, `agents/prs.rs`), on their own sign-in. The request to GitHub is
 `gh`'s, as Claude Code's are Claude Code's: Yap has no GitHub sign-in or token
-of its own and passes none, so it isn't in the list either. (The summary's
+of its own and passes none, so it isn't in the list either. The same for
+**Auto-fix** (2026-12-10, `agents/prs/watch.rs`): a pull request it watches
+is asked about every few minutes while Yap runs (`gh pr view`, `gh api` for
+its comments on lines and, once, the person's login), only once the person
+switched it on, and never after it ends. (The summary's
 `/context`, `agents/context.rs`, is Claude Code answering itself: no request
 at all.)
 

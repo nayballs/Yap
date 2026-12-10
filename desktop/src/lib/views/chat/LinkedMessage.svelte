@@ -5,12 +5,15 @@
   // this chat's Claude as its next turn — a side chat's report at the end of a
   // turn this chat began, or a message. Never drawn as the person's bubble:
   // the person didn't say it. Each names the chat it came from (a click opens
-  // it); a long one is folded.
+  // it); a long one is folded. GitHub's news about the chat's pull request
+  // (Auto-fix: agents/prs/watch.rs, 10 Dec 2026) the same way: what it is,
+  // the pull request (a click opens it in the browser), the words.
   import { renderMarkdown } from '../../core/markdown.js';
+  import { openExternalLink } from '../../core/externalLinks.js';
   import { linkedBlocks } from '../../core/codeChats.js';
   import { markdownVisuals } from '../../ui/markdownVisuals.js';
 
-  /** `m`: the message (`kind` "chatBrief" or "chatEvent"); `onopen(chatId)`: opens the chat a block came from. */
+  /** `m`: the message (`kind` "chatBrief", "chatEvent" or "prEvent"); `onopen(chatId)`: opens the chat a block came from. */
   let { m, onopen } = $props();
 
   const blocks = $derived(linkedBlocks(m) ?? []);
@@ -21,6 +24,7 @@
   const long = (t) => t.length > LONG || t.split('\n').length > LINES;
 
   function label(b) {
+    if (b.github) return b.kind === 'checks' ? 'Checks failing on' : b.kind === 'conflict' ? 'Merge conflict on' : 'New on';
     if (b.kind === 'brief') return 'Brief from';
     if (b.kind === 'report') return 'Reply from';
     return 'Message from';
@@ -34,14 +38,18 @@
     <div class="lblock" data-testid="chat-linked-block" data-from={b.from} data-block={b.kind}>
       <div class="lhead">
         <svg class="licon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          {#if b.kind === 'report'}
+          {#if b.github}
+            <circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="19" r="2" /><path d="M6 7v10M18 17V9a3 3 0 0 0-3-3h-4M13 3.5 10.5 6 13 8.5" />
+          {:else if b.kind === 'report'}
             <path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
           {:else}
             <path d="M6 4v8a4 4 0 0 0 4 4h8" /><path d="m15 13 3 3-3 3" />
           {/if}
         </svg>
         <span class="lwhat">{label(b)}</span>
-        {#if b.from != null}
+        {#if b.github}
+          <button type="button" class="lchat" title="Open this pull request in your browser" onclick={() => b.url && openExternalLink(b.url)} data-testid="chat-linked-pr">{b.title || 'the pull request'}</button>
+        {:else if b.from != null}
           <button type="button" class="lchat" title="Open this chat" onclick={() => onopen?.(b.from)} data-testid="chat-linked-open">{b.title || `Chat ${b.from}`}</button>
         {:else}
           <span class="lchat plain">{b.title || 'another chat'}</span>

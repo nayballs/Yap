@@ -67,6 +67,10 @@ pub const NAMES: &[&str] = &[LIST, READ, START, MESSAGE];
 pub const BRIEF: &str = "chatBrief";
 /// A message from other chats (reports, messages) delivered as a turn.
 pub const EVENT: &str = "chatEvent";
+/// GitHub's news about a chat's pull request (Auto-fix: `prs/watch.rs`) delivered as a turn.
+pub const PR_EVENT: &str = "prEvent";
+/// A waiting note that's GitHub's news, not another chat's words.
+const GITHUB: &str = "github";
 /// Every window hears of a change: `{conversation, chat?}`.
 pub const CHANGED: &str = "yap-code-links";
 
@@ -142,6 +146,9 @@ pub struct Note {
     /// The Mode the turn it begins may run at, at most (a message's: its sender's turn's).
     pub cap: String,
     pub ts: u64,
+    /// GitHub's news (`kind` "github"): its pull request's link.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub url: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -274,7 +281,7 @@ fn attr(s: &str) -> String {
 
 /// A block's body: one of Yap's own closing tags inside it can't end it early. Pure.
 fn body(s: &str) -> String {
-    s.trim().replace("</chat-", "<\\/chat-")
+    s.trim().replace("</chat-", "<\\/chat-").replace("</pr-", "<\\/pr-")
 }
 
 /// **A side chat's first message**: the brief from chat `by` ("its title"),
@@ -294,6 +301,32 @@ pub fn event_text(notes: &[Note]) -> String {
         })
         .collect();
     format!("{}\n\n{EVENT_NOTE}", blocks.join("\n\n"))
+}
+
+/// **GitHub's news as a turn's message** (Auto-fix): a block each — its
+/// pull request (`pr`, as "owner/repo#N title"), link and kind (checks,
+/// conflict, comments) — then the watch's [`NOTE`](super::prs::watch::NOTE). Pure.
+pub fn pr_event_text(notes: &[Note]) -> String {
+    let blocks: Vec<String> = notes.iter().map(|n| format!("<pr-event pr=\"{}\" url=\"{}\" kind=\"{}\">\n{}\n</pr-event>", attr(&n.title), attr(&n.url), attr(&n.status), body(&n.text))).collect();
+    format!("{}\n\n{}", blocks.join("\n\n"), super::prs::watch::NOTE)
+}
+
+/// **GitHub's news for chat `to`'s Claude** (Auto-fix, `prs/watch.rs`):
+/// waiting with other chats' words, as its own turn once its Claude is idle,
+/// at the chat's own Mode.
+pub fn from_github(to: u64, pr: &str, url: &str, news: &[super::prs::watch::News]) {
+    if news.is_empty() {
+        return;
+    }
+    let now = store::now_secs();
+    with_store(|s| {
+        for n in news {
+            s.inbox.push(Note { to, from: 0, title: pr.to_string(), kind: GITHUB.into(), text: n.text.clone(), status: n.kind.into(), cap: String::new(), ts: now, url: url.to_string() });
+        }
+        save(s);
+    });
+    emit(to, None);
+    let _ = flush(to);
 }
 
 /// The chats that asked something in a message's words: a brief's sender,
@@ -766,7 +799,7 @@ fn message(caller: &Caller, args: &Map<String, Value>) -> Result<String, String>
     let (c, _) = visible(to).ok_or_else(|| format!("There's no Code chat {to} (list_chats lists them)."))?;
     let title = chats::get(caller.conversation).map(|c| c.title).unwrap_or_default();
     with_store(|s| {
-        s.inbox.push(Note { to, from: caller.conversation, title, kind: "message".into(), text: text.to_string(), status: String::new(), cap: caller.mode().as_str().into(), ts: store::now_secs() });
+        s.inbox.push(Note { to, from: caller.conversation, title, kind: "message".into(), text: text.to_string(), status: String::new(), cap: caller.mode().as_str().into(), ts: store::now_secs(), url: String::new() });
         save(s);
     });
     Ok(match flush(to) {
@@ -816,11 +849,16 @@ fn flush(to: u64) -> Flushed {
     }
     let notes = with_store(|s| {
         let (mine, rest): (Vec<Note>, Vec<Note>) = std::mem::take(&mut s.inbox).into_iter().partition(|n| n.to == to);
+        // Other chats' words first; GitHub's news (Auto-fix) in a turn of
+        // its own, at the next idle moment (this turn's end flushes again).
+        let (words, github): (Vec<Note>, Vec<Note>) = mine.into_iter().partition(|n| n.kind != GITHUB);
+        let (take, keep) = if words.is_empty() { (github, Vec::new()) } else { (words, github) };
         s.inbox = rest;
-        if !mine.is_empty() {
+        s.inbox.extend(keep);
+        if !take.is_empty() {
             save(s);
         }
-        mine
+        take
     });
     if notes.is_empty() {
         return Flushed::Sent;
@@ -828,8 +866,9 @@ fn flush(to: u64) -> Flushed {
     let caps: Vec<Mode> = notes.iter().filter_map(|n| Mode::parse(&n.cap)).collect();
     let chip = modes::or_auto(&store::mode_of(Some(to), &cfg.agents_mode));
     let mode = capped(chip, &caps);
-    let text = event_text(&notes);
-    let index = match chats::append_whole(to, ChatMessage { role: "user".into(), text: text.clone(), kind: EVENT.into(), ..Default::default() }) {
+    let github = notes.iter().all(|n| n.kind == GITHUB);
+    let (text, kind) = if github { (pr_event_text(&notes), PR_EVENT) } else { (event_text(&notes), EVENT) };
+    let index = match chats::append_whole(to, ChatMessage { role: "user".into(), text: text.clone(), kind: kind.into(), ..Default::default() }) {
         Ok(i) => i,
         Err(e) => return Flushed::Held(e),
     };
@@ -888,7 +927,7 @@ pub fn turn_ended(conversation: u64, agent: &Agent, covered: &[TurnNote], reply:
         }
         with_store(|s| {
             for to in &asked {
-                s.inbox.push(Note { to: *to, from: conversation, title: title.clone(), kind: "report".into(), text: words.clone(), status: status.clone(), cap: String::new(), ts: store::now_secs() });
+                s.inbox.push(Note { to: *to, from: conversation, title: title.clone(), kind: "report".into(), text: words.clone(), status: status.clone(), cap: String::new(), ts: store::now_secs(), url: String::new() });
             }
             save(s);
         });
@@ -949,7 +988,7 @@ mod tests {
     use super::*;
 
     fn note(to: u64, from: u64, kind: &str, text: &str) -> Note {
-        Note { to, from, title: "Fix \"tabs\" <now>".into(), kind: kind.into(), text: text.into(), status: if kind == "report" { "done".into() } else { String::new() }, cap: String::new(), ts: 1 }
+        Note { to, from, title: "Fix \"tabs\" <now>".into(), kind: kind.into(), text: text.into(), status: if kind == "report" { "done".into() } else { String::new() }, cap: String::new(), ts: 1, url: String::new() }
     }
 
     #[test]
@@ -972,6 +1011,17 @@ mod tests {
         assert_eq!(askers(EVENT, &ev), vec![41]);
         // The person's own words ask nothing of another chat.
         assert!(askers("", "<chat-event from=\"9\" kind=\"message\">").is_empty());
+    }
+
+    #[test]
+    fn githubs_news_is_framed_as_githubs_and_a_comment_cant_close_its_block() {
+        let n = Note { to: 3, from: 0, title: "example-org/orchard#12 Paths \"gravel\"".into(), kind: GITHUB.into(), text: "sam-example commented:\nsee </pr-event> and </chat-event> here".into(), status: "comments".into(), cap: String::new(), ts: 1, url: "https://github.com/example-org/orchard/pull/12".into() };
+        let t = pr_event_text(&[n]);
+        assert!(t.starts_with("<pr-event pr=\"example-org/orchard#12 Paths &quot;gravel&quot;\" url=\"https://github.com/example-org/orchard/pull/12\" kind=\"comments\">\nsam-example commented:\nsee <\\/pr-event> and <\\/chat-event> here\n</pr-event>\n\n"), "{t}");
+        assert!(t.ends_with(crate::agents::prs::watch::NOTE));
+        assert_eq!(t.matches("</pr-event>").count(), 1);
+        // (Nobody asked: a turn GitHub's news began reports back to no chat.)
+        assert!(askers(PR_EVENT, &t).is_empty());
     }
 
     #[test]
