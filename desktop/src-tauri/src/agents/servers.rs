@@ -492,11 +492,12 @@ pub fn running_origin(url: &str) -> bool {
     })
 }
 
-/// A workspace Yap knows (its Code chats' folders): the only places a
-/// server starts.
+/// A workspace Yap knows (its Code chats' folders), or a side chat's own
+/// worktree of one (`worktrees.rs`): the only places a server starts.
 pub fn known_workspace(path: &str) -> Option<PathBuf> {
     let p = crate::agents::workspaces::norm(path);
-    crate::agents::workspaces::list().into_iter().find(|f| crate::agents::workspaces::norm(&f.path) == p).map(|f| PathBuf::from(f.path))
+    let known = crate::agents::workspaces::list().into_iter().find(|f| crate::agents::workspaces::norm(&f.path) == p).map(|f| PathBuf::from(f.path));
+    known.or_else(|| crate::agents::worktrees::workspace_of(path).map(|_| PathBuf::from(path.trim())))
 }
 
 /// **Start** workspace `workspace`'s server `name` (running already: that

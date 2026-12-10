@@ -20,6 +20,7 @@
 // message asks for (`_if_text`). No one's real Claude Code, account or files.
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { test as base, expect, openView, setConfig, jsonLines } from './support/fixtures.js';
 import { fakeClaude, planConfig } from './support/claude-plan.js';
 import { RUNS } from './support/yap.js';
@@ -30,6 +31,9 @@ import { workSummary, stepKind } from '../src/lib/core/agents.js';
 const HERE = path.join(RUNS, 'code-chats-linked-spec');
 const SCRIPTS = path.join(HERE, 'scripts');
 const GARDEN = path.join(HERE, 'folders', 'garden-planner');
+/** A workspace that's a Git repository: a side chat there gets a worktree and branch of its own. */
+const ORCHARD = path.join(HERE, 'folders', 'orchard');
+const git = (dir, ...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' }).trim();
 const ARGS = path.join(HERE, 'args.jsonl');
 const TOOLS = path.join(HERE, 'tools.jsonl');
 
@@ -280,6 +284,61 @@ test("a Code chat's Claude starts a side chat: under it in the list, working fro
   await expect.poll(() => main.evaluate(() => document.documentElement.dataset.yapTheme)).toBe('dark');
   await shot(main, '03b-its-answer-back-dark');
   await setConfig(yap, main, { theme: 'light' });
+});
+
+test('a side chat in a Git workspace works in a worktree and branch of its own beside its starter, and an unchanged one goes with it', async ({ yap, main, shot }) => {
+  fs.rmSync(ORCHARD, { recursive: true, force: true });
+  fs.mkdirSync(ORCHARD, { recursive: true });
+  fs.writeFileSync(path.join(ORCHARD, 'trees.md'), 'Row 1: apples\n');
+  git(ORCHARD, 'init', '-q', '-b', 'main');
+  git(ORCHARD, 'config', 'core.autocrlf', 'false');
+  git(ORCHARD, 'add', '-A');
+  git(ORCHARD, 'commit', '-q', '-m', 'start');
+  const start = git(ORCHARD, 'rev-parse', 'HEAD');
+  if (!(await yap.invoke('workspaces_list')).some((f) => f.name === 'orchard')) await yap.invoke('workspaces_add', { path: ORCHARD });
+  await script(yap, lines(), 'worktree');
+  await openView(main, 'Chat');
+  await newCodeChat(main, 'orchard');
+  await send(main, `${LEAD}Start a side chat to run the tests.`);
+  await expect.poll(() => dumpOf('start_chat').length, { timeout: 30_000 }).toBeGreaterThan(0);
+  // (The chat in the orchard that no chat started.)
+  const listing = await yap.invoke('code_chats_list');
+  const parent = Number(Object.entries(listing.chats).find(([id, f]) => f.name === 'orchard' && !listing.startedBy[id])[0]);
+  const [started] = dumpOf('start_chat');
+  // Its own worktree and branch, cut from the commit the starter's folder is at: it runs alongside.
+  const said = textOf(started);
+  expect(said).toMatch(/^Started side chat \d+ "Run the garden tests" in orchard\. It works in a worktree of its own at .+ on branch claude\/run-the-garden-tests-[0-9a-f]{6}, cut from main at [0-9a-f]{8} \(your uncommitted changes aren't in it\), so it runs alongside you/);
+  expect(said).not.toContain('starts once your turn ends');
+  const branch = said.match(/on branch (claude\/[^,]+),/)[1];
+  const tree = path.join(ORCHARD, '.claude', 'worktrees', branch.slice('claude/'.length));
+  expect(said).toContain(start.slice(0, 8));
+  const child = await sideChatOf(yap, parent);
+  await turnsEnded(yap, child, 1);
+  // Its Claude ran there, told so in its brief; the starter's ran in the workspace.
+  const runs = jsonLines(ARGS);
+  const sideRun = runs.find((r) => String(r.user_text).includes('<chat-brief'));
+  expect(path.resolve(sideRun.cwd).toLowerCase()).toBe(path.resolve(tree).toLowerCase());
+  expect(path.resolve(runs[0].cwd).toLowerCase()).toBe(path.resolve(ORCHARD).toLowerCase());
+  // (Paths compared as Windows does: case aside.)
+  expect(sideRun.user_text.toLowerCase()).toContain(`You work in a git worktree of your own at ${tree}, on branch ${branch} (cut from main at ${start.slice(0, 8)})`.toLowerCase());
+  expect(git(tree, 'symbolic-ref', '--short', 'HEAD')).toBe(branch);
+  expect(fs.readFileSync(path.join(tree, 'trees.md'), 'utf8')).toBe('Row 1: apples\n');
+  // Kept out of the starter's checkout (this PC's own exclude, never the project's .gitignore).
+  expect(git(ORCHARD, 'status', '--porcelain')).toBe('');
+  expect(fs.existsSync(path.join(ORCHARD, '.gitignore'))).toBe(false);
+  // Its report names the branch.
+  await expect.poll(() => answers(yap, parent), { timeout: 45_000 }).toEqual([STARTED, CARRIED_ON]);
+  const report = (await yap.invoke('chat_get', { id: parent })).messages.find((m) => m.kind === 'chatEvent');
+  expect(linkedBlocks(report)[0].text.toLowerCase()).toBe(`${SIDE_DONE}\n\n(This chat's work is on branch ${branch}, in its own worktree at ${tree}.)`.toLowerCase());
+  // Listed under its starter in the workspace, as any side chat.
+  await expect(row(main, child)).toHaveAttribute('data-side', String(parent));
+  await shot(main, '06-a-side-chat-in-its-own-worktree');
+  // Nothing changed in it: deleted, its worktree and branch go too.
+  await yap.invoke('chat_delete', { id: child });
+  await expect.poll(() => fs.existsSync(tree), { timeout: 20_000, message: 'its worktree gone' }).toBe(false);
+  expect(git(ORCHARD, 'branch', '--list', branch)).toBe('');
+  await yap.invoke('chat_delete', { id: parent });
+  await yap.invoke('workspaces_remove', { name: 'orchard' }).catch(() => {});
 });
 
 test("a side chat Claude suggests is a card: Start makes it under the chat, Dismiss puts it away", async ({ yap, main, shot }) => {
