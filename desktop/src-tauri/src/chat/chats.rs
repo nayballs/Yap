@@ -841,7 +841,7 @@ fn closed_keys(keys: &[String]) -> Vec<String> {
 /// place in the list stays theirs (`updated_ts` untouched). Returns how
 /// many changed.
 pub fn set_archived(ids: &[u64], on: bool) -> usize {
-    with_store(|s| {
+    let changed = with_store(|s| {
         let now = now_secs().max(1);
         let mut changed = 0;
         for c in s.conversations.iter_mut().filter(|c| ids.contains(&c.id)) {
@@ -854,7 +854,12 @@ pub fn set_archived(ids: &[u64], on: bool) -> usize {
             save_to_disk(s);
         }
         changed
-    })
+    });
+    // A side chat archived: its own worktree goes when nothing in it changed (agents/worktrees.rs).
+    if on && changed > 0 {
+        crate::agents::worktrees::archived(ids);
+    }
+    changed
 }
 
 /// Every conversation (archived ones too), read in place under the store's

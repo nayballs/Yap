@@ -109,6 +109,7 @@ pub mod store;
 pub mod usage;
 pub mod voice;
 pub mod words;
+pub mod worktrees;
 
 pub use store::AgentRef;
 

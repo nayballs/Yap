@@ -306,6 +306,7 @@ One folder per area (an area's `<area>.rs` lists its modules); a big module's pa
 - `agents/shots.rs` — a Code chat's screenshots also as files (`code-shots/<chat>-<createdTs>/shot-<n>.png`, named after the message's words, the folder `--add-dir` on its runs) so Claude can hand one to a helper; gone with their picture, the folder with its chat.
 - `agents/menu.rs` (+ `agents/plugins.rs`) — a Code chat's + menu (the Claude Code app's): what Claude Code offers in a workspace (slash commands, MCP servers, plugins: each run's init, else a look with no message), the chat's added folders (`--add-dir`, never system folders or Yap's data) and servers off (`--disallowedTools mcp__<name>`), in `code_menu.json`; plugins switched with `claude plugin`, never installed.
 - `agents/linked.rs` — Code chats that work together (7 Dec 2026, the Claude app's sessions): a Code chat's own Claude has `list_chats`, `read_chat` (Code chats only, never a plain chat), `start_chat` (a side chat nested under it; at once only in a turn of the person's own words, else `propose`: a card, Start / Dismiss) and `message_chat`; a turn another chat's words began reports back to it as its next turn, delivered only when idle, at no higher a Mode than the sender's; `code_links.json`.
+- `agents/worktrees.rs` — a side chat's own git worktree (10 Dec 2026, the Claude app's): in a Git workspace it works on `claude/<name>` in `<repo>/.claude/worktrees/<name>`, cut from its starter's commit, beside it; `code_chat::folder_of` is the worktree under the workspace's name and cap; gone with its chat only when nothing in it changed; `code_worktrees.json`.
 - `agents/slash.rs` — a Code chat's own `/clear` (its agents set aside, the next message a new session, the thread kept under a divider) and `/compact` (Claude Code's own compaction of its session, run headless, saved into it); `/model` is the page's (the chip, effort kept), and so is Yap's own `/agents` (the chat's Agent panel, a plain chat's too; `codeMenu.svelte.js`).
 
 **Yap Link (the phone)** — [link.md](./docs/architecture/link.md)
@@ -528,7 +529,7 @@ Everything lives in `%APPDATA%/yap/` (portable: `<exe>/Data/`); what each holds:
 `memory.json`, `writing_samples.json`, `chat_styles.json`, `projects.json` (+ `projects/`), `chat-images/` (+ `thumbs/`), `code-shots/`, `chat-files/`, `chat_attachments.json`, `connections.json`,
 `quieted_apps.json`, `stt_speed.json`, `recent-audio/`, `meeting-audio/` (+ `cuts.json`),
 `search-index/`, `link_devices.json`, `link/`, `claude_sessions.json`, `claude/`,
-`agents.json`, `agents/`, `workspaces.json`, `code_menu.json`, `remote_control.json`, `connectors.json`,
+`agents.json`, `agents/`, `workspaces.json`, `code_menu.json`, `code_links.json`, `code_worktrees.json`, `remote_control.json`, `connectors.json`,
 `connector_tools.json`, `connector_chats.json`, `connectors/`, `icons/`, `logs/`.
 
 Every JSON store writes atomically and quarantines a corrupt file instead of crashing —

@@ -71,9 +71,18 @@ pub(crate) fn folder_at(path: &str) -> Option<Folder> {
 }
 
 /// **The folder `conversation` is a Code chat in**: one of the workspaces
-/// still (a folder that no longer is one: a plain chat).
+/// still (a folder that no longer is one: a plain chat) — where it works: a
+/// side chat's own worktree while it has one (`worktrees.rs`), under its
+/// workspace's name and cap.
 pub fn folder_of(conversation: Option<u64>) -> Option<Folder> {
-    folder_at(&store::code_chat_of(conversation?)?.path)
+    let conversation = conversation?;
+    Some(super::worktrees::inside(conversation, workspace_of(conversation)?))
+}
+
+/// **The workspace `conversation` is a Code chat in**, as listed (a side
+/// chat's own worktree is its workspace's: [`folder_of`] says where it works).
+pub fn workspace_of(conversation: u64) -> Option<Folder> {
+    folder_at(&store::code_chat_of(conversation)?.path)
 }
 
 /// One of the workspaces, by its path or its name (`workspaces::answers_to`,
@@ -127,6 +136,10 @@ pub fn chat_deleted(conversation: u64) {
     super::shots::chat_deleted(conversation);
     // (Nor be a side chat of another, or its starter: agents/linked.rs.)
     super::linked::chat_deleted(conversation);
+    // (Its own worktree goes when nothing in it changed: worktrees.rs.)
+    if super::worktrees::of(conversation).is_some() {
+        std::thread::spawn(move || super::worktrees::chat_gone(conversation, true));
+    }
     let detached = store::detach(conversation);
     if detached > 0 {
         tracing::info!(agents = detached, "Agents: a chat deleted, its agents keep no chat");

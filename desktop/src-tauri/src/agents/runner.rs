@@ -3655,7 +3655,8 @@ pub fn model_for(agent: &Agent, ask: &Ask, keeps: bool, cfg_model: &str, cfg_eff
 /// first or not by it (`modes::unattended`).
 pub fn next_mode(agent: &Agent, ask: &Ask, agents_mode: &str) -> Mode {
     let chip = modes::or_auto(&store::mode_of(agent.conversation, agents_mode));
-    let cap = workspaces::list().into_iter().find(|f| workspaces::norm(&f.path) == workspaces::norm(&agent.path)).and_then(|f| f.cap_mode());
+    // (A side chat's worktree: its workspace's cap, worktrees.rs.)
+    let cap = super::worktrees::cap_at(&agent.path);
     let mut mode = modes::next_turn(modes::or_auto(&agent.mode), chip, cap, ask.go, store::bypass_confirmed());
     if let Some(lower) = ask.mode {
         mode = mode.min(lower);

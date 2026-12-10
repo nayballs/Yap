@@ -854,11 +854,15 @@ the app's files.
   "Message from" and the chat's name, a click opening it; a report that
   didn't finish says so; a long one folded). A turn's work hangs under it
   as under the person's message.
-- **One Claude in a folder at a time** (the runner's rule): a side chat in
-  this chat's own workspace starts once this chat's turn ends (its result
-  says so, and the tool's description); one in another workspace runs
-  alongside. (The Claude app gives each side session a worktree of its own;
-  Yap doesn't yet.)
+- **A worktree of its own** (`agents/worktrees.rs`, 10 Dec 2026, as the
+  Claude app gives each session it starts one): a side chat in a Git
+  workspace works in a git worktree and on a branch of its own, so it runs
+  beside the chat that started it. Below.
+- **One Claude in a folder at a time** (the runner's rule): a side chat that
+  shares a folder (no Git, no commit yet, a folder the commit doesn't have,
+  Git refusing, or `worktree: false`) starts in this chat's own workspace once
+  this chat's turn ends (its result says so, and the tool's description); one
+  in another workspace runs alongside.
 - **The list** (`core/codeChats.js` `nestSideChats`): a side chat goes just
   under the chat that started it, a level in (a branch mark, `sidechat`),
   when that chat is in the same group; deeper ones a level more, three at
@@ -873,15 +877,70 @@ the app's files.
 - **Its steps**: "Looking at your Code chats", "Reading chat 1740", "Starting
   a side chat · Run the tests" / "Suggesting a side chat · …", "Messaging
   chat 1740" (`steps.rs`).
-- **Not yet**: a phone's turn has none of these; a side chat's own worktree;
+- **Not yet**: a phone's turn has none of these;
   stopping, renaming or archiving another chat (the person's, as in the
   Claude app); the phone page draws a brief or another chat's words as plain
   text.
 - **Tested**: `code-chats-linked.spec.js` (a side chat started, nested, its
   refused start of its own, its reply back as the parent's turn, the list,
   a read and a message and its answer back; a proposal Started and one
-  Dismissed; the pure helpers), `linked.rs`' unit tests, the stand-in's
-  `_if_text` (one script plays each chat's part by what its turn was sent).
+  Dismissed; a side chat in a Git workspace in its own worktree — its run's
+  folder, its brief's line, the branch in its report, the starter's checkout
+  untouched, the worktree and branch gone with the chat; the pure helpers),
+  `linked.rs`' and `worktrees.rs`' unit tests (with the PC's own Git), the
+  stand-in's `_if_text` (one script plays each chat's part by what its turn
+  was sent).
+
+### A side chat's own worktree (2026-12-10)
+
+The maintainer asked for it after comparing Yap with the Claude app, where
+each session another starts gets a worktree of its own ("Side-chat
+worktrees"). `agents/worktrees.rs`:
+
+- **Made** when a side chat starts (`start_chat`, or a proposal's Start) in a
+  Git workspace, unless `worktree: false`: `git worktree add -b
+  claude/<name> <repository>/.claude/worktrees/<name> <commit>`, the name
+  from the side chat's title and six random hex letters, the commit the
+  starting chat's own folder is at (its worktree's, when it has one). The
+  starter's uncommitted changes stay with it, and the tool's result says so
+  ("commit first anything it needs"). A workspace that's a folder inside a
+  repository: the same folder inside the worktree. The `.claude/worktrees/`
+  folder is kept out of Git in `.git/info/exclude` (this PC's own, never the
+  project's `.gitignore`) unless something ignores it already.
+- **None** — the side chat shares the folder as before — without Git on the
+  PC, outside a repository, before its first commit, for a folder the commit
+  doesn't have (one the repository ignores, like the tests' own folders
+  inside Yap's checkout), or when Git refuses (the result says why).
+- **Where the chat works**: `code_chat::folder_of` gives the worktree, under
+  its workspace's name and cap (`worktrees::inside`), so its session, file
+  links, Environment (Worktree), pull requests, dev servers
+  (`servers::known_workspace`) and pictures by path are the worktree's.
+  `code_chat::workspace_of` and the list (`code_chat::listing`) keep the
+  workspace: the side chat is listed under its starter in its workspace's
+  group. Its agents run under the workspace's cap (`worktrees::cap_at`, the
+  runner's `next_mode`).
+- **Told**: its brief ends with where it works, its branch and what it was
+  cut from, and to commit its work there (`worktrees::brief_line`); its
+  reports end "(This chat's work is on branch …, in its own worktree at
+  ….)"; `list_chats` gives its `branch`. The starting chat's instructions say
+  merging it is the user's call, so its Claude asks first.
+- **Gone when unchanged**: a side chat deleted or archived takes its
+  worktree (`git worktree remove`) and branch (`git branch -D`) only when
+  nothing in it would be lost — no file changed, new or untracked, and no
+  commit that isn't already in the branch it was cut from — and no Claude
+  works there; otherwise both stay on the PC (the record goes with a deleted
+  chat, stays with an archived one). Git runs off the caller's thread.
+- **Kept** in `code_worktrees.json` (the chat, where it works, the
+  worktree's folder, its branch, what it was cut from and its workspace), a
+  file of its own: an older Yap that knows `code_links.json` would drop a
+  field it doesn't know. It goes with Yap Code in Delete some of your data —
+  the record only: the worktrees are the person's files — and comes in
+  Download your data.
+- **Not yet**: the Dev servers menu the person opens is the workspace's
+  (Claude's own `preview_*` tools are the worktree's); nothing offers to
+  merge a side chat's branch (Claude asks the person, as in the Claude app);
+  a worktree kept with changes isn't listed anywhere but Git's own
+  `git worktree list`.
 
 ## @-mention a file (2026-11-15)
 
