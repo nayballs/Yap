@@ -562,6 +562,19 @@ fn build_updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, Strin
         .timeout(Duration::from_secs(30))
         .on_before_exit(move || {
             tracing::info!("updates: launching the installer — cleaning up first");
+            // **Nothing else holding the exe** (10 Dec 2026: "Failed to kill
+            // Yap"): the installer stops for any process running it, and a
+            // `yap.exe mcp` an AI app started (Claude Code's own config runs
+            // the installed one) can't always be closed by it. They'd run the
+            // old version from here on anyway.
+            #[cfg(windows)]
+            {
+                let others = crate::shell::procs::others_of_this_exe();
+                let ended = others.iter().filter(|&&pid| crate::shell::procs::kill(pid)).count();
+                if !others.is_empty() {
+                    tracing::info!(found = others.len(), ended, "updates: other processes of this exe ended before the installer");
+                }
+            }
             crate::shutdown_cleanup();
             let _ = handle.save_window_state(crate::shell::window::window_state_flags());
             handle.cleanup_before_exit();
@@ -1055,6 +1068,25 @@ fn open_release(app: &AppHandle) {
 #[cfg_attr(debug_assertions, allow(dead_code))] // read by release builds' launch
 pub fn relaunch_after_update() -> bool {
     is_update_relaunch(&record(), now(), current_version())
+}
+
+/// **A Yap opened while its own update installs** (10 Dec 2026: "Failed to
+/// kill Yap", the log showing the old Yap opened again 14 s after "Restart
+/// to update", offering the update again and starting a second installer):
+/// the old version opened while an update's installer runs steps aside —
+/// it would hold the exe the installer replaces. The installer opens the
+/// new Yap when it's done (that one, another version, goes on); if it gives
+/// up, Yap opens as ever once it's closed. Release builds on Windows only
+/// (`lib.rs` `run`, before anything starts).
+pub fn installing_now() -> bool {
+    #[cfg(all(windows, not(debug_assertions)))]
+    {
+        crate::shell::procs::update_installer_running() && !relaunch_after_update()
+    }
+    #[cfg(not(all(windows, not(debug_assertions))))]
+    {
+        false
+    }
 }
 
 /// The record says Yap left `restart_from` for the installer within the

@@ -203,6 +203,12 @@ pub fn run() {
         version = env!("CARGO_PKG_VERSION"),
         "Yap starting — build capabilities (GPU whisper via Vulkan, ONNX via DirectML; falls back to CPU with no GPU)"
     );
+    // **Its own update installing**: this (old) Yap steps aside, so the
+    // installer can replace it and open the new one (updates.rs).
+    if updates::installing_now() {
+        tracing::info!("updates: Yap's own update is installing — this launch steps aside; the installer opens the new Yap");
+        std::process::exit(0);
+    }
 
     let builder = tauri::Builder::default();
 
