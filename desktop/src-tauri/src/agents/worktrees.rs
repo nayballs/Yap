@@ -42,8 +42,13 @@ use super::modes::Mode;
 use super::workspaces::{self, Folder};
 use crate::ai::claude_code::cli::Program;
 
-/// Where worktrees go, under the repository's own folder (the Claude app's place).
+/// Where worktrees go, under the repository's own folder (the Claude app's place), as Git writes it.
 pub const DIR: &str = ".claude/worktrees";
+
+/// That folder in repository `repo`, joined a folder at a time (never a `/` in a Windows path). Pure.
+pub fn dir_in(repo: &Path) -> PathBuf {
+    DIR.split('/').fold(repo.to_path_buf(), |p, part| p.join(part))
+}
 /// A side chat's branch: this, then its worktree's name.
 pub const BRANCH_PREFIX: &str = "claude/";
 /// `git worktree add` checks every file out: a big repository takes a while.
@@ -296,7 +301,7 @@ pub fn make(title: &str, from: &Path) -> Result<Option<Made>, String> {
         let mut found = None;
         for _ in 0..5 {
             let name = name_for(title, &tag());
-            let dir = repo.join(DIR).join(&name);
+            let dir = dir_in(&repo).join(&name);
             let branch = format!("{BRANCH_PREFIX}{name}");
             let taken = git(&program, from, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")], GIT_WITHIN).is_ok();
             if !dir.exists() && !taken {

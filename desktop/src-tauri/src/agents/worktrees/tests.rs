@@ -66,7 +66,9 @@ fn a_side_chat_gets_its_own_worktree_and_branch_cut_from_the_starters_commit() {
     assert_eq!(made.base_commit, start);
     // Under the repository's .claude/worktrees, the workspace's part of it the chat's folder.
     let root = PathBuf::from(&made.root);
-    assert!(same(&made.root, &repo.join(DIR).join(made.branch.trim_start_matches(BRANCH_PREFIX))), "{}", made.root);
+    #[cfg(windows)]
+    assert!(!made.path.contains('/') && !made.root.contains('/'), "written as Windows writes it: {}", made.path);
+    assert!(same(&made.root, &dir_in(&repo).join(made.branch.trim_start_matches(BRANCH_PREFIX))), "{}", made.root);
     assert!(same(&made.path, &root.join("garden")), "{}", made.path);
     assert_eq!(std::fs::read_to_string(Path::new(&made.path).join("beds.md")).unwrap(), "Bed 4: broad beans\n", "the commit, not the starter's changes");
     assert_eq!(git_here(&git, &root, &["symbolic-ref", "--short", "HEAD"]), made.branch);
@@ -100,7 +102,7 @@ fn no_worktree_outside_git_or_before_the_first_commit() {
     assert_eq!(make("Tidy up", &repo.join("scratch").join("garden")).unwrap(), None, "ignored");
     write(&repo, "new-bed/notes.md", "Draft\n");
     assert_eq!(make("Tidy up", &repo.join("new-bed")).unwrap(), None, "not in the commit");
-    assert!(!repo.join(DIR).exists(), "no worktree made");
+    assert!(!dir_in(&repo).exists(), "no worktree made");
     let _ = std::fs::remove_dir_all(&repo);
     let _ = std::fs::remove_dir_all(&plain_dir);
     let _ = std::fs::remove_dir_all(&empty);
