@@ -65,6 +65,50 @@ pub fn sidecars_of_other_yaps_under(dir: &std::path::Path, exe_name: &str) -> us
         .count()
 }
 
+/// **The other processes running this very exe** (by its full path), never
+/// this one: a `yap.exe mcp` an AI app started (Claude Code's, Claude
+/// Desktop's), another Yap. What an update's installer would find holding
+/// the file it replaces (10 Dec 2026: "Failed to kill Yap"). One whose path
+/// can't be read is left alone.
+#[cfg(windows)]
+pub fn others_of_this_exe() -> Vec<u32> {
+    let me = std::process::id();
+    let Ok(exe) = std::env::current_exe() else { return Vec::new() };
+    let Some(name) = exe.file_name().map(|n| n.to_string_lossy().into_owned()) else { return Vec::new() };
+    let own = exe.to_string_lossy().into_owned();
+    imp::snapshot()
+        .into_iter()
+        .filter(|p| p.pid != me && p.exe.eq_ignore_ascii_case(&name))
+        .filter(|p| imp::live_image_path(p.pid).is_some_and(|full| same_file(&full, &own)))
+        .map(|p| p.pid)
+        .collect()
+}
+
+/// The same file's path, as Windows compares them (case, either slash). Pure.
+pub fn same_file(a: &str, b: &str) -> bool {
+    let norm = |s: &str| s.replace('/', "\\").to_ascii_lowercase();
+    !a.is_empty() && norm(a) == norm(b)
+}
+
+/// **An update's installer running now**: tauri-plugin-updater runs
+/// `<app>-<version>-installer.exe` from a `<app>-<version>-updater-…` folder
+/// in the temp folder (`updater.rs` `write_to_temp`).
+#[cfg(windows)]
+#[cfg_attr(debug_assertions, allow(dead_code))] // read by release builds' launch (updates.rs)
+pub fn update_installer_running() -> bool {
+    imp::snapshot()
+        .into_iter()
+        .filter(|p| is_update_installer(&p.exe))
+        .any(|p| imp::live_image_path(p.pid).is_some_and(|full| full.to_ascii_lowercase().contains("-updater-")))
+}
+
+/// An update installer's file name ([`update_installer_running`]). Pure.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+pub fn is_update_installer(exe: &str) -> bool {
+    let e = exe.to_ascii_lowercase();
+    e.starts_with("yap-") && e.ends_with("-installer.exe")
+}
+
 /// Whether `pid` is a live process whose executable is a Yap build
 /// (`yap.exe`, or a renamed copy such as the updater's `yap-old.exe`).
 #[cfg(windows)]
@@ -357,6 +401,19 @@ mod imp {
 mod tests {
     use super::*;
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
+
+    /// 10 Dec 2026: "Failed to kill Yap" — an update's installer and what holds the exe it replaces.
+    #[test]
+    fn an_update_installer_and_the_other_processes_of_this_exe_are_told_apart() {
+        assert!(is_update_installer("Yap-0.2.1-nightly.193-installer.exe") && is_update_installer("yap-0.3.0-installer.EXE"));
+        assert!(!is_update_installer("Yap-nightly-setup.exe"), "one the person downloaded runs as ever");
+        assert!(!is_update_installer("yap.exe") && !is_update_installer("llama-server.exe"));
+        assert!(same_file(r"C:\Apps\Garden Tools\Yap\yap.exe", "c:/apps/garden tools/yap/YAP.exe"));
+        assert!(!same_file(r"C:\Builds\yap-dev\debug\yap.exe", r"C:\Apps\Garden Tools\Yap\yap.exe"), "a dev build is another file");
+        assert!(!same_file("", ""));
+        // This test's own process is never among them.
+        assert!(!others_of_this_exe().contains(&std::process::id()));
+    }
 
     #[test]
     fn only_a_server_inside_yaps_engine_folder_is_yaps() {

@@ -51,7 +51,21 @@ How a running Yap finds and installs updates, the installer, the stable and nigh
   without the Exit handler. A restart marker lets the relaunched Yap reopen the
   window if it was open and toast "Updated to X"; a launch of the same
   version within the hour (the installer never ran: UAC said no) is an
-  ordinary launch, its window shown (`is_update_relaunch`). Deliberately **no
+  ordinary launch, its window shown (`is_update_relaunch`). **Nothing in the
+  installer's way** (10 Dec 2026: the installer stopped with "Failed to kill
+  Yap. Please close it first then try again"; the log showed the old Yap
+  opened again 14 s after "Restart to update", finding the update again and
+  starting a second installer). Tauri's `CheckIfAppIsRunning` asks Windows'
+  Restart Manager for every process using `yap.exe` and stops if it can't
+  close one, so: the `on_before_exit` hook ends the other processes of this
+  very exe first (`procs::others_of_this_exe`: a `yap.exe mcp` an AI app
+  started, as Claude Code's config runs the installed one); and the old
+  version opened while an update's installer runs (`procs::update_installer_running`:
+  the updater's `<app>-<version>-installer.exe` in its `-updater-` temp
+  folder) exits at once (`updates::installing_now`, at the top of `lib.rs`
+  `run`; release builds on Windows) — it would hold the exe — and the
+  installer opens the new Yap; one that gave up leaves Yap to open as ever
+  once it's closed. Deliberately **no
   install-on-quit**: the passive installer's `/R` would relaunch a Yap the
   user just quit, so a downloaded update stays one click away (and the next
   launch re-finds it). Nightly and stable announce alike (once per episode;
