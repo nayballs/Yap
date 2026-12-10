@@ -749,10 +749,19 @@ pub fn pick_tab(tabs: &[OpenTab], tab: Option<usize>) -> Result<&OpenTab, String
 /// Code's own browser sends them; 14 Nov 2026): its result as JSON, or an
 /// error after [`SCRIPT_TIMEOUT`]. Yap's own calls only, never a model's.
 pub async fn devtools(key: &str, method: &str, params: &serde_json::Value) -> Result<String, String> {
+    devtools_within(key, method, params, SCRIPT_TIMEOUT).await
+}
+
+/// What [`devtools_within`] says when its time is up.
+pub const TIMED_OUT: &str = "The page didn't take the input in time.";
+
+/// [`devtools`], given up on after `within` ([`TIMED_OUT`]): a model's
+/// script (`dev.rs`) may take longer than Yap's own calls.
+pub async fn devtools_within(key: &str, method: &str, params: &serde_json::Value, within: Duration) -> Result<String, String> {
     let app = APP.get().cloned().ok_or("Yap's window isn't ready.")?;
-    match tokio::time::timeout(SCRIPT_TIMEOUT, imp::devtools(app, key.to_string(), method.to_string(), params.to_string())).await {
+    match tokio::time::timeout(within, imp::devtools(app, key.to_string(), method.to_string(), params.to_string())).await {
         Ok(r) => r,
-        Err(_) => Err("The page didn't take the input in time.".into()),
+        Err(_) => Err(TIMED_OUT.into()),
     }
 }
 

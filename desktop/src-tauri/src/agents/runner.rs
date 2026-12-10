@@ -1122,6 +1122,13 @@ fn closing(read_only: bool, direct: bool) -> &'static str {
 /// call. As a plan Code chat's session has them (`chat/turn/plan.rs`
 /// `session_eyes`), acting on its pages too (below). Pure but for the
 /// model's image reading.
+/// **Is turn `n` the Code chat's own session's** — a message that went
+/// straight to it, or any turn of an agent that ever took one (Chat's model
+/// handing it a request carries the same session on)? Pure.
+pub fn own_session(agent: &Agent, n: u32) -> bool {
+    agent.turn_list.iter().find(|t| t.n == n).is_some_and(|t| t.direct) || (agent.conversation.is_some() && agent.turn_list.iter().any(|t| t.direct))
+}
+
 fn direct_eyes(cfg: &crate::config::YapConfig, model: &str, phone: bool) -> claude_live::eyes::Eyes {
     use crate::chat::pictures::Gate;
     let provider = crate::ai::claude_plan::PROVIDER;
@@ -1445,6 +1452,13 @@ async fn turn(id: &str, message: Option<String>) -> (Status, u32) {
     let read_only = agent.turn_list.iter().find(|t| t.n == n).is_some_and(|t| t.read_only);
     // The person's own message, straight to the Code chat's session.
     let direct = agent.turn_list.iter().find(|t| t.n == n).is_some_and(|t| t.direct);
+    // **The Code chat's own session**, whoever began this turn: one Chat's
+    // model handed it (a question asked out loud from another app, through
+    // start_agent) keeps the session's own tools — Yap's browser and screen,
+    // the reads, the other chats — or they'd vanish from it for that turn
+    // (10 Dec 2026: "every mcp__yap__* tool disappeared between turns").
+    // The box, chapters and visuals stay a typed turn's: they draw in the thread.
+    let own = own_session(&agent, n);
     let run = match claude_live::register_run(RunSpec {
         label: agent.folder.clone(),
         tools: Tools::Agent,
@@ -1458,17 +1472,17 @@ async fn turn(id: &str, message: Option<String>) -> (Status, u32) {
         // has the person's). A Code chat's own session has Yap's browser
         // beside the chat and the screen look (14 Nov 2026), acting on its
         // pages too (the same day, as Claude Code's own app's browser).
-        eyes: if direct { direct_eyes(&cfg, &agent.model, phone.is_some()) } else { Default::default() },
+        eyes: if own { direct_eyes(&cfg, &agent.model, phone.is_some()) } else { Default::default() },
         // Apps on the PC switched off, and only that (computer.rs): its instructions say where the switch is.
-        computer_off: direct && crate::computer::switched_off(&cfg, true, crate::ai::claude_plan::PROVIDER, &agent.model, true, phone.is_some()),
+        computer_off: own && crate::computer::switched_off(&cfg, true, crate::ai::claude_plan::PROVIDER, &agent.model, true, phone.is_some()),
         connectors: None,
         // A Code chat's own session (the person's message went straight to
         // it) reads Yap's meetings, notes, tasks and calendar on request, as
         // a plan Code chat's session always could; an agent Chat sent out
         // doesn't (Chat's model reads for its brief).
-        reads: direct,
+        reads: own,
         // The other Code chats (agents/linked.rs, 7 Dec 2026): a turn of its own chat's, never a phone's.
-        chats: direct && agent.conversation.is_some() && phone.is_none(),
+        chats: own && agent.conversation.is_some() && phone.is_none(),
         // The next-step box and chapters in its chat (chat/cards.rs, 15 Nov 2026), a Code chat's own
         // session's; its questions are Claude Code's own AskUserQuestion (approve.rs).
         cards: if direct && agent.conversation.is_some() { crate::chat::cards::Cards::for_code_session(phone.is_some()) } else { Default::default() },
@@ -1484,12 +1498,12 @@ async fn turn(id: &str, message: Option<String>) -> (Status, u32) {
     // 2026): this turn's calls belong to it — the person's message and their
     // earlier ones (the pages it may open), the chat — and what they show
     // goes to the chat's panel (`yap-agent-shown`), its answer keeping it.
-    let eyes = if direct { direct_eyes(&cfg, &agent.model, phone.is_some()) } else { Default::default() };
+    let eyes = if own { direct_eyes(&cfg, &agent.model, phone.is_some()) } else { Default::default() };
     // Visuals in the chat's thread (chat/made.rs, 15 Nov 2026): a turn of the person's in Chat, never a phone's.
     let visuals = direct && phone.is_none() && agent.conversation.is_some();
     // The next-step box and chapters (chat/cards.rs): a turn of the person's in its chat; a phone's has no box.
     let cards = if direct && agent.conversation.is_some() { crate::chat::cards::Cards::for_code_session(phone.is_some()) } else { Default::default() };
-    let mut beside = (direct && (eyes.any() || visuals || cards.any())).then(|| {
+    let mut beside = (own && (eyes.any() || visuals || cards.any())).then(|| {
         // Bypass permissions: nobody is asked, a page action's card either (its instructions have Claude ask in the chat).
         let ctx = claude_live::turn::Context { cards, ..beside_context(&agent, n, eyes, modes::unattended(mode), visuals) };
         let web = beside_web(&cfg, &agent, &ctx);
@@ -3817,6 +3831,23 @@ mod tests {
 
     fn result(is_error: bool, reason: &str) -> TurnResult {
         TurnResult { is_error, terminal_reason: Some(reason.into()), ..Default::default() }
+    }
+
+    /// 10 Dec 2026: a Code chat's own session lost Yap's tools on every turn
+    /// Chat's model handed it (a question asked out loud from another app).
+    #[test]
+    fn a_code_chats_own_session_keeps_its_tools_on_a_turn_chat_handed_it() {
+        let turn = |n: u32, direct: bool| TurnNote { n, direct, ..Default::default() };
+        let chat = |turns: Vec<TurnNote>| Agent { conversation: Some(5), turn_list: turns, ..Default::default() };
+        // Typed straight to it, then handed a turn by Chat's model: its own session both times.
+        let own = chat(vec![turn(1, true), turn(2, false)]);
+        assert!(own_session(&own, 1) && own_session(&own, 2));
+        // An agent Chat sent out, never the chat's own session: none of Yap's own tools.
+        let sent = chat(vec![turn(1, false), turn(2, false)]);
+        assert!(!own_session(&sent, 1) && !own_session(&sent, 2));
+        // Nor one without a chat.
+        let loose = Agent { conversation: None, turn_list: vec![turn(1, true), turn(2, false)], ..Default::default() };
+        assert!(own_session(&loose, 1) && !own_session(&loose, 2));
     }
 
     /// Lab, 15 Nov 2026: a helper's view showed Claude Code's hand-back whole.

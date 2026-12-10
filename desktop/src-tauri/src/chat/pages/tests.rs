@@ -706,12 +706,19 @@ async fn an_address_the_model_writes_opens_only_before_outside_content() {
     // Before it, the same address opens.
     let r = execute(&mut fresh, TABS, &json!({ "action": "new", "url": "https://www.example.com/forever" }), &Ctx::quiet(Gate::Show, false)).await.result;
     assert_eq!(r["success"], true, "{r}");
+    // In Bypass permissions it opens after outside content too (10 Dec 2026): nothing else there stops an address.
+    let heard = Log(Default::default());
+    let unasked = crate::chat::stream::Unasked { inner: &heard, on: true };
+    let bypass = Ctx { outside: true, live: Some(crate::chat::stream::Live { sink: &unasked, beside: None }), ..Ctx::quiet(Gate::Show, false) };
+    let r = execute(&mut fresh, NAVIGATE, &json!({ "url": "https://www.example.com/forever/guide" }), &bypass).await.result;
+    assert_eq!(r["success"], true, "{r}");
     sim::install(None);
     // The rule alone: https only, a site's name, never this PC.
     assert_eq!(written(" https://www.example.com/forever ", false, Some("web_search")).unwrap(), "https://www.example.com/forever");
     assert!(written("http://www.example.com/", false, Some("web_search")).unwrap_err().contains("only as https://"));
     assert!(written("https://192.168.1.4/", false, Some("web_search")).is_err());
     assert!(written("https://www.example.com/", true, Some("WebSearch")).unwrap_err().contains("find the page with WebSearch"));
+    assert!(written("https://www.example.com/", true, None).unwrap_err().contains("browser_find finds one on the open page"));
 }
 
 #[test]

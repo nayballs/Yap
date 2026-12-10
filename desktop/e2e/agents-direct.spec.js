@@ -440,6 +440,29 @@ const BUYS = [
   { _wait_user: true },
 ];
 const DEVVED = 'The page logged one line and made one request.';
+const LIMITED = 'The scripts ran and the value is saved.';
+/** browser_javascript's limits (10 Dec 2026, a Code chat's Claude capturing 28 guide pages): a scope of its own each
+ * call, a returned promise awaited, a wait it sets (and says it stopped waiting), a long value cut and read on without
+ * running again, the whole value saved to a file in the workspace; and in Bypass permissions an address it writes
+ * opens after the page was read. */
+const SCRIPT_LIMITS = [
+  { _wait_user: true },
+  init(),
+  { _mcp: { list: true, dump: TOOLS } },
+  ...call(1, 'browser_navigate', { url: LEVELING_URL }),
+  ...call(2, 'browser_javascript', { code: 'let i = 1; i' }),
+  ...call(3, 'browser_javascript', { code: 'let i = 2; i' }),
+  ...call(4, 'browser_javascript', { code: '(async () => { await new Promise((r) => setTimeout(r, 50)); return "later"; })()' }),
+  ...call(5, 'browser_javascript', { code: 'new Promise((r) => setTimeout(r, 3000))', timeout_ms: 1000 }),
+  ...call(6, 'browser_javascript', { code: '"x".repeat(25000)' }),
+  ...call(7, 'browser_javascript', { offset: 20000 }),
+  ...call(8, 'browser_javascript', { code: '({ title: document.title, tabs: document.querySelectorAll("[role=tab]").length })', save_to: 'guide.json' }),
+  ...call(9, 'browser_read', {}),
+  ...call(10, 'browser_navigate', { url: FORT_JOY_URL }),
+  said('l99', [{ type: 'text', text: LIMITED }], 'end_turn'),
+  result(LIMITED, 0.01),
+  { _wait_user: true },
+];
 /** The developer's tools, as Claude Code's own browser has them: the console, the network, a script (asked
  * first), the page as on a phone in dark. */
 const DEV_TOOLS = [
@@ -2812,6 +2835,49 @@ test('in Bypass permissions acting on a page asks nothing: no card, the click go
   expect(text(toolDumps().find((d) => d.tool === 'browser_read'))).toContain('Bought');
   await expect(thread(main).getByTestId('chat-page-confirm')).toHaveCount(0);
   await expect(main.getByTestId('chat-page').getByText('Allow once')).toHaveCount(0);
+  await main.getByTestId('chat-doc').getByRole('button', { name: 'Close the panel' }).click();
+});
+
+test("a page script: its own scope, a promise awaited, its wait, a long value read on or saved; in Bypass a written address opens after a page", async ({ yap, main }) => {
+  test.setTimeout(120_000);
+  fs.rmSync(TOOLS, { force: true });
+  fs.rmSync(path.join(GARDEN, 'guide.json'), { force: true });
+  await yap.invoke('agent_bypass_confirmed');
+  await setConfig(yap, main, { webSearch: true, agentsMode: 'bypassPermissions' });
+  await script(yap, SCRIPT_LIMITS, 'script-limits');
+  const before = (await agents(yap)).length;
+  await codeChat(main);
+  await send(main, `Open ${LEVELING_URL} and capture what it says.`);
+  const agent = await newAgent(yap, before);
+  await ended(yap, agent.id, 90_000);
+  const dumps = toolDumps();
+  const text = (d) => (d?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ');
+  const runs = dumps.filter((d) => d.tool === 'browser_javascript');
+  const value = (i) => JSON.parse(text(runs[i])).data?.value;
+  // Each call its own scope: let i declared again.
+  expect([runs[0].isError, value(0), runs[1].isError, value(1)]).toEqual([false, '1', false, '2']);
+  // A promise it returned, awaited.
+  expect(value(2)).toBe('later');
+  // Its own wait, past which it says so plainly.
+  expect(runs[3].isError).toBe(true);
+  expect(text(runs[3])).toContain('Timed out after 1 s: the script may still be running in the page');
+  // A long value says where it was cut, and reads on without running again.
+  const cut = JSON.parse(text(runs[4]));
+  expect(cut.data.cut).toEqual({ from: 0, to: 20000, of: 25000 });
+  expect(cut.note).toContain('browser_javascript with offset 20000 and no code reads on');
+  const rest = JSON.parse(text(runs[5]));
+  expect(rest.data.value).toBe('x'.repeat(5000));
+  expect(rest.displayText).toBe('Read a script\'s value from wiki.example.com again');
+  // Saved whole to a file in the workspace, never through the model.
+  const saved = JSON.parse(text(runs[6]));
+  expect(saved.data.saved.toLowerCase()).toBe(path.join(GARDEN, 'guide.json').toLowerCase());
+  expect(JSON.parse(fs.readFileSync(path.join(GARDEN, 'guide.json'), 'utf8'))).toEqual({ title: 'Leveling guide - Example Wiki', tabs: 2 });
+  // After the page was read, an address it wrote itself still opens: Bypass permissions.
+  const went = dumps.filter((d) => d.tool === 'browser_navigate');
+  expect(went.map((d) => d.isError)).toEqual([false, false]);
+  await expect(thread(main).getByTestId('chat-page-confirm')).toHaveCount(0);
+  fs.rmSync(path.join(GARDEN, 'guide.json'), { force: true });
+  await setConfig(yap, main, { agentsMode: 'auto' });
   await main.getByTestId('chat-doc').getByRole('button', { name: 'Close the panel' }).click();
 });
 

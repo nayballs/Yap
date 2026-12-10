@@ -2875,11 +2875,19 @@ of sight. What they share is said once, in the line.
     tab or the tab in front (`act::go`), as the model wrote it. **After it**,
     only the turn's own links, as before: a page could otherwise have the
     model carry the person's data out in an address
-    (`collect.example/?d=<their notes>`). Plain `http://` and never this PC or
+    (`collect.example/?d=<their notes>`) — **but in Bypass permissions**
+    (10 Dec 2026, `pages::written_or_refused`: a Code chat's Claude in Bypass
+    was refused a guide page it typed on a site already open, while its own
+    fetch, a page script's and Claude Code's `WebFetch` reach any address
+    unasked there), where it opens after outside content too; the Bypass
+    warnings say a page can steer what Yap does. Plain `http://` and never this PC or
     its network, as before (`web::check_url`). A refusal says which rule
     applied and what works instead: "…never an address you write (a page
     could have put the user's data in it). Instead, open a link from a page
-    read (browser_read lists them) or find the page with web_search" (on the
+    read (browser_read lists them; browser_find finds one on the open page by
+    a description and browser_click follows it) or find the page with
+    web_search", and that the addresses that opened before were the turn's
+    own links (the Code chat's Claude took them for typed ones) (on the
     plan, `WebSearch`; a turn with no web search: ask the user for the
     address); the chip "Didn't go to …: not a link from you, a search or the
     page" ("…: only https:// addresses on their own" for `http://`).
@@ -3659,9 +3667,25 @@ review (safely, for any user, in any language Yap speaks).
   `browser_network` (its requests: method, address — a token, key,
   signature or session in its query shown "REDACTED" — status or why it
   failed; `id` a response's body), `browser_javascript` (DevTools'
-  `Runtime.evaluate`: top-level `await`, the last expression's value;
-  **asked first** — card act "script", "A script can do anything you could
-  on the page" — but in Bypass permissions, never in a meeting or a call),
+  `Runtime.evaluate`: top-level `await`, the last expression's value, a
+  promise it returns awaited (`Runtime.awaitPromise`), an object fetched by
+  value; each call in a block of its own (`dev::own_scope`: its `let`,
+  `const`, `class` go with it, `var` and `window.x` stay); **asked first** —
+  card act "script", "A script can do anything you could on the page", its
+  file named when it saves — but in Bypass permissions, never in a meeting or
+  a call. **Its limits** (10 Dec 2026, a Code chat's Claude capturing 28
+  guide pages: "The page didn't take the input in time" after 10 s,
+  `(async () => …)()` back as `{}`, `let i` declared twice, a value cut
+  with "…" and nothing said, 60 KB copied by hand into files): it waits
+  30 s (`timeout_ms`, at most 10 minutes) and then says "Timed out after
+  N s: the script may still be running in the page" with how to run long
+  work; a value past 20,000 characters says where it was cut ("Cut:
+  characters 0 to 20000 of 61234") and `offset` with no code reads on from
+  the page's last value, never running it again (kept in memory, 32 M
+  characters at most); `save_to` writes the whole value to a file instead,
+  its start shown (`dev::save_place`: a Code chat's own session only, in
+  its workspace or a folder it added; in Bypass any folder but Windows',
+  Yap's data and a whole drive, `menu::refused`)),
   `browser_view` (a phone's 375 × 812 or a tablet's 768 × 1024 with touch,
   a size of its own, the desktop again — "desktop", or "reset": the panel's
   own size; light, dark or the system's colours: `Emulation.*`; a tab's
