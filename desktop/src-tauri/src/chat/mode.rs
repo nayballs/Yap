@@ -10,7 +10,10 @@
 //!   (`stream::Unasked`, `Sink::unattended`) — a page action that asks first
 //!   goes ahead (`pages/act/confirm.rs`), an app's access is given
 //!   (`computer/access.rs`), a connector's call goes (`tools/connectors.rs`),
-//!   and no question, outline or other card waits on the person. What Yap
+//!   and no outline or other card waits on the person — but a question about
+//!   the work (`ask_user`, Claude Code's `AskUserQuestion`) still comes: the
+//!   choice is theirs (10 Dec 2026, the maintainer: "Yes, show questions";
+//!   the Claude app's Bypass skips permissions, never questions). What Yap
 //!   never does (a password, card details, a payment field) stays refused:
 //!   that asks no one.
 //! - **Only where the person is**: typed in Chat, or asked out loud with

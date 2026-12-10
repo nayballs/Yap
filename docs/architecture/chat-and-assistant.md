@@ -2035,7 +2035,8 @@ one side.
   ([below](#side-questions-ctrl-2026-11-15)).
 - **`chat/mode.rs`** — **Chat's permissions: Ask or Bypass** (8 Dec 2026):
   the chip under a plain chat's box, one for every plain chat
-  (`chat_bypass`); in Bypass permissions a turn at Chat asks nothing
+  (`chat_bypass`); in Bypass permissions a turn at Chat asks no permission,
+  a question about the work coming only when stuck, one a turn
   ([below](#chats-permissions-ask-or-bypass-8-dec-2026)).
 
 ## Questions about selected text (2026-10-31)
@@ -6733,8 +6734,8 @@ now on the same form, and its run lists the next-step box and chapters too
 - **Where** (`Cards::for_turn`, the turn's `Gates::cards`): a model that calls
   tools, in Chat or the Voice Assistant, never across the meetings. A
   question needs someone to answer it: never a phone's question (its page
-  shows no cards; `cards::from_phone`, the turn's network receipts), and a
-  Code chat's turn in Bypass permissions asks nothing (left to the model). The
+  shows no cards; `cards::from_phone`, the turn's network receipts). Bypass
+  permissions show it only when stuck, one a turn (10 Dec 2026: below). The
   next-step box needs Chat in view (its buttons are in the thread). A chapter
   goes anywhere in a chat. A plan session lists what any of its turns could
   use (`plan.rs` `session_cards`), each turn using what its own gates say
@@ -7629,8 +7630,19 @@ chip, [yap-code.md](./yap-code.md)); a plain chat now has its own.
   `asked`/`allowed`), an app's access for computer use is given and shown
   answered (`computer/access.rs`; the tool loop's `Ctx::unattended` from the
   turn's stream, `tools/agent/dispatch.rs`), a connector's call goes, and no
-  question (`ask_user`: the model is told nobody is asked), outline or other
-  card waits. What Yap never does stays refused (a password, card details):
+  outline or other card waits. **A question about the work comes only when
+  stuck, one a turn** (10 Dec 2026: the maintainer said "Yes, show
+  questions" after a Code chat's Claude in Bypass had to guess which
+  features he wanted, then "I don't want to get asked a bunch of questions
+  in bypass mode", picking "Only when stuck"): the turn's instructions say
+  ask only when the choice is really theirs and a wrong guess would waste
+  the work, once a turn (`cards::ask::BYPASS_INSTRUCTIONS`: added to the
+  system prompt in `turn.rs`, to a run's by `rpc.rs` `with_bypass`), and a
+  second question that turn is left to the model with no card
+  (`cards::ask::asked_already`: the tool loop's `asked_unattended`, a run's
+  `Slot::first_question`). `ask_user`'s card and Claude Code's own
+  `AskUserQuestion` alike; the plain chats' Bypass warning says "It asks
+  you a question only when a choice is really yours, at most once per reply". What Yap never does stays refused (a password, card details):
   that asks no one. On the Claude plan the turn's run context carries it
   (`turn/plan.rs`: `Context::unattended` from the stream), and so do the
   plan's connector calls and a new document's outline (`claude_live/

@@ -362,6 +362,9 @@ struct Loop<'a> {
     /// when they change, its earlier thinking is left out (`step.rs`
     /// `claude_step`).
     claude_tools: Option<Vec<Value>>,
+    /// A question already asked this turn in Bypass permissions: one a turn
+    /// there (`cards::ask::asked_already`).
+    asked_unattended: bool,
 }
 
 impl Loop<'_> {
@@ -555,6 +558,7 @@ async fn tool_loop(
         outline_nudged: false,
         research_nudged: false,
         claude_tools: None,
+        asked_unattended: false,
     };
     // Yap searches first: the results go to the model as its own call's.
     if let FirstStep::YapSearches(query) = &first {

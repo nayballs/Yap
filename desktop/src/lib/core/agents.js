@@ -1490,7 +1490,7 @@ export const BYPASS_WARNING =
 
 /** Chat's Bypass permissions (a plain chat's chip, chat/mode.rs): what it lets go without asking. */
 export const CHAT_BYPASS_WARNING =
-  'Yap won’t ask before it acts for you in any chat: on a page beside the chat it may type, send, buy or delete, and with computer use it may use the apps on your PC without asking for access, even after it read the web. It won’t stop to ask you questions either. Code chats keep their own Mode.';
+  'Yap won’t ask before it acts for you in any chat: on a page beside the chat it may type, send, buy or delete, and with computer use it may use the apps on your PC without asking for access, even after it read the web. It asks you a question only when a choice is really yours, at most once per reply. Code chats keep their own Mode.';
 
 /** A Claude model id as people say it: "claude-sonnet-5-5" → "Claude Sonnet 5.5". */
 export function modelLabel(id) {

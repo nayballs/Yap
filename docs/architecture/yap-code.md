@@ -1903,7 +1903,7 @@ under Bypass:
 | A folder new to agents ("No agent has worked in this folder before") | Skipped | The folder becomes a workspace as it starts. |
 | Asked out loud first ("Should I send an agent…?", "Should I pass that to the agent…?", `agents/voice.rs`) | Skipped | The same `ask_first`. |
 | A plan's go-ahead (ExitPlanMode's card, the plan report's Go ahead) | Never reached | The model's Plan is a read-only run; a plan doesn't stay a plan under a Bypass chip (`next_turn`); `EnterPlanMode` is off in every Bypass turn (`tools_off`). Only the person's own Plan chip or cap makes a plan, and then it isn't Bypass. |
-| A question of Claude Code's own (`AskUserQuestion`) | Left to Claude at once, no card | Nobody is asked: the run's `approve` tells Claude to make the most sensible choice itself and say what it chose (2026-11-12, when the other Modes got a card for it). |
+| A question of Claude Code's own (`AskUserQuestion`) | **Its card, only when stuck: one a turn** (10 Dec 2026) | A choice about the work is the person's, not a permission (the maintainer, "Yes, show questions", after a Code chat's Claude in Bypass had to guess which of four features he wanted), but Bypass is for not being interrupted ("I don't want to get asked a bunch of questions in bypass mode": he picked "Only when stuck"). The run's instructions say ask only when the choice is really theirs and a wrong guess would waste the work, once a turn (`cards::ask::BYPASS_INSTRUCTIONS`, `rpc.rs` `with_bypass`); a second question that turn is left to Claude (`Slot::first_question`, else the run's own mark: `approve.rs`). (From 12 Nov to 10 Dec every question was left to Claude.) |
 | Claude Code's permission prompts (Allow / Deny, `approve`) | Answered no at once, no card | In `bypassPermissions` Claude Code still asks for its own safety checks and the person's own `ask` rules; with `Approval::unattended` the run's `approve` says no without a card (`approve::UNATTENDED`: carry on without it, say so in the summary), never a wait. `--permission-prompt-tool` stays (the run's endpoint, and every other mode). `AskUserQuestion` is answered without a card in every mode. Never `--dangerously-skip-permissions`. |
 | **After outside content this turn** — the web, a page, the screen, a connector's result, another app's selected text, an agent's own output — `start_agent` / `message_agent` show the brief | Skipped (10 Nov 2026) | `ask_first` returns nothing when `unattended`; `message_agent` works the turn's mode out as the runner will (`runner::next_mode`). An agent at Bypass already reads the web and acts on it with nobody asked, so the card guarded only the hop from Chat; the person chose that for this chat and confirmed its warning, which now says so. The log has "sent without asking (Bypass permissions)". Every other Mode keeps the card. |
 | The person's plain go-ahead after outside content | As ever: no card | Yap's own fixed words. |
@@ -3000,8 +3000,10 @@ instead of a terminal (rebuilt after the maintainer's first real agent,
     garden-planner" and the question; one question of two options has the
     two options as its buttons, any other **Answer in Yap** (the chat,
     where its card has every option) / **Let it decide**.
-  - **Never under Bypass permissions**: nothing asks there, a question
-    neither ([Bypass permissions](#bypass-permissions-no-approvals)).
+  - **Under Bypass permissions, only when stuck: one a turn** (10 Dec
+    2026): Bypass answers permission prompts no without a card; a question
+    about the work still comes, once a turn
+    ([Bypass permissions](#bypass-permissions-no-approvals)).
   - **Not on a phone yet** (`link/code.rs` `phone_card`): a paired phone
     sees the agent waiting ("it has a question") and no card, since its
     Allow / Deny wouldn't answer one. Claude Code's helpers can't ask

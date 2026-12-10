@@ -422,16 +422,23 @@ pub fn ask(ep: &Endpoint, run: &Run, args: &serde_json::Map<String, Value>, rpc:
     // with an option) is left to Claude, as every question was before.
     let questions = if tool == ASK { questions_of(&input) } else { Vec::new() };
     let unattended = run.spec.approval.as_ref().is_some_and(|a| a.unattended);
-    if tool == ASK && (questions.is_empty() || unattended) {
-        // (Bypass permissions: nobody is asked, a question neither.)
-        tracing::info!(run = %run.id, unattended, "Claude Code: a question with no card; left to Claude");
-        let why = if unattended { "This agent runs in Bypass permissions in Yap, so nobody is asked while it works." } else { "Yap couldn't show this question." };
-        return (json!({ "behavior": "deny", "message": format!("{why} {CHOOSE}") }).to_string(), false);
+    if tool == ASK && questions.is_empty() {
+        tracing::info!(run = %run.id, "Claude Code: a question with no card; left to Claude");
+        return (json!({ "behavior": "deny", "message": format!("Yap couldn't show this question. {CHOOSE}") }).to_string(), false);
     }
-    // **Bypass permissions: nobody is asked** (8 Nov 2026). What Claude Code
-    // still asks in that mode (its own safety checks, the person's own `ask`
-    // rules) is answered no at once, with no card: never a wait.
-    if unattended {
+    // **Bypass permissions: nobody is asked for permission** (8 Nov 2026).
+    // What Claude Code still asks in that mode (its own safety checks, the
+    // person's own `ask` rules) is answered no at once, with no card: never a
+    // wait. **Its own questions still come** (10 Dec 2026, the maintainer:
+    // "Yes, show questions", after a Code chat's Claude had to guess which
+    // features he wanted): a choice about the work is the person's, as in
+    // the Claude app, where Bypass skips permissions, never questions.
+    // (Only when stuck, one a turn: a second is left to Claude, chat/cards/ask.rs.)
+    if unattended && tool == ASK && !run.turn.first_question().unwrap_or_else(|| !run.asked.swap(true, Ordering::Relaxed)) {
+        tracing::info!(run = %run.id, "Claude Code: a second question in a Bypass turn; left to Claude");
+        return (json!({ "behavior": "deny", "message": format!("{} {CHOOSE}", crate::chat::cards::ask::ASKED_ALREADY) }).to_string(), false);
+    }
+    if unattended && tool != ASK {
         tracing::info!(run = %run.id, tool = %tool_kind(tool), "Claude Code: a permission prompt in Bypass permissions; answered no, nobody asked");
         return (json!({ "behavior": "deny", "message": UNATTENDED }).to_string(), false);
     }

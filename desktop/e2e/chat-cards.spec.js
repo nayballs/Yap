@@ -12,7 +12,7 @@
 // - Asked out loud (the Voice Assistant, from another app): the question and its options said, the Yap bar
 //   listing them, and whatever is said next answers it ("the second one").
 // Fictional data only; nothing leaves the PC.
-import { test as base, expect, openView, inAnotherApp } from './support/fixtures.js';
+import { test as base, expect, openView, inAnotherApp, setConfig } from './support/fixtures.js';
 import { startFakeLlm } from './support/fake-llm.js';
 
 const test = base.extend({
@@ -133,6 +133,35 @@ test('a question card: an option answers it, its preview shows, and the question
   await main.locator('.conv').filter({ hasText: 'Write up my lakeside weekend trip notes' }).click();
   await expect(thread.locator('[data-testid="chat-question-card"]')).toHaveAttribute('data-state', 'answered');
   await expect(thread.getByTestId('chat-question-answer')).toHaveText('Plain text');
+});
+
+test('in Bypass permissions a question only when stuck: one card a reply, a second left to the model', async ({ yap, main, fakeLlm }) => {
+  // The maintainer, 10 Dec 2026: "I don't want to get asked a bunch of questions in bypass mode" ("Only when stuck").
+  const from = fakeLlm.requests.length;
+  await setConfig(yap, main, { chatBypass: true, chatBypassConfirmed: true });
+  fakeLlm.scriptChat([
+    { tools: [{ name: 'ask_user', args: { questions: [FORMAT] } }] },
+    { tools: [{ name: 'ask_user', args: { questions: [LENGTH] } }] },
+    { content: 'Plain text, kept short.' },
+  ]);
+  await openView(main, 'Chat');
+  await main.getByRole('button', { name: 'New chat' }).click();
+  await send(main, 'Write up my lakeside weekend trip notes');
+  const thread = main.locator('.msgs');
+  const card = thread.locator('[data-testid="chat-question-card"]');
+  await expect(card).toHaveAttribute('data-state', 'asking', { timeout: 20_000 });
+  // Told up front: only when the choice is really theirs, once a turn.
+  const asked = fakeLlm.requests.slice(from).find((r) => r.tools?.includes('ask_user'));
+  expect(asked.system).toContain('The user chose Bypass permissions so as not to be interrupted');
+  await card.getByRole('button', { name: /Plain text/ }).click();
+  await expect(thread).toContainText('Plain text, kept short.');
+  // The second question: no card, the model chose and said so.
+  await expect(card).toHaveCount(1);
+  const results = resultsOf(fakeLlm, from);
+  expect(results[0]).toMatchObject({ success: true, data: { answers: { [FORMAT.question]: 'Plain text' } } });
+  expect(results[1].success).toBe(false);
+  expect(results[1].error).toContain('Yap asks them at most one question a turn');
+  await setConfig(yap, main, { chatBypass: false });
 });
 
 test('several questions are sent together, and Let Yap decide leaves the choice to the model', async ({ main, fakeLlm }) => {

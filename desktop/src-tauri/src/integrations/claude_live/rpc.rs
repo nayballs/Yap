@@ -102,7 +102,7 @@ fn initialize(run: &Run, params: &Value) -> Value {
             "title": "Yap",
             "version": env!("CARGO_PKG_VERSION"),
         },
-        "instructions": instructions(&run.spec),
+        "instructions": with_bypass(instructions(&run.spec), &run.spec),
     })
 }
 
@@ -176,6 +176,16 @@ const READS_INSTRUCTIONS: &str = "Yap's other tools read, never change, the user
 /// beside the chat. Pure.
 pub(super) fn servers_offered(spec: &RunSpec) -> bool {
     spec.tools == Tools::Agent && spec.reads && spec.folder.is_some() && spec.eyes.pictures != crate::chat::pictures::Gate::Off
+}
+
+/// **A run in Bypass permissions**: its instructions say a question comes
+/// only when stuck, one a turn (chat/cards/ask.rs, 10 Dec 2026). Pure.
+fn with_bypass(told: String, spec: &RunSpec) -> String {
+    if spec.approval.as_ref().is_some_and(|a| a.unattended) {
+        format!("{told} {}", crate::chat::cards::ask::BYPASS_INSTRUCTIONS)
+    } else {
+        told
+    }
 }
 
 fn instructions(spec: &RunSpec) -> String {
