@@ -163,7 +163,7 @@ One folder per area (an area's `<area>.rs` lists its modules); a big module's pa
 - `ai/cleanup_styles.rs` — cleanup's tone per kind of app; an answer that lost the dictation is thrown out.
 - `ai/writing_samples.rs` — your own writing for rewrites, never cleanup.
 - `ai/cleanup_strength.rs` / `cleanup_format.rs` / `cleanup_context.rs` — strength (None = off), lists laid out, the text before the cursor.
-- `ai/local_llm.rs` (+ `local_llm/`) — the on-device sidecar on llama.cpp's own builds, self-updating; a key per launch, never on the command line.
+- `ai/local_llm.rs` (+ `local_llm/`) — the on-device sidecar on llama.cpp's own builds, self-updating; a key per launch, never on the command line; a model too big for the card left to llama.cpp's own fit, no `-ngl` (`gpu_layers`).
 - `ai/gguf.rs` / `ai/gpu.rs` / `ai/hardware.rs` — GGUF headers and memory estimates; the graphics cards; picks by hardware.
 - `ai/ai_model.rs` — which model a scope's next call goes to.
 - `ai/effort.rs` — effort per cloud model; Fast mode.

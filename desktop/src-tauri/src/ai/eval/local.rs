@@ -292,6 +292,9 @@ pub async fn start(
     let stem = model.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let log = workdir.join(format!("server-{stem}.log"));
     let file = std::fs::File::create(&log).map_err(|e| e.to_string())?;
+    // All on the card as Yap's sidecar puts it: a model too big for the card
+    // fitted to it by llama.cpp (`local_llm::gpu_layers`).
+    let ngl = if ngl == crate::ai::local_llm::ALL_LAYERS { crate::ai::local_llm::gpu_layers(model, ctx, plan) } else { ngl };
     let mut args = crate::ai::local_llm::server_args(model, port, ngl, ctx, plan);
     args.extend(extra.iter().cloned());
     let mut cmd = runtime.command();

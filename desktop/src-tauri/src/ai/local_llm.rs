@@ -241,6 +241,52 @@ pub fn server_args(model: &Path, port: u16, ngl: u32, ctx: u32, plan: Plan) -> V
     args
 }
 
+/// Every layer on the graphics card, as `ngl` says it.
+pub const ALL_LAYERS: u32 = 999;
+
+/// As much as fits on the card, the rest in RAM, placed by llama.cpp
+/// ([`gpu_layers_arg`]): `ngl` for a model too big for the card.
+pub const FIT_TO_CARD: u32 = u32::MAX;
+
+/// **The layers' place, as the server is told it** (`None`: not told).
+/// [`FIT_TO_CARD`] on llama.cpp: not told, so its `--fit` places them (11 Dec
+/// 2026, the maintainer trying Qwen4-35B-A3B, 36 GB on a 16 GB card: told
+/// 999, llama.cpp's fit stood aside — "n_gpu_layers already set by user" —
+/// and the model spilled into shared memory at 7 tokens/s; not told, it kept
+/// 14–16 layers' experts in RAM and the rest on the card, 82 tokens/s); on
+/// llamafile, everything on the card. Anything else as asked: all on the
+/// card (999), the processor (0), a count. Pure.
+pub fn gpu_layers_arg(ngl: u32, runtime: Runtime) -> Option<u32> {
+    match ngl {
+        FIT_TO_CARD if runtime.fits_itself() => None,
+        FIT_TO_CARD => Some(ALL_LAYERS),
+        n => Some(n),
+    }
+}
+
+/// **All on the card, or fitted to it**: [`FIT_TO_CARD`] only when the model
+/// as planned (`model_mib`, `gguf::estimate`) is bigger than the card's room
+/// ([`context::card_room`]); else [`ALL_LAYERS`] as ever, and on a card Yap
+/// can't measure: llama.cpp's fit keeps 1 GB of the card free
+/// (`--fit-target`), so a model that only just fits could lose a layer or
+/// two to RAM. (Its check runs either way, 0.35–0.5 s of a 4B's start,
+/// measured 11 Dec 2026.) Pure.
+pub fn layers_for(model_mib: Option<u64>, room_mib: Option<u64>) -> u32 {
+    match (model_mib, room_mib) {
+        (Some(m), Some(room)) if m > room => FIT_TO_CARD,
+        _ => ALL_LAYERS,
+    }
+}
+
+/// [`layers_for`] for `model` at `ctx` as `plan` runs it, on this PC's card:
+/// the sidecar's and the evaluations' `ngl` when everything is meant for
+/// the card.
+pub fn gpu_layers(model: &Path, ctx: u32, plan: Plan) -> u32 {
+    let model_mib = crate::ai::gguf::model_file(model)
+        .map(|f| crate::ai::gguf::estimate(&f.shape, f.bytes, ctx as u64, true, plan.server()).total_mib);
+    layers_for(model_mib, card_room(crate::ai::gpu::this_pc().map(|g| g.vram_mib)))
+}
+
 fn base_args(model: &Path, port: u16, ngl: u32, ctx: u32, runtime: Runtime) -> Vec<String> {
     // How it's told to serve first (llamafile's `--server`: OpenAI-compatible
     // HTTP API only — its `--nobrowser` is invalid in 0.10.3).
@@ -252,8 +298,11 @@ fn base_args(model: &Path, port: u16, ngl: u32, ctx: u32, runtime: Runtime) -> V
         port.to_string(),
         "-m".into(),
         model.to_string_lossy().into_owned(),
-        "-ngl".into(),
-        ngl.to_string(),
+    ]);
+    if let Some(n) = gpu_layers_arg(ngl, runtime) {
+        args.extend(["-ngl".into(), n.to_string()]);
+    }
+    args.extend([
         "-c".into(),
         ctx.to_string(),
         "--reasoning".into(),
@@ -1524,7 +1573,9 @@ async fn spawn_and_wait(attempt: Attempt, gen: u64) -> Result<Started, Failed> {
     let mut plan = plan_for(&cfg, &model, ctx, runtime);
     plan.mtp &= attempt.mtp;
     // Its projector, when a screenshot asked for it (`vision::ensure`).
-    let projector = vision::for_start(&cfg, &model, ctx, plan, 999);
+    // All on the card, or — too big for it — fitted to it by llama.cpp.
+    let ngl = gpu_layers(&model, ctx, plan);
+    let projector = vision::for_start(&cfg, &model, ctx, plan, ngl);
     // A start with the projector never teaches that MTP fails here: the
     // projector may be what failed (a blank key is never noted).
     let key = if projector.is_some() { String::new() } else { mtp_key(plan.runtime, &model) };
@@ -1566,10 +1617,10 @@ async fn spawn_and_wait(attempt: Attempt, gen: u64) -> Result<Started, Failed> {
     // Hidden; a llama.cpp build in its own folder, NVIDIA's runtime on its
     // PATH, its card pinned where it has one (`Engine::command`).
     let mut cmd = server.command();
-    // All layers on the GPU (999; llama.cpp fits what it can, the rest stays
-    // on the processor, `placement`), thinking off, the caches capped; the
-    // projector after them, on the card only where it fits beside the model.
-    let mut args = server_args(&model, port, 999, ctx, plan);
+    // All layers on the GPU (`gpu_layers`: or as many as fit, the rest in
+    // RAM, `placement`), thinking off, the caches capped; the projector
+    // after them, on the card only where it fits beside the model.
+    let mut args = server_args(&model, port, ngl, ctx, plan);
     if let Some(p) = &projector {
         args.extend(vision::args(p));
     }
@@ -1952,6 +2003,28 @@ mod tests {
         assert!(!mtp_allowed(vulkan, true, Some(NVIDIA), false), "an NVIDIA card on the Vulkan build");
         assert_eq!(mtp_key(CPP, Path::new("x/Qwen_Qwen3.5-4B-Q4_K_M.gguf")), "b11982-cuda13/Qwen_Qwen3.5-4B-Q4_K_M.gguf");
         assert!(per_slot_caches(Runtime::LlamaCpp(engine::FLOOR, engine::Variant::Cpu), false));
+    }
+
+    /// 11 Dec 2026: Qwen4-35B-A3B (36 GB) on a 16 GB card — told 999, llama.cpp's
+    /// fit stood aside and it ran at 7 tokens/s; left to it, 82.
+    #[test]
+    fn a_model_too_big_for_the_card_is_left_to_llama_cpps_fit_and_one_that_fits_is_not() {
+        let vulkan = Runtime::LlamaCpp(engine::FLOOR, engine::Variant::Vulkan);
+        // Qwen4-35B-A3B on a 16 GB card; the 4B there; a card Yap can't measure.
+        assert_eq!(layers_for(Some(36_000), Some(14_255)), FIT_TO_CARD);
+        assert_eq!(layers_for(Some(4_153), Some(14_255)), ALL_LAYERS);
+        assert_eq!(layers_for(Some(36_000), None), ALL_LAYERS);
+        assert_eq!(layers_for(None, Some(14_255)), ALL_LAYERS);
+        assert_eq!(gpu_layers_arg(FIT_TO_CARD, CPP), None);
+        assert_eq!(gpu_layers_arg(FIT_TO_CARD, vulkan), None);
+        assert_eq!(gpu_layers_arg(FIT_TO_CARD, NEW_RT), Some(ALL_LAYERS), "llamafile: all on the card, as ever");
+        assert_eq!(gpu_layers_arg(ALL_LAYERS, CPP), Some(ALL_LAYERS), "a model that fits: no fitting time");
+        assert_eq!(gpu_layers_arg(0, CPP), Some(0), "the processor, as asked");
+        assert_eq!(gpu_layers_arg(20, CPP), Some(20), "a count asked for");
+        let ngl = |n| { let a = server_args(Path::new("m.gguf"), 5000, n, 8_192, Plan { runtime: CPP, mtp: false, kv_q8: false, per_slot: false }); a.iter().position(|x| x == "-ngl").map(|i| a[i + 1].clone()) };
+        assert_eq!(ngl(FIT_TO_CARD), None);
+        assert_eq!(ngl(ALL_LAYERS).as_deref(), Some("999"));
+        assert_eq!(ngl(0).as_deref(), Some("0"));
     }
 
     #[test]
