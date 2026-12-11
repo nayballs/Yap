@@ -964,7 +964,16 @@ The language-model side: the OpenAI-compatible client and its prompts, the on-de
   `switch_to`): the build before kept (Go back), the new one `unproven` until
   the sidecar starts on it; a running model moves once nothing uses it
   (`restart_when_idle`). Fails: **refused** (`Marker::refused`, never taken
-  again; its folder goes) and Settings says why. **A first real start that
+  again; its folder goes) and Settings says why. **The projector's line**
+  (`vision::in_log`): "CLIP using CUDA0 backend" up to llama.cpp's November
+  2026 builds, "mtmd_backends: using Vulkan0 backend" after; until 10 Dec 2026
+  only the first was read, so every build from b12345 on failed its vision
+  check, the engine stayed on b12130 for a month and Qwen 4 (`qwen4_moe`,
+  llama.cpp from 3 Dec) couldn't load. Both are read now, and the builds newer
+  than the running one refused before were forgotten once
+  (`Marker::recheck_refusals`, `refusals_rechecked`), so the updater tries the
+  newest again (b13171 passed `real_trial_of_a_build`: 172 tokens/s, vision
+  read, on Vulkan). **A first real start that
   fails** (`local_llm::start_with` → `engine_way_back`, unit-tested): the build
   before (or llamafile) goes back in and starts, the failure counted, the new
   one kept as `retry` and put back at the next launch (`retry_at_launch`,

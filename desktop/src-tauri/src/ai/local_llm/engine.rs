@@ -350,6 +350,11 @@ pub struct Marker {
     pub event: Option<Event>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<Pick>,
+    /// The builds newer than the one running, refused before llama.cpp's
+    /// new projector line was read (`vision::in_log`, 10 Dec 2026), forgotten
+    /// once so the newest is tried again ([`Marker::recheck_refusals`]).
+    #[serde(default)]
+    pub refusals_rechecked: bool,
 }
 
 /// A build that fails its first real start in this many sessions is
@@ -370,6 +375,22 @@ impl Marker {
         if self.refused.len() > 64 {
             self.refused.remove(0);
         }
+    }
+
+    /// **Builds refused for a log line, tried again** (10 Dec 2026): every
+    /// build since b12345 was refused because its trial's projector line
+    /// wasn't read (`vision::in_log`), so the engine stayed on b12130 and
+    /// newer models (Qwen 4) couldn't load. Once: the refused builds newer
+    /// than `current` are forgotten, so the updater tries the newest again;
+    /// older ones and the floor's stay. Whether anything changed.
+    pub fn recheck_refusals(&mut self, current: Option<Build>) -> bool {
+        if self.refusals_rechecked {
+            return false;
+        }
+        self.refusals_rechecked = true;
+        let newer = |k: &str| k.split('-').next().and_then(Build::parse).zip(current).is_some_and(|(b, c)| b > c);
+        self.refused.retain(|k| !newer(k));
+        true
     }
 
     /// The keys whose folders stay ([`tidy`]).
@@ -1334,6 +1355,23 @@ pub fn status() -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 10 Dec 2026: every build since b12345 refused for a projector line Yap didn't read.
+    #[test]
+    fn the_builds_refused_newer_than_the_one_running_are_tried_again_once() {
+        let mut m = Marker { refused: vec!["b11990-cuda13".into(), floor_key(Variant::Cuda13), "b12345-cuda13".into(), "b13047-vulkan".into(), "odd".into()], ..Default::default() };
+        assert!(m.recheck_refusals(Some(Build(12130))));
+        assert_eq!(m.refused, ["b11990-cuda13".to_string(), floor_key(Variant::Cuda13), "odd".to_string()], "older builds, the floor's and what it can't read stay");
+        assert!(m.refusals_rechecked);
+        // Once only: a build refused after the fix stays refused.
+        m.refuse("b13171-cuda13");
+        assert!(!m.recheck_refusals(Some(Build(12130))));
+        assert!(m.is_refused("b13171-cuda13"));
+        // Nothing running: nothing is newer than it, so nothing goes.
+        let mut none = Marker { refused: vec!["b12345-cuda13".into()], ..Default::default() };
+        assert!(none.recheck_refusals(None));
+        assert_eq!(none.refused, ["b12345-cuda13".to_string()]);
+    }
     use crate::ai::local_llm::tests::scratch;
 
     fn inst(build: u32, variant: Variant) -> Installed {

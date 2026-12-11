@@ -466,7 +466,11 @@ pub fn set_on(app: &AppHandle, on: bool) -> Result<(), String> {
 /// its compute buffer is a `… buffer size` line `log_facts` counts already.
 /// `(MiB, on the card)`; `None` without one. Pure.
 pub fn in_log(log: &str) -> Option<(u64, bool)> {
-    let backend = log.lines().find_map(|l| l.split("CLIP using ").nth(1))?;
+    // llama.cpp's line for it: "clip_ctx: CLIP using CUDA0 backend" up to
+    // its November 2026 builds, "mtmd_backends: using Vulkan0 backend" after
+    // (10 Dec 2026: read only the first, every newer build's trial said its
+    // projector never loaded, and the engine stayed on b12130 for a month).
+    let backend = log.lines().find_map(|l| l.split("CLIP using ").nth(1).or_else(|| l.split("mtmd_backends: using ").nth(1)))?;
     let on_card = !backend.trim_start().starts_with("CPU");
     let size = log
         .lines()
@@ -542,6 +546,10 @@ mod tests {
         let cpu = "I clip_ctx: CLIP using CPU backend\nI load_hparams: model size:         641.26 MiB";
         assert_eq!(in_log(cpu), Some((641, false)));
         assert_eq!(in_log("I load_tensors: offloaded 33/33 layers to GPU"), None);
+        // Builds since November 2026 say it another way (b13047's own lines).
+        let newer = "I mtmd_model_loader: has vision encoder\nI load_hparams: projector:          qwen3vl_merger\nI load_hparams: model size:         641.26 MiB\nI mtmd_backends: using Vulkan0 backend";
+        assert_eq!(in_log(newer), Some((641, true)));
+        assert_eq!(in_log("I load_hparams: model size:         641.26 MiB\nI mtmd_backends: using CPU backend"), Some((641, false)));
     }
 
     #[test]

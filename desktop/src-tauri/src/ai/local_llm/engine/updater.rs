@@ -290,7 +290,15 @@ async fn look_inner(app: &AppHandle, asked: bool) -> Result<&'static str, String
     }
     let lock = UpgradeLock::take_named(&edir, LOCK).ok_or("another Yap is updating the engine")?;
     set_phase("checking", 0);
-    let m = read_marker(&edir);
+    let mut m = read_marker(&edir);
+    // (Builds refused for a log line once, tried again: engine.rs `recheck_refusals`.)
+    if m.clone().recheck_refusals(active.build()) {
+        m = update_marker(&edir, |mm| {
+            mm.recheck_refusals(active.build());
+        })
+        .map_err(|e| format!("Couldn't save the engine's marker: {e}"))?;
+        tracing::info!("On-device engine: the builds refused before the projector's new log line was read, tried again");
+    }
     let print = crate::dictation::stt_speed::pc_print();
     let hw = hardware();
     let all = candidates(&hw);
