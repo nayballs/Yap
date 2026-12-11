@@ -572,7 +572,21 @@ The language-model side: the OpenAI-compatible client and its prompts, the on-de
   --offline`; every flag checked against b11982's `--help` and run, 2026-11-01;
   `Plan.runtime` is a `Runtime` — `Llamafile(version)` | `LlamaCpp(build, variant)`
   — and MTP and the q8_0 KV cache need it on CUDA, `Runtime::cuda`):
-  `-ngl 999 -c <context>`, **`--reasoning off`** (no thinking for
+  `-ngl 999 -c <context>` — **a model too big for the card: no `-ngl`**
+  (`gpu_layers`, 11 Dec 2026): when `gguf::estimate` puts the model as planned
+  over the card's room (`card_room`), the sidecar and the evaluations pass
+  `FIT_TO_CARD` and llama.cpp (`Runtime::fits_itself`) is left to its own
+  `--fit` (on by default since before b11982), which keeps a mixture of
+  experts' expert weights in RAM and the rest on the card; told 999 it stands
+  aside ("n_gpu_layers already set by user") and the model spills into shared
+  memory: Qwen4-35B-A3B (36 GB) on a 16 GB RTX 5070 Ti ran at 7 tokens/s told,
+  82 left to it (CUDA b13171; Vulkan's best, 45). A model that fits (or a card
+  Yap can't measure) keeps `-ngl 999` as before: the fit keeps 1 GB of the card
+  free and could move a model that only just fits partly into RAM (its check
+  runs either way, 0.35–0.5 s of a 4B's start). Not yet: a model that fits by
+  the estimate while a game holds the card still spills as before. Llamafile,
+  `-ngl 0` (the processor) and a count asked for (`yap.exe bench`) as before
+  —, **`--reasoning off`** (no thinking for
   any model: Qwen3.5 loops and times out with it on; Chat's **Think** turns it on for one
   request, without a restart: `chat_template_kwargs` and a 1,500-token
   `thinking_budget_tokens`, chat-and-assistant.md `chat/think.rs`), **`--cache-ram 0`**

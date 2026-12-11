@@ -195,6 +195,15 @@ impl Runtime {
     /// `--server` (its OpenAI-compatible server, no browser UI); llama.cpp's
     /// `--no-webui` (no browser UI) and `--offline` (it never fetches a
     /// model itself).
+    /// **Places a model's layers itself**: llama.cpp's `--fit` (on by
+    /// default in every build Yap takes, b11982 on) fills any setting it
+    /// isn't given to fit the card — everything on it when the model fits,
+    /// else as much as fits, a mixture of experts' expert weights in RAM
+    /// and the rest on the card. Llamafile's older llama.cpp: not known to.
+    pub fn fits_itself(self) -> bool {
+        matches!(self, Runtime::LlamaCpp(..))
+    }
+
     pub fn flavour_args(self) -> &'static [&'static str] {
         match self {
             Runtime::Llamafile(_) => &["--server"],
