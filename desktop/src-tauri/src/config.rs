@@ -1165,6 +1165,13 @@ pub struct YapConfig {
     /// tool; Settings → MCP). Off by default: they can only read.
     #[serde(default)]
     pub mcp_allow_writes: bool,
+    /// Let AI apps talk to the person's Code chats through Yap's MCP server
+    /// (`list_code_chats`, `read_code_chat`, `message_code_chat`: messages
+    /// straight in to the chat's Claude, shown there as from that app;
+    /// `agents/linked.rs`, Settings → MCP; 12 Dec 2026). Off by default.
+    /// Plain chats never.
+    #[serde(default)]
+    pub mcp_code_chats: bool,
     /// Connectors (preview, `integrations/connectors.rs`): Yap as an MCP
     /// client, its servers' tools for Chat later. Off by default, and
     /// nothing about connectors is read, started or sent while it is; a
@@ -1832,6 +1839,7 @@ impl Default for YapConfig {
             history_keep: String::new(),
             bridge_enabled: true,
             mcp_allow_writes: false,
+            mcp_code_chats: false,
             connectors_preview: false,
             connectors_in_meetings: false,
             link_enabled: false,

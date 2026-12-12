@@ -280,6 +280,7 @@ export const SETTINGS_INDEX = [
   // ---- AI apps (MCP) ----
   { page: 'mcp', section: 'AI apps', label: 'Add Yap to your AI apps', desc: 'Claude, ChatGPT, Gemini, Cursor and more read your meetings and notes', keywords: 'mcp claude chatgpt codex gemini cursor claude code vs code windsurf ai apps', anchor: 'mcp-apps' },
   { page: 'mcp', section: 'AI apps', label: 'Let AI apps save notes to Yap', desc: 'A tool for saving notes', keywords: 'mcp write save notes', anchor: 'mcp-writes' },
+  { page: 'mcp', section: 'AI apps', label: 'Let AI apps talk to your Code chats', desc: 'Messages straight to the Claude in a Code chat', keywords: 'mcp code chats claude message talk bridge', anchor: 'mcp-code-chats' },
   { page: 'mcp', section: 'All other apps', label: 'Command and JSON for other apps', desc: 'For any app that runs local MCP servers', keywords: 'mcp json command copy paste other apps', anchor: 'mcp-other' },
 
   // ---- Phone (Yap Link, link.rs) ----

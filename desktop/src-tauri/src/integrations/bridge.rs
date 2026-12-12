@@ -33,6 +33,8 @@ use tauri::{AppHandle, Emitter};
 use tiny_http::{Method, Response, Server};
 
 const BRIDGE_FILE_VERSION: u32 = 1;
+/// What an AI app hears while talking to Code chats is switched off.
+pub const CODE_CHATS_OFF: &str = "Talking to Code chats from AI apps is switched off in Yap. The user can switch it on in Yap: Settings → MCP → \"Let AI apps talk to your Code chats\".";
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 
 struct Running {
@@ -504,8 +506,44 @@ fn route(
 
         // ---- meetings and tasks: in `read_route` ----
         (Method::Get, ["v1", "mcp", "config"]) => {
-            let allow = crate::config::load().mcp_allow_writes;
-            respond_json(request, 200, &json!({ "data": { "allowWrites": allow } }));
+            let cfg = crate::config::load();
+            respond_json(request, 200, &json!({ "data": { "allowWrites": cfg.mcp_allow_writes, "allowCodeChats": cfg.mcp_code_chats } }));
+        }
+
+        // ---- Code chats, for AI apps (Yap's MCP server; agents/linked.rs `outside_*`) ----
+        (_, ["v1", "code-chats", ..]) if !crate::config::load().mcp_code_chats => {
+            respond_error(request, 403, "forbidden", CODE_CHATS_OFF);
+        }
+        (Method::Get, ["v1", "code-chats"]) => {
+            let listed = crate::agents::linked::outside_list(query_get(params, "query").unwrap_or(""));
+            let data: Value = serde_json::from_str(&listed).unwrap_or(Value::Null);
+            respond_json(request, 200, &json!({ "data": data }));
+        }
+        (Method::Get, ["v1", "code-chats", id]) => {
+            let mut args = serde_json::Map::new();
+            args.insert("chat".into(), json!(parse_id(id).unwrap_or(0)));
+            if let Some(b) = query_get(params, "before").and_then(|v| v.parse::<u64>().ok()) {
+                args.insert("before".into(), json!(b));
+            }
+            match crate::agents::linked::outside_read(&args) {
+                Ok(text) => respond_json(request, 200, &json!({ "data": { "text": text } })),
+                Err(e) => respond_error(request, 404, "not_found", &e),
+            }
+        }
+        (Method::Get, ["v1", "code-chats", id, "since"]) => {
+            let after = query_get(params, "after").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+            match crate::agents::linked::outside_since(parse_id(id).unwrap_or(0), after) {
+                Ok(v) => respond_json(request, 200, &json!({ "data": v })),
+                Err(e) => respond_error(request, 404, "not_found", &e),
+            }
+        }
+        (Method::Post, ["v1", "code-chats", id, "messages"]) => {
+            let text = str_field(body, "text").unwrap_or("");
+            let from = str_field(body, "from").unwrap_or("");
+            match crate::agents::linked::outside_message(parse_id(id).unwrap_or(0), from, text) {
+                Ok(v) => respond_json(request, 201, &json!({ "data": v })),
+                Err(e) => respond_error(request, 400, "validation_error", &e),
+            }
         }
 
         // ---- transcriptions (dictation history; id = unix-seconds ts) ----

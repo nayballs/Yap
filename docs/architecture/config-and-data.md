@@ -238,7 +238,9 @@
   meeting_hotkey (`kb:alt+win+77`), meeting_reminder (the calendar's card:
   "15s" | "1min" | "2min" | "never"), meeting_brief ("Prepare a brief before
   meetings", true; `calendar/brief.rs`), bridge_enabled, mcp_allow_writes (AI apps
-  may save notes over MCP; default off), connectors_preview (`connectorsPreview`,
+  may save notes over MCP; default off), mcp_code_chats (AI apps may read the
+  Code chats and message their Claude over MCP, `agents/linked.rs`
+  `outside_message`; default off; 12 Dec 2026), connectors_preview (`connectorsPreview`,
   2026-11-08: Connectors, Yap as an MCP client, `integrations/connectors.rs`;
   default off, and nothing about connectors is read, started or sent while
   it is; a debug build also takes `YAP_CONNECTORS=1`, as the e2e suite does;

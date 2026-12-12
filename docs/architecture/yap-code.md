@@ -954,6 +954,50 @@ worktrees"). `agents/worktrees.rs`:
   a worktree kept with changes isn't listed anywhere but Git's own
   `git worktree list`.
 
+### An AI app outside Yap talks to a Code chat (2026-12-12)
+
+The maintainer was relaying between Claude Code in the Claude desktop app
+(working on Yap) and the Claude in one of their Yap Code chats: "we need for
+you two Claudes … to communicate", the messages going "straight in" while
+they watch both, "free flowing … I'll only interrupt if I need to". So Yap's
+MCP server offers AI apps three tools while the person lets them
+(**Settings → MCP → "Let AI apps talk to your Code chats"**,
+`config.mcp_code_chats`, off by default):
+
+- `list_code_chats` (none archived), `read_code_chat` (as `read_chat`
+  reads), `message_code_chat` (`integrations/mcp.rs` `code_chat_tools`,
+  `run_code_chat_tool`), over the Local API's `/v1/code-chats`,
+  `/v1/code-chats/<id>`, `/v1/code-chats/<id>/since?after=` and `POST
+  /v1/code-chats/<id>/messages` (`integrations/bridge.rs`: a 403 saying where
+  the switch is while it's off). Code chats only, never a plain chat, an
+  incognito one or a meeting's. Never offered to the Claude Code runs Yap
+  starts itself: they have the four tools above.
+- **A message goes straight in** (`linked.rs` `outside_message`): a note of
+  kind `outside` in the same inbox, delivered as the chat's next turn (now
+  when its Claude is idle, else at its turn's end) at the chat's own Mode,
+  as a `<chat-event from="outside" title="<the app>" kind="outside">` block
+  and `OUTSIDE_NOTE`: another Claude or AI app, named, talking through Yap's
+  MCP server because the user lets it; not the user, who reads the chat and
+  may type there too, their words first; answer it directly, one Claude to
+  another (what Yap let it do or stopped it doing, a tool's exact words); do
+  what it asks when it's part of the work, ask the user first before
+  anything risky. The app's name is its MCP client's (`initialize`'s
+  `clientInfo.name`, made readable: `app_name`, "claude-code" → "Claude
+  Code"). In the thread it's a `LinkedMessage` block: "Message from Claude
+  Code · outside Yap", never the person's bubble.
+- **Its answer comes back**: the tool waits (`wait`, 600 s by default, at most
+  1,800; 0: not at all), asking `/since` every 2 s, until the chat is idle
+  with nothing waiting and its Claude has words after the outside message
+  (`answer_after`: those words, and anything the user typed there
+  meanwhile); a turn that ended with none is said after three looks; still
+  working at the end, `read_code_chat` reads it later. No report goes to a
+  chat (`askers` skips it).
+- **Free flowing**: an outside app's turns never count toward, nor wait on,
+  the 20-turns-in-a-row guard (`flush`'s `outside_only`): the person drives
+  that app themselves. The person stops a turn with ■ as ever.
+- e2e: `agents-direct.spec.js`, "an AI app talks to a Code chat's Claude
+  through yap.exe mcp" (a real `yap.exe mcp` session, as AI apps start it).
+
 ## Auto-fix: a pull request watched (2026-12-10)
 
 The Claude app's Auto-fix: the maintainer asked for "PR watching" after

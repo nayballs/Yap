@@ -39,7 +39,12 @@ The token-authenticated local API, Yap's MCP server (`yap.exe mcp`) and adding i
   only; both lists ask the API for one more than their limit and, cut there,
   say so and how to see more: "The 20 newest meetings in Yap (there are
   more)…"), `list_folders`, and `create_note`
-  only when `config.mcp_allow_writes` (Settings → AI apps (MCP); source `"mcp"`). Markdown
+  only when `config.mcp_allow_writes` (Settings → AI apps (MCP); source `"mcp"`),
+  and, while `config.mcp_code_chats` ("Let AI apps talk to your Code chats", off
+  by default; 12 Dec 2026), `list_code_chats`, `read_code_chat` and
+  `message_code_chat`: messages straight in to the Claude in a Code chat, shown
+  there as from the app, its answer waited for (yap-code.md, "An AI app outside
+  Yap talks to a Code chat"). Markdown
   for the model, local-time dates (chrono). Transcript lines carry the
   speaker map's names (`speakers::display_line`: "You", "Them", "Priya",
   "Priya?" for a guess, "Speaker 2"), and the instructions/page explain the

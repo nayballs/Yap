@@ -7,7 +7,9 @@
   // the person didn't say it. Each names the chat it came from (a click opens
   // it); a long one is folded. GitHub's news about the chat's pull request
   // (Auto-fix: agents/prs/watch.rs, 10 Dec 2026) the same way: what it is,
-  // the pull request (a click opens it in the browser), the words.
+  // the pull request (a click opens it in the browser), the words. And a
+  // message from an AI app outside Yap (Yap's MCP server, 12 Dec 2026): its
+  // name, "outside Yap", the words.
   import { renderMarkdown } from '../../core/markdown.js';
   import { openExternalLink } from '../../core/externalLinks.js';
   import { linkedBlocks } from '../../core/codeChats.js';
@@ -26,6 +28,7 @@
   function label(b) {
     if (b.github) return b.kind === 'checks' ? 'Checks failing on' : b.kind === 'conflict' ? 'Merge conflict on' : 'New on';
     if (b.kind === 'brief') return 'Brief from';
+    if (b.kind === 'outside') return 'Message from';
     if (b.kind === 'report') return 'Reply from';
     return 'Message from';
   }
@@ -51,6 +54,10 @@
           <button type="button" class="lchat" title="Open this pull request in your browser" onclick={() => b.url && openExternalLink(b.url)} data-testid="chat-linked-pr">{b.title || 'the pull request'}</button>
         {:else if b.from != null}
           <button type="button" class="lchat" title="Open this chat" onclick={() => onopen?.(b.from)} data-testid="chat-linked-open">{b.title || `Chat ${b.from}`}</button>
+        {:else if b.kind === 'outside'}
+          <!-- An AI app outside Yap (Yap's MCP server, agents/linked.rs OUTSIDE): named, never a chat to open. -->
+          <span class="lchat plain" data-testid="chat-linked-app">{b.title || 'an AI app'}</span>
+          <span class="loutside" title="Sent through Yap's MCP server: Settings → MCP">outside Yap</span>
         {:else}
           <span class="lchat plain">{b.title || 'another chat'}</span>
         {/if}
@@ -127,6 +134,15 @@
     outline: 2px solid var(--yap-focus-ring);
     outline-offset: 1px;
     border-radius: 3px;
+  }
+  .loutside {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--yap-paper-s2);
+    color: var(--yap-paper-muted);
+    font-size: 11px;
+    font-weight: 600;
   }
   .lstatus {
     flex: 0 0 auto;

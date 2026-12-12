@@ -237,6 +237,13 @@
       bind:checked={cfg.mcpAllowWrites}
     />
   </div>
+  <div class="writes" data-setting="mcp-code-chats">
+    <Toggle
+      label="Let AI apps talk to your Code chats"
+      desc="They can read your Code chats and send messages straight to the Claude working there, which you see in the chat as theirs. Plain chats stay private. Restart the AI app after changing it"
+      bind:checked={cfg.mcpCodeChats}
+    />
+  </div>
 
   <p class="privacy">
     They read your notes through Yap on this PC, with no Yap server in between, and send what they
