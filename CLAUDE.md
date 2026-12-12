@@ -539,7 +539,7 @@ Everything lives in `%APPDATA%/yap/` (portable: `<exe>/Data/`); what each holds:
 `memory.json`, `writing_samples.json`, `chat_styles.json`, `projects.json` (+ `projects/`), `chat-images/` (+ `thumbs/`), `code-shots/`, `chat-files/`, `chat_attachments.json`, `connections.json`,
 `quieted_apps.json`, `stt_speed.json`, `recent-audio/`, `meeting-audio/` (+ `cuts.json`), `chat-videos/`,
 `search-index/`, `link_devices.json`, `link/`, `claude_sessions.json`, `claude/`,
-`agents.json`, `agents/`, `workspaces.json`, `code_menu.json`, `code_links.json`, `code_worktrees.json`, `pr_watch.json`, `remote_control.json`, `connectors.json`,
+`agents.json`, `agents/`, `workspaces.json`, `code_menu.json`, `code_links.json`, `code_worktrees.json`, `pr_watch.json`, `page_folders.json`, `remote_control.json`, `connectors.json`,
 `connector_tools.json`, `connector_chats.json`, `connectors/`, `icons/`, `logs/`.
 
 Every JSON store writes atomically and quarantines a corrupt file instead of crashing —

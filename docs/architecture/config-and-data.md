@@ -770,11 +770,11 @@
   `ocrPages` / `unreadPages`, which a Yap from before them drops from a
   question's files. Never logged; leaves the PC only inside the Chat
   request it's sent with.
-- Screen recordings: `%APPDATA%/yap/chat-videos/` — `rec_<16 hex>.mp4` (H.264, no
-  sound) and `rec_<16 hex>.json` (its length, size, kind and frames) for each
+- Screen recordings: `%APPDATA%/yap/chat-videos/` — `rec_<16 hex>.mp4` (H.264, with
+  your voice as AAC while "Record what I say while recording" is on) and `rec_<16 hex>.json` (its length, size, kind and frames) for each
   (2026-12-12, `recording.rs`); its frames are chat screenshots below, naming it.
   Kept by "Keep recordings" (below), frames and video together; deleted with
-  every chat screenshot too. `record_hotkey` (Settings → Shortcuts, default Win+Alt+V
+  every chat screenshot too (Chats in Delete some of your data, `privacy/reset.rs`). `record_hotkey` (Settings → Shortcuts, default Win+Alt+V
   `kb:alt+win+86`; an older Yap drops it and it comes back as the default),
   `recording_days` ("Keep recordings", 7 / 30 default / 90 / 0 = forever) and
   `recording_dir` ("Where recordings go", "" = this folder; a video made
@@ -1049,7 +1049,12 @@
   the pull requests Code chats watch (the chat, `owner/repo` and number, its
   link and title, when it was switched on, the person's GitHub login, what
   Claude was last told — the commit and failing checks, a conflict, the
-  comments read — and why a watch ended). Files of
+  comments read — and why a watch ended).
+  `%APPDATA%/yap/page_folders.json` (`chat/pages/files.rs`, 12 Dec 2026) — the
+  folders of HTML pages a Code chat's Claude opened beside the chat, each with
+  its address's token and when it was last opened (30 days, 100 at most), so an
+  open tab loads again after a restart; it goes with Yap Code in Delete some of
+  your data (not in Download your data: folder paths only). Files of
   their own, never fields in chats.json (an older Yap drops fields it doesn't
   know). All of them go with **Yap Code** in Delete some of your data (running agents
   stopped first; the files the agents changed stay) and come in Download your
