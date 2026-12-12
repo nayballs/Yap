@@ -102,12 +102,18 @@ test('the shortcut chooses what, letting go records, stopping puts one recording
   await expect.poll(() => yap.overlay.getByTestId('bar-recording-clock').textContent(), { timeout: 5_000 }).toMatch(/^0:0[1-9]$/);
   const id = (await state(yap)).id;
   expect(id).toMatch(/^rec_[0-9a-f]{16}$/);
+  // The bar (its "● Recording") is out of the capture while it records; the main window stays in.
+  const affinity = () => yap.invoke('capture_affinity').then((a) => a.windows);
+  await expect.poll(async () => (await affinity()).overlay).toBe(0x11);
+  expect((await affinity()).settings).toBe(0);
   await shot(yap.overlay, '01-recording-on-the-bar');
   // Three pages turn while it records (one a second).
   await main.waitForTimeout(3_200);
   await yap.invoke('record_stop');
   await expect.poll(async () => (await state(yap)).phase, { timeout: 10_000 }).toBe('idle');
   await expect(line).toHaveCount(0);
+  // …and back in once it stops.
+  await expect.poll(async () => (await affinity()).overlay).toBe(0);
 
   // Chat comes up with one recording in the box: its first frame, ▶, its length.
   await expect(attachments(main)).toBeVisible();

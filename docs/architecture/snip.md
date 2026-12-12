@@ -317,7 +317,11 @@ it.
 `WDA_EXCLUDEFROMCAPTURE` for the moment of the capture (the bar, the main
 window when the snip came from Chat or its in-page shortcut, the notepad),
 then waits one composition pass; `for_snip(false)` puts back what the
-meeting setting wants (`meeting_hide_from_capture` keeps the meeting
+meeting setting and a running screen recording want (the bar stays out while one
+records: `capture::keep_out`, 12 Dec 2026). The picker's own windows
+(`YapSnipOverlay`) are made with `WDA_EXCLUDEFROMCAPTURE` once and for all, so
+no screen recording or screen share ever shows the picker (a snip taken
+mid-recording put black frames and a crosshair in the video). (`meeting_hide_from_capture` keeps the meeting
 windows excluded while a meeting records). The overlay windows themselves
 come up after the capture, so they're never in it. Yap's meeting windows
 are left out of every capture while a meeting records anyway (their own

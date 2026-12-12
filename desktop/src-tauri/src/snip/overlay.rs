@@ -543,7 +543,7 @@ mod win {
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, GetMessageW, KillTimer, LoadCursorW, PeekMessageW,
         PostThreadMessageW, RegisterClassExW, SetForegroundWindow, SetLayeredWindowAttributes, SetTimer, SetWindowLongPtrW,
-        SetWindowPos, ShowWindow, TranslateMessage, GWL_EXSTYLE, HTCLIENT, HWND_TOPMOST, IDC_ARROW, IDC_CROSS, LWA_ALPHA, MSG, PM_NOREMOVE, SWP_NOACTIVATE,
+        SetWindowDisplayAffinity, SetWindowPos, ShowWindow, TranslateMessage, GWL_EXSTYLE, HTCLIENT, HWND_TOPMOST, IDC_ARROW, IDC_CROSS, LWA_ALPHA, MSG, PM_NOREMOVE, SWP_NOACTIVATE, WDA_EXCLUDEFROMCAPTURE,
         SW_HIDE, SW_SHOWNOACTIVATE, WM_ACTIVATEAPP, WM_APP, WM_DISPLAYCHANGE, WM_CHAR, WM_DPICHANGED, WM_ERASEBKGND, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN,
         WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WNDCLASSEXW,
         WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, MA_ACTIVATE,
@@ -863,6 +863,11 @@ mod win {
                 };
                 let Ok(hwnd) = hwnd else { break };
                 cloak(hwnd, true);
+                // Never in a capture (a screen recording, a screen share): the picker is Yap's own tool, and a snip
+                // taken mid-recording put black frames and a crosshair in the video (12 Dec 2026, the maintainer's).
+                unsafe {
+                    let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+                }
                 let off: i32 = 1;
                 unsafe {
                     let _ = DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &off as *const i32 as *const _, 4);

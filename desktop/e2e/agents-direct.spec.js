@@ -2309,6 +2309,16 @@ test('its words show as it writes them: the message so far, then the whole line;
   const writing = work.getByTestId('chat-agent-work-saying');
   // The message it's writing, so far: under their message before any step, no line of steps yet.
   await expect(writing).toHaveText("I'll read the notes first, then", { timeout: 20_000 });
+  // (From here its words are never off the page, not for a frame: being written, then written — 12 Dec 2026, they
+  // blinked out for the 60 ms the whole line waited to join the log.)
+  await main.evaluate(() => {
+    const el = document.querySelector('.msgs');
+    window.__wordsGone = 0;
+    window.__wordsWatch = new MutationObserver(() => {
+      if (!el.textContent.includes("I'll read the notes")) window.__wordsGone++;
+    });
+    window.__wordsWatch.observe(el, { childList: true, subtree: true, characterData: true });
+  });
   await expect(work.getByTestId('chat-agent-work-said')).toHaveCount(0);
   // (Its start-up line was only what it was on until it wrote.)
   await expect(work.getByTestId('chat-agent-work-steps')).toHaveCount(0);
@@ -2316,6 +2326,7 @@ test('its words show as it writes them: the message so far, then the whole line;
   // Whole: the line that was coming, and what was being written is let go.
   await expect(work.getByTestId('chat-agent-work-said')).toHaveText([FIRST_WORDS], { timeout: 20_000 });
   await expect(writing).toHaveCount(0);
+  expect(await main.evaluate(() => (window.__wordsWatch.disconnect(), window.__wordsGone))).toBe(0);
   // Its final words come the same way, after its step…
   await expect(writing).toHaveText('Done: nothing', { timeout: 20_000 });
   await expect(work.getByTestId('chat-agent-work-steps').locator('.wtext')).toHaveText(['Read notes.md']);
