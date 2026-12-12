@@ -2894,6 +2894,155 @@ fetch('../beds-secret.txt').then(r => document.getElementById('up').textContent 
   }
 });
 
+// 12 Dec 2026, a Code chat's Claude setting up a Discord server: the server's icon needed a file picker, and no
+// browser tool could give a page a file.
+test('files from its workspace go to a page’s file field after the person’s OK: the field itself, or the picker a button opens (Windows’ never shows)', async ({ yap, main, shot }) => {
+  test.setTimeout(120_000);
+  fs.rmSync(TOOLS, { force: true });
+  const page = path.join(GARDEN, 'upload-page');
+  fs.rmSync(page, { recursive: true, force: true });
+  fs.mkdirSync(page, { recursive: true });
+  fs.writeFileSync(path.join(page, 'icon.png'), DOT_PNG);
+  fs.writeFileSync(path.join(page, 'banner.png'), Buffer.concat([DOT_PNG, DOT_PNG]));
+  fs.writeFileSync(
+    path.join(page, 'index.html'),
+    `<!doctype html><title>Server settings</title><h1>Server overview</h1>
+<label for="icon">Server icon</label><input type="file" id="icon" accept=".png">
+<button id="pick">Pick a banner</button>
+<p id="got">icon: none</p><p id="banner">banner: none</p>
+<script>
+const said = (id, what, f) => document.getElementById(id).textContent = what + ': ' + (f ? f.name + ' ' + f.size + ' bytes' : 'none');
+document.getElementById('icon').addEventListener('change', (e) => said('got', 'icon', e.target.files[0]));
+document.getElementById('pick').addEventListener('click', () => {
+  const i = document.createElement('input');
+  i.type = 'file';
+  i.onchange = () => said('banner', 'banner', i.files[0]);
+  i.click();
+});
+</script>`
+  );
+  await setConfig(yap, main, { webSearch: true });
+  try {
+    await script(
+      yap,
+      [
+        { _wait_user: true },
+        { _dump_args: ARGS },
+        init(),
+        { _mcp: { list: true, dump: TOOLS } },
+        ...call(51, 'browser_navigate', { url: '{{cwd}}\\upload-page\\index.html' }),
+        ...call(52, 'browser_read', { mode: 'elements' }),
+        // The field itself (ref 1), then the button that makes its own field as it's clicked (ref 2).
+        ...call(53, 'browser_upload', { ref: 1, paths: ['{{cwd}}\\upload-page\\icon.png'] }),
+        ...call(54, 'browser_upload', { ref: 2, paths: ['{{cwd}}\\upload-page\\banner.png'] }),
+        ...call(55, 'browser_read', {}),
+        said('u99', [{ type: 'text', text: 'The icon and the banner are uploaded.' }], 'end_turn'),
+        result('The icon and the banner are uploaded.', 0.01),
+        { _wait_user: true },
+      ],
+      'upload'
+    );
+    const before = (await agents(yap)).length;
+    await codeChat(main);
+    await send(main, 'Open the settings page you wrote and upload the icon and the banner.');
+    const agent = await newAgent(yap, before);
+    // Asked first, each time: what goes, from where, to where.
+    for (const name of ['icon.png', 'banner.png']) {
+      const asking = thread(main).locator('[data-testid="chat-page-confirm"][data-state="asking"]').first();
+      await expect(asking).toBeVisible({ timeout: 60_000 });
+      await expect(asking).toContainText(`Yap wants to upload ‘${name}’ from`);
+      await expect(asking).toContainText('upload-page to index.html, a page on this PC');
+      await expect(asking).toContainText('It sends files from your PC to the site.');
+      if (name === 'icon.png') await shot(main, '80-an-upload-asks-first');
+      await asking.getByRole('button', { name: 'Allow once' }).click();
+    }
+    await ended(yap, agent.id, 90_000);
+    const dumps = toolDumps();
+    const text = (d) => (d?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ');
+    const of = (tool, i = 0) => dumps.filter((d) => d.tool === tool)[i];
+    expect(dumps[0].tools.map((t) => t.name)).toContain('browser_upload');
+    // The file field said so in the read; each upload went, as the page heard it (its change, the file's size).
+    expect(text(of('browser_read'))).toContain('(a file field: browser_upload)');
+    expect(of('browser_upload').isError).toBe(false);
+    expect(text(of('browser_upload'))).toContain('Uploaded icon.png to ‘Server icon’');
+    expect(of('browser_upload', 1).isError, text(of('browser_upload', 1))).toBe(false);
+    const read = text(of('browser_read', 1));
+    expect(read).toContain(`icon: icon.png ${DOT_PNG.length} bytes`);
+    expect(read).toContain(`banner: banner.png ${DOT_PNG.length * 2} bytes`);
+    await main.getByTestId('chat-doc').getByRole('button', { name: 'Close the panel' }).click();
+  } finally {
+    fs.rmSync(page, { recursive: true, force: true });
+  }
+});
+
+// 12 Dec 2026: no limit on typing now (200 characters until then), and a line break is Shift+Enter, so a chat app's
+// box takes a long message whole instead of sending each line.
+const WELCOME = `${'Welcome to the guild hall, adventurer. '.repeat(7).trim()}\nRead the rules channel before you post.`;
+test('a long message with a line break goes into a chat box whole: Shift+Enter between its lines sends nothing, and its card shows it all', async ({ yap, main }) => {
+  test.setTimeout(120_000);
+  fs.rmSync(TOOLS, { force: true });
+  const page = path.join(GARDEN, 'chat-box');
+  fs.rmSync(page, { recursive: true, force: true });
+  fs.mkdirSync(page, { recursive: true });
+  fs.writeFileSync(
+    path.join(page, 'index.html'),
+    `<!doctype html><title>Channel</title><h1>welcome</h1>
+<textarea id="box" aria-label="Message the channel"></textarea>
+<p id="sent">sent: 0</p><p id="now">box: empty</p>
+<script>
+const box = document.getElementById('box');
+let sent = 0, trusted = true;
+box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('sent').textContent = 'sent: ' + ++sent; } });
+box.addEventListener('input', (e) => { trusted = trusted && e.isTrusted; document.getElementById('now').textContent = 'box: ' + box.value.length + ' characters, ' + box.value.split('\\n').length + ' lines, ' + (trusted ? 'typed' : 'set by a script'); });
+</script>`
+  );
+  await setConfig(yap, main, { webSearch: true });
+  try {
+    await script(
+      yap,
+      [
+        { _wait_user: true },
+        { _dump_args: ARGS },
+        init(),
+        { _mcp: { list: true, dump: TOOLS } },
+        ...call(61, 'browser_navigate', { url: '{{cwd}}\\chat-box\\index.html' }),
+        ...call(62, 'browser_read', { mode: 'elements' }),
+        // Clicked into, then typed at the cursor (no ref): real input, as Claude Code's own browser types.
+        ...call(63, 'browser_click', { ref: 1 }),
+        ...call(64, 'browser_type', { text: WELCOME }),
+        ...call(65, 'browser_read', {}),
+        said('t99', [{ type: 'text', text: 'The welcome message is in the box.' }], 'end_turn'),
+        result('The welcome message is in the box.', 0.01),
+        { _wait_user: true },
+      ],
+      'long-typing'
+    );
+    const before = (await agents(yap)).length;
+    await codeChat(main);
+    await send(main, 'Open the channel page and write a welcome message in its box, but don’t send it.');
+    const agent = await newAgent(yap, before);
+    // Words that are neither the person's nor the page's: asked first, every one of them on the card.
+    const asking = thread(main).locator('[data-testid="chat-page-confirm"][data-state="asking"]').first();
+    await expect(asking).toBeVisible({ timeout: 60_000 });
+    await expect(asking).toContainText('Yap wants to type into ‘Message the channel’');
+    await expect(asking.getByTestId('chat-page-confirm-text')).toContainText('Read the rules channel before you post.');
+    expect((await asking.getByTestId('chat-page-confirm-text').textContent()).length).toBe(WELCOME.length);
+    await asking.getByRole('button', { name: 'Allow once' }).click();
+    await ended(yap, agent.id, 90_000);
+    const dumps = toolDumps();
+    const text = (d) => (d?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ');
+    const of = (tool, i = 0) => dumps.filter((d) => d.tool === tool)[i];
+    expect(of('browser_type').isError, text(of('browser_type'))).toBe(false);
+    const read = text(of('browser_read', 1));
+    // As a person types it (trusted input events: keys, then the rest inserted), never the script's fallback.
+    expect(read).toContain(`box: ${WELCOME.length} characters, 2 lines, typed`);
+    expect(read).toContain('sent: 0');
+    await main.getByTestId('chat-doc').getByRole('button', { name: 'Close the panel' }).click();
+  } finally {
+    fs.rmSync(page, { recursive: true, force: true });
+  }
+});
+
 const FIRST_ANSWER = 'The page draft is in docs/.';
 const OUTSIDE_ANSWER = "I couldn't open the preview: Yap told me files on this PC never open beside the chat.";
 /** A Code chat's Claude answers the person, then a message from an AI app outside Yap (Yap's MCP server): each
@@ -3219,6 +3368,9 @@ test("a page script: its own scope, a promise awaited, its wait, a long value re
   // Saved whole to a file in the workspace, never through the model.
   const saved = JSON.parse(text(runs[6]));
   expect(saved.data.saved.toLowerCase()).toBe(path.join(GARDEN, 'guide.json').toLowerCase());
+  // None of the value comes back with it (12 Dec 2026: its start did, and a bot token saved to keep it out of the chat was in it).
+  expect(saved.data.start).toBeUndefined();
+  expect(text(runs[6])).not.toContain('Leveling guide');
   expect(JSON.parse(fs.readFileSync(path.join(GARDEN, 'guide.json'), 'utf8'))).toEqual({ title: 'Leveling guide - Example Wiki', tabs: 2 });
   // After the page was read, an address it wrote itself still opens: Bypass permissions.
   const went = dumps.filter((d) => d.tool === 'browser_navigate');

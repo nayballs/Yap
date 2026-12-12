@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::act::rules::{Described, Snapshot};
 use super::view::{self, OpenTab, PageText};
@@ -379,6 +379,7 @@ pub async fn act(key: &str, op: &str, a: &Value) -> Result<Value, String> {
         "section" => super::act::script::section(r, a["offset"].as_u64().unwrap_or(0) as usize, a["max"].as_u64().unwrap_or(super::READ_MAX as u64) as usize),
         "hover" => super::act::script::hover(r, role, name),
         "check" => super::act::script::check(r, role, name, a["on"].as_bool().unwrap_or(true)),
+        "fileInput" => super::act::script::file_input(r, role, name),
         "key" => {
             let keys: Vec<String> = a["keys"].as_array().map(|k| k.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
             super::act::script::keys(&keys, (r > 0).then_some((r, role, name)))
@@ -403,6 +404,51 @@ pub async fn devtools_call_within(key: &str, method: &str, params: &Value, withi
     sim!(|_| Err("Not in the simulator.".to_string()));
     wait_loaded(key).await;
     view::devtools_within(key, method, params, within).await
+}
+
+/// **Files given to page `key`'s file field `r`** (its ref; full paths), as
+/// a person's pick in the file picker: DevTools' `DOM.setFileInputFiles` —
+/// the page hears its `input` and `change` (`act/upload.rs`).
+pub async fn set_files(key: &str, r: u32, files: &[String]) -> Result<(), String> {
+    sim!(|b| b.upload(key, r, files));
+    wait_loaded(key).await;
+    const GROUP: &str = "yap-upload";
+    let found = view::devtools(key, "Runtime.evaluate", &json!({ "expression": format!("(window.__yapRefs&&window.__yapRefs.els[{r}])||null"), "objectGroup": GROUP })).await?;
+    let found: Value = serde_json::from_str(&found).map_err(|_| "The page didn't answer.".to_string())?;
+    let out = match found["result"]["objectId"].as_str() {
+        Some(id) => set_input_files(key, json!({ "files": files, "objectId": id })).await,
+        None => Err("its file field isn't on the page any more: read it again".to_string()),
+    };
+    let _ = view::devtools(key, "Runtime.releaseObjectGroup", &json!({ "objectGroup": GROUP })).await;
+    out
+}
+
+/// **Files given to the field page `key` opened a file picker for** (`node`:
+/// DevTools' backend node id, from `Page.fileChooserOpened`).
+pub async fn set_chooser_files(key: &str, node: u64, files: &[String]) -> Result<(), String> {
+    sim!(|_| Err("No file pickers in the simulator.".to_string()));
+    set_input_files(key, json!({ "files": files, "backendNodeId": node })).await
+}
+
+/// `DOM.setFileInputFiles` with `params`: tried as it is, then again with
+/// the DOM domain on (some builds want it).
+async fn set_input_files(key: &str, params: Value) -> Result<(), String> {
+    if view::devtools(key, "DOM.setFileInputFiles", &params).await.is_ok() {
+        return Ok(());
+    }
+    let _ = view::devtools(key, "DOM.enable", &json!({})).await;
+    view::devtools(key, "DOM.setFileInputFiles", &params).await.map(|_| ())
+}
+
+/// **Page `key`'s file pickers held for Yap** (`on`: Windows' never opens; the
+/// page's `Page.fileChooserOpened` says which field) or shown as ever — on
+/// only for `browser_upload`'s click.
+pub async fn hold_choosers(key: &str, on: bool) -> Result<(), String> {
+    sim!(|_| Err("No file pickers in the simulator.".to_string()));
+    if on {
+        let _ = view::devtools(key, "Page.enable", &json!({})).await;
+    }
+    view::devtools(key, "Page.setInterceptFileChooserDialog", &json!({ "enabled": on })).await.map(|_| ())
 }
 
 /// **Whether real input may go to the pages** (not in the simulator: its

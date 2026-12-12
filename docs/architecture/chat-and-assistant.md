@@ -3687,7 +3687,9 @@ review (safely, for any user, in any language Yap speaks).
   characters 0 to 20000 of 61234") and `offset` with no code reads on from
   the page's last value, never running it again (kept in memory, 32 M
   characters at most); `save_to` writes the whole value to a file instead,
-  its start shown (`dev::save_place`: a Code chat's own session only, in
+  none of it shown (12 Dec 2026: its first 1,000 characters were, and a bot
+  token a Code chat's Claude saved to keep it out of the chat was all in
+  them; `dev::save_place`: a Code chat's own session only, in
   its workspace or a folder it added; in Bypass any folder but Windows',
   Yap's data and a whole drive, `menu::refused`)),
   `browser_view` (a phone's 375 × 812 or a tablet's 768 × 1024 with touch,
@@ -3777,8 +3779,16 @@ review (safely, for any user, in any language Yap speaks).
   form (a field of a form with a password field, a `username` field, a user
   name / email field — Benutzername, identifiant, usuario… — on a page that
   has a password field or says "Sign in", "Anmelden", "Se connecter"… —
-  "sign in yourself in the panel"); types more than 200 characters at once;
-  reads or acts on a search engine's results. **An action that would buy,
+  "sign in yourself in the panel"); reads or acts on a search engine's
+  results. (It typed no more than 200 characters at once until 12 Dec 2026,
+  when a Code chat's Claude setting up a Discord server was refused a
+  230-character description: what that guarded — the person's words carried
+  out — is the check on words from nowhere, whatever their length. **No
+  length limit now**: the first 200 characters go key by key, the rest a line
+  at a time, `act::typed_calls`; a line break is Shift+Enter, a new line in a
+  chat app's box too, where Enter alone would send each line as a message;
+  the card shows words from nowhere whole, a long text in a box of its own
+  under the question, `pageConfirm.js` `LONG_TEXT`.) **An action that would buy,
   pay, book, place an order, cancel, subscribe, confirm, send, delete, agree
   to terms or sign in asks the person first** (`rules::needs_ok`, its kinds
   in that order: the button's or link's words — "Jetzt kaufen",
@@ -4026,6 +4036,33 @@ double-click, right-click, drag or reach into a frame).
   `text` the target; `pageConfirm.js`, said out loud too:
   `assistant/spoken_ok.rs`). Chip "Dragged ‘…’ to ‘…’ on …", folded "dragged
   on the page".
+- **`browser_upload { ref, paths }`** (12 Dec 2026, a model that acts;
+  `act/upload.rs`): files from this PC given to a page's file field, as a
+  person picks them — DevTools' `DOM.setFileInputFiles`, the page hearing its
+  `input` and `change`. **The field**: the ref itself (a read lists one as
+  "(a file field: browser_upload)"), its label's, the one inside it, or the
+  one in the nearest of its three nearest ancestors holding exactly one (a
+  page's "Upload" button over a hidden field: `script::file_input`); none
+  there, the ref is clicked as real input with **the file picker held**
+  (`Page.setInterceptFileChooserDialog`, on only for that click: Windows'
+  picker never opens, and the person's own clicks open it as ever) and the
+  field the page opened it for (`Page.fileChooserOpened`, `view.rs` →
+  `upload::chooser_opened`) gets the files — a field a page makes as it's
+  clicked. One file where the field takes one. **The files** (`upload::
+  checked`): a full path or `file:` address to a file that's there; from a
+  Code chat's workspace or a folder it added, a file the person named this
+  turn (its name or path in their words), or in Bypass permissions any of
+  theirs; **never**, whatever is said: Windows' own folders, Yap's data,
+  AppData (apps' data and sign-ins; its Temp aside, where an agent leaves
+  what it made), anything hidden below where it may come from (`.ssh`,
+  `.env`, `.git`), a file named as a key, a token or a password store
+  (`.pem`, `.key`, `.pfx`, `.kdbx`, `id_rsa`, "credentials", "secret",
+  "password", "token"). **Asked first** every time outside Bypass: "Yap wants
+  to upload ‘icon.png’ from E:\Art to discord.com — It sends files from your
+  PC to the site." (`act` "upload", `label` the names, `text` their folder;
+  said out loud too). Chip "Uploaded icon.png to ‘Server icon’ on …"; the
+  answer has `uploaded` and the field's `accepts`. The log: counts, never a
+  path or a name.
 - **A field's words are about fields**: what Yap never clicks into
   (`off_limits`: a password, card, bank or code field) is judged only for an
   element that takes words (`rules::is_field`) — until then a link named

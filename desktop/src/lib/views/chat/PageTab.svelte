@@ -782,7 +782,8 @@
          thread's card, said here too — the thread may be covered. -->
     <div class="asking" role="group" aria-label="Yap asks before acting on the page" data-testid="chat-page-ask">
       <div class="asktext">
-        <p class="askq">{askQ.lead} <strong>‘{askQ.quoted}’</strong>{askQ.then}{#if ask.site}{' '}on {ask.site}{/if}</p>
+        <p class="askq">{askQ.lead} <strong>‘{askQ.quoted}’</strong>{askQ.then}{#if ask.site}{' '}{askQ.on || 'on'} {ask.site}{/if}{#if askQ.block}:{/if}</p>
+        {#if askQ.block}<p class="askblock">{askQ.block}</p>{/if}
         <p class="askwhy">{whyOf(ask)} Only you can say yes.</p>
       </div>
       <div class="askbtns">
@@ -1094,6 +1095,14 @@
   }
   .askq strong {
     font-weight: 650;
+  }
+  .askblock {
+    max-height: 5.4em;
+    margin: 3px 0 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-weight: 600;
   }
   .askwhy {
     margin-top: 2px;

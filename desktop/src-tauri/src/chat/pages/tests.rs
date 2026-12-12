@@ -151,7 +151,7 @@ fn one_toolset_for_every_model_with_pages_acting_and_shots_only_where_they_may()
     // page), a batch only if it acts; one that can: them too; acting only
     // for a model that may.
     assert_eq!(names(definitions(Gate::Show, false)), [NAVIGATE, READ, FIND, TABS, WAIT]);
-    assert_eq!(names(definitions(Gate::Show, true)), [NAVIGATE, READ, FIND, act::CLICK, act::TYPE, act::KEY, act::HOVER, act::DRAG, act::FORM_INPUT, TABS, WAIT, BATCH]);
+    assert_eq!(names(definitions(Gate::Show, true)), [NAVIGATE, READ, FIND, act::CLICK, act::TYPE, act::KEY, act::HOVER, act::DRAG, act::FORM_INPUT, act::UPLOAD, TABS, WAIT, BATCH]);
     assert_eq!(names(definitions(Gate::Look, false)), [NAVIGATE, READ, FIND, SCROLL, SCROLL_TO, SCREENSHOT, ZOOM, TABS, WAIT, BATCH]);
     assert_eq!(names(definitions(Gate::Look, true)), ALL);
     assert!(!offers(Gate::Show, true, SCROLL) && !offers(Gate::Show, true, old::SCROLL) && !offers(Gate::Show, false, BATCH) && offers(Gate::Show, true, BATCH));
@@ -209,8 +209,9 @@ fn one_toolset_for_every_model_with_pages_acting_and_shots_only_where_they_may()
     // tree (depth, filter), browser_find by role and browser_scroll left and right, the last of what set Claude
     // Code's own browser apart, and browser_key's repeat: 691 / 1473 / 1132 / 1889; then browser_type saying a
     // ref sets the field and no ref types at the cursor: 691 / 1473 / 1132 / 1899; 15 Nov, browser_find by a
-    // description, as Claude Code's own find takes one: 703 / 1485 / 1143 / 1911.)
-    assert!(small <= 705 && acting <= 1487 && seeing <= 1145 && all <= 1913, "{small} / {acting} / {seeing} / {all}");
+    // description, as Claude Code's own find takes one: 703 / 1485 / 1143 / 1911; 12 Dec, browser_upload — files
+    // from this PC to a page's file field, for the models that act only: 703 / 1581 / 1143 / 2007.)
+    assert!(small <= 705 && acting <= 1583 && seeing <= 1145 && all <= 2009, "{small} / {acting} / {seeing} / {all}");
     // The new parameters: a width for every model, the clicks and the drag where they act.
     assert!(defs_has(Gate::Show, false, "\"width\"") && defs_has(Gate::Show, true, "\"count\"") && defs_has(Gate::Show, true, "browser_drag"));
     assert!(!defs_has(Gate::Show, false, "browser_drag") && !defs_has(Gate::Show, true, "{x, y}") && defs_has(Gate::Look, true, "{x, y}"));

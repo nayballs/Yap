@@ -58,7 +58,8 @@
   <div class="pconfirm" class:asking={st === 'asking'} role="group" aria-label="Yap asks before acting on the page" data-testid="chat-page-confirm" data-state={st}>
     <svg class="picon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" /><path d="M12 8v5M12 16.5v.01" /></svg>
     <div class="pbody">
-      <p class="pq">{q.lead} <strong>‘{q.quoted}’</strong>{q.then}{#if c.site}{' '}on <span class="psite">{c.site}</span>{/if}</p>
+      <p class="pq">{q.lead} <strong>‘{q.quoted}’</strong>{q.then}{#if c.site}{' '}{q.on || 'on'} <span class="psite">{c.site}</span>{/if}{#if q.block}:{/if}</p>
+      {#if q.block}<p class="ptext" data-testid="chat-page-confirm-text">{q.block}</p>{/if}
       {#if st === 'asking'}
         <p class="pwhy">{whyOf(c)} Only you can say yes.</p>
         <div class="pbtns">
@@ -112,6 +113,19 @@
   }
   .psite {
     color: var(--yap-paper-text-2);
+  }
+  /* Long typed words, whole: the person allows what they can read. */
+  .ptext {
+    max-height: 9.5em;
+    margin: 5px 0 0;
+    padding: 6px 9px;
+    overflow: auto;
+    border-left: 2px solid var(--yap-paper-rule);
+    border-radius: 4px;
+    background: var(--yap-paper-s1);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-weight: 550;
   }
   .pwhy,
   .pdone {

@@ -70,6 +70,8 @@ pub struct Log {
     pub hovered: Vec<String>,
     /// Every drag: the dragged element's words and where it went.
     pub dragged: Vec<(String, String)>,
+    /// Every upload: the file field's words and the files' names.
+    pub uploaded: Vec<(String, Vec<String>)>,
 }
 
 /// The stand-in view's size (CSS pixels), and the room each block of text
@@ -632,6 +634,25 @@ impl Browser {
         }
     }
 
+    /// **Files given to file field `r`** (`browser_upload`; a hidden one too,
+    /// as the page's `R.els` holds it): logged by its id or name and the
+    /// files' names.
+    pub fn upload(&mut self, key: &str, r: u32, files: &[String]) -> Result<(), String> {
+        let field = {
+            let tab = self.tab(key)?;
+            let doc = dom_query::Document::from(tab.html.as_str());
+            let page = Page::read(&doc, tab);
+            let Some(node) = page.node(r) else { return Err("its file field isn't on the page any more: read it again".into()) };
+            if node.node_name().as_deref() != Some("input") || !node.attr("type").is_some_and(|t| t.eq_ignore_ascii_case("file")) {
+                return Err("that isn't a file field".into());
+            }
+            node.attr("id").or_else(|| node.attr("name")).map(|s| s.to_string()).unwrap_or_default()
+        };
+        let names = files.iter().map(|f| std::path::Path::new(f).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect();
+        self.log.uploaded.push((field, names));
+        Ok(())
+    }
+
     /// **The element with the focus** on tab `key` (a click or typing put it
     /// there; Tab moves it).
     pub fn active(&self, key: &str) -> Result<Described, String> {
@@ -1025,6 +1046,43 @@ impl Browser {
             }
             done["at"] = json!(true);
             return Ok(done);
+        }
+        // The file field for an element (`browser_upload`), as the element script finds it.
+        if op == "fileInput" {
+            let tab = self.tab(key)?;
+            let doc = dom_query::Document::from(tab.html.as_str());
+            let page = Page::read(&doc, tab);
+            let Some(node) = page.node(r) else { return Ok(json!({ "r": "gone" })) };
+            let is_file = |n: &dom_query::NodeRef| n.node_name().as_deref() == Some("input") && n.attr("type").is_some_and(|t| t.eq_ignore_ascii_case("file"));
+            let mut found = is_file(&node).then_some(node);
+            if found.is_none() && node.node_name().as_deref() == Some("label") {
+                if let Some(id) = node.attr("for") {
+                    found = doc.select(&format!("#{id}")).nodes().first().copied().filter(is_file);
+                }
+            }
+            if found.is_none() {
+                let inside = dom_query::Selection::from(node).select("input[type=file]").nodes().to_vec();
+                if inside.len() == 1 {
+                    found = Some(inside[0]);
+                }
+            }
+            // A hidden one beside it: the nearest of three ancestors below <body> holding exactly one.
+            let mut up = node.parent();
+            for _ in 0..3 {
+                let Some(u) = up.filter(|u| found.is_none() && !matches!(u.node_name().as_deref(), Some("body" | "html"))) else { break };
+                let near = dom_query::Selection::from(u).select("input[type=file]").nodes().to_vec();
+                if near.len() > 1 {
+                    break;
+                }
+                if let Some(n) = near.first() {
+                    found = (n.has_attr("hidden") || n.attr("style").is_some_and(|s| s.replace(' ', "").contains("display:none"))).then_some(*n);
+                    break;
+                }
+                up = u.parent();
+            }
+            let Some(f) = found else { return Ok(json!({ "r": "ok", "input": 0 })) };
+            let accept = f.attr("accept").map(|s| s.to_string()).unwrap_or_default();
+            return Ok(json!({ "r": "ok", "input": page.ref_of(&f).unwrap_or(0), "multiple": f.has_attr("multiple"), "accept": accept, "disabled": f.has_attr("disabled") }));
         }
         if op == "hover" {
             let tab = self.tab(key)?;

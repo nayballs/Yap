@@ -14,6 +14,27 @@ fn a_typed_character_is_a_keyboards_keydown_text_and_keyup() {
     // A line break: Enter in a field of several lines, nothing in a one-line field (it would send the form).
     assert!(typed_char('\n', false).is_empty());
     assert_eq!(typed_char('\n', true)[0].1["key"], "Enter");
+    // Shift+Enter: a new line in a chat app's box too, where Enter alone sends (12 Dec 2026).
+    assert_eq!(typed_char('\n', true)[0].1["modifiers"], 8);
+}
+
+#[test]
+fn a_long_text_is_typed_key_by_key_then_a_line_at_a_time() {
+    // Short: every character a key, as before.
+    let short = typed_calls("Hi there", false);
+    assert_eq!(short.len(), 16);
+    assert!(short.iter().all(|(m, _)| *m == "Input.dispatchKeyEvent"));
+    // Long (12 Dec 2026, no limit now): the first KEYED characters as keys, the rest inserted a line at a time,
+    // each line break Shift+Enter, a carriage return never.
+    let text = format!("{}\r\nsecond line\n\nfourth", "a".repeat(KEYED + 5));
+    let calls = typed_calls(&text, true);
+    let keys = calls.iter().filter(|(m, _)| *m == "Input.dispatchKeyEvent").count();
+    let inserted: Vec<String> = calls.iter().filter(|(m, _)| *m == "Input.insertText").map(|(_, v)| v["text"].as_str().unwrap().to_string()).collect();
+    assert_eq!(inserted, ["aaaaa", "second line", "fourth"]);
+    assert_eq!(keys, KEYED * 2 + 3 * 2, "the keyed part and three line breaks");
+    assert!(calls.iter().filter(|(_, v)| v["key"] == "Enter").all(|(_, v)| v["modifiers"] == 8));
+    // A one-line field: no line breaks at all.
+    assert_eq!(typed_calls(&text, false).iter().filter(|(_, v)| v["key"] == "Enter").count(), 0);
 }
 use crate::chat::pages::sim::Browser;
 use crate::chat::stream::{Event, Live, Sink};
@@ -182,9 +203,6 @@ async fn a_sign_in_form_and_a_password_are_the_persons() {
     assert_eq!(r["data"]["refused"], "sign-in");
     assert!(r["error"].as_str().unwrap().contains("sign in themselves"));
     assert!(crate::chat::pages::sim::with(|b| b.log.typed.clone()).unwrap().is_empty());
-    // Too long to type at once.
-    let r = run(&mut t, TYPE, json!({ "ref": 1, "text": "x".repeat(201) }), &log).await;
-    assert_eq!(r["displayText"], "Didn't type: too long");
     crate::chat::pages::sim::install(None);
 }
 
@@ -962,4 +980,143 @@ fn modifiers_and_any_key_or_combination_as_devtools_sends_them() {
     assert_eq!(key_events("F5").unwrap()[0]["windowsVirtualKeyCode"], json!(116));
     // The keys Yap always pressed, as before.
     assert_eq!(key_events("Enter").unwrap()[0]["text"], json!("\r"));
+}
+
+/// `acting`, answered on the card it shows (`allow`): the tool's answer and the card.
+async fn on_card(log: &Log, acting: impl std::future::Future<Output = Value>, allow: bool) -> (Value, confirm::Card) {
+    // (Only a card from now: an earlier one's "asking" stays in the log.)
+    let from = log.0.lock().unwrap().len();
+    let answering = async {
+        loop {
+            let card = log.0.lock().unwrap().iter().skip(from).find_map(|e| match e {
+                Event::Confirm(c) if c.state == "asking" => Some(c.clone()),
+                _ => None,
+            });
+            if let Some(card) = card {
+                assert!(confirm::chat_page_confirm(card.id, allow));
+                return card;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::join!(acting, answering)
+}
+
+/// **No limit on what's typed** (12 Dec 2026: 200 characters until then, and a
+/// 230-character Discord server description was refused): a long text from
+/// the person's words goes in whole, no card; long words from nowhere ask,
+/// the card showing every one of them, line breaks kept.
+#[tokio::test]
+async fn a_long_text_is_typed_whole_and_its_card_shows_it_whole() {
+    crate::chat::pages::sim::install(Some(rail()));
+    crate::chat::pages::backend::opened("https://rail.example.com/", "").await;
+    let long: String = (0..150).map(|i| format!("stop{i}")).collect::<Vec<_>>().join(" ");
+    assert!(long.chars().count() > 1000);
+    let mut t = turn(&format!("Put this in From: {long}"));
+    let log = Log::default();
+    read(&mut t).await;
+    let r = run(&mut t, TYPE, json!({ "ref": 1, "text": long }), &log).await;
+    assert_eq!(r["success"], true, "{r}");
+    assert_eq!(crate::chat::pages::sim::with(|b| b.log.typed.last().cloned()).unwrap().unwrap().1, long);
+    assert!(!log.0.lock().unwrap().iter().any(|e| matches!(e, Event::Confirm(_))), "the person's words: no card");
+    // Words from nowhere, long and on several lines: the card has them all.
+    let nowhere: String = (0..120).map(|i| format!("halt{i}")).collect::<Vec<_>>().join(" ") + "\nand a second line";
+    let (r, card) = on_card(&log, run(&mut t, TYPE, json!({ "ref": 2, "text": nowhere }), &log), true).await;
+    assert_eq!(r["success"], true, "{r}");
+    assert_eq!((card.act.as_str(), card.text.as_str()), ("type", nowhere.as_str()));
+    crate::chat::pages::sim::install(None);
+}
+
+/// A server's settings (made up): a labelled file field, a button over a
+/// hidden one, and a button with none near it.
+const SERVER_SETTINGS: &str = r#"<html><head><title>Server settings</title></head><body><main><h1>Server overview</h1>
+  <label for="icon">Server icon</label><input type="file" id="icon" name="icon" accept=".png,.jpg">
+  <div class="uploader"><button>Change banner</button><input type="file" id="banner" multiple hidden></div>
+  <button>Save changes</button></main></body></html>"#;
+
+/// A browser tool run in a Code chat's own session in `workspace`, watched by `sink`.
+async fn run_in(t: &mut Turn, name: &str, args: Value, sink: &dyn Sink, workspace: &std::path::Path) -> Value {
+    let ctx = Ctx { gate: Gate::Look, act: true, provider: "anthropic", base_url: "https://api.anthropic.com/v1", live: Some(Live { sink, beside: None }), outside: false, search: Some(crate::chat::pages::WEB_SEARCH), workspace: Some(workspace), conversation: None };
+    crate::chat::pages::execute(t, name, &args, &ctx).await.result
+}
+
+/// Bypass permissions' sink: nothing asks.
+#[derive(Default)]
+struct Unattended(Log);
+impl Sink for Unattended {
+    fn send(&self, ev: Event) {
+        self.0.send(ev);
+    }
+    fn unattended(&self) -> bool {
+        true
+    }
+}
+
+/// **`browser_upload`** (12 Dec 2026): a file field given a Code chat's
+/// file after the person's OK — the field itself, by its label, or the one
+/// beside a button; one file where it takes one; none near a button that
+/// isn't one (and no real picker in the stand-in); a file from elsewhere
+/// refused before any card; in Bypass permissions, no card.
+#[tokio::test]
+async fn files_from_the_workspace_go_to_a_pages_file_field_after_the_persons_ok() {
+    let mut p = BTreeMap::new();
+    p.insert("https://chat.example.com/settings".into(), SERVER_SETTINGS.into());
+    crate::chat::pages::sim::install(Some(Browser::new(&p)));
+    crate::chat::pages::backend::opened("https://chat.example.com/settings", "").await;
+    let ws = std::env::temp_dir().join(format!("yap-upload-sim-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ws);
+    std::fs::create_dir_all(&ws).unwrap();
+    for f in ["icon.png", "banner.png", "banner-2.png"] {
+        std::fs::write(ws.join(f), b"png").unwrap();
+    }
+    let elsewhere = std::env::temp_dir().join(format!("yap-upload-sim-else-{}", std::process::id()));
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("photo.png"), b"png").unwrap();
+    let at = |f: &str| ws.join(f).display().to_string();
+    let mut t = turn("Set the server's icon and banner");
+    let log = Log::default();
+    let page = read(&mut t).await;
+    let lines = page["data"]["elements"].as_str().unwrap();
+    assert!(lines.contains("\"Server icon\" (a file field: browser_upload)"), "{lines}");
+    let (icon, banner, save) = (ref_named(&page, "Server icon"), ref_named(&page, "Change banner"), ref_named(&page, "Save changes"));
+    let uploaded = || crate::chat::pages::sim::with(|b| b.log.uploaded.clone()).unwrap();
+    // The file field itself: its card says what goes where, then it goes.
+    let (r, card) = on_card(&log, run_in(&mut t, UPLOAD, json!({ "ref": icon, "paths": [at("icon.png")] }), &log, &ws), true).await;
+    assert_eq!(r["displayText"], "Uploaded icon.png to ‘Server icon’ on chat.example.com", "{r}");
+    assert_eq!((card.act.as_str(), card.label.as_str(), card.does.as_str(), card.site.as_str()), ("upload", "icon.png", "upload", "chat.example.com"));
+    assert_eq!(card.text, crate::chat::pages::files::resolved(&ws));
+    assert_eq!(r["data"]["uploaded"], json!(["icon.png"]));
+    assert_eq!(r["data"]["accepts"], ".png,.jpg");
+    assert_eq!(uploaded().last().unwrap(), &("icon".to_string(), vec!["icon.png".to_string()]));
+    // The person says no: nothing goes.
+    let (r, _) = on_card(&log, run_in(&mut t, UPLOAD, json!({ "ref": icon, "paths": [at("icon.png")] }), &log, &ws), false).await;
+    assert_eq!(r["displayText"], "Didn't upload icon.png: you said no", "{r}");
+    assert_eq!(uploaded().len(), 1);
+    // A button over a hidden field: that field (it takes several).
+    confirm::answer_in_test(Some(true));
+    let r = run_in(&mut t, UPLOAD, json!({ "ref": banner, "paths": [at("banner.png"), at("banner-2.png")] }), &log, &ws).await;
+    assert_eq!(r["success"], true, "{r}");
+    assert_eq!(uploaded().last().unwrap(), &("banner".to_string(), vec!["banner.png".to_string(), "banner-2.png".to_string()]));
+    // Two files where one goes; a button with no field near it (no picker here).
+    let r = run_in(&mut t, UPLOAD, json!({ "ref": icon, "paths": [at("icon.png"), at("banner.png")] }), &log, &ws).await;
+    assert!(r["error"].as_str().unwrap().contains("takes one file"), "{r}");
+    let r = run_in(&mut t, UPLOAD, json!({ "ref": save, "paths": [at("icon.png")] }), &log, &ws).await;
+    assert!(r["error"].as_str().unwrap().contains("opened no file picker"), "{r}");
+    assert_eq!(uploaded().len(), 2);
+    confirm::answer_in_test(None);
+    // A file from elsewhere the person didn't name: refused before any card.
+    let cards = log.0.lock().unwrap().iter().filter(|e| matches!(e, Event::Confirm(_))).count();
+    let r = run_in(&mut t, UPLOAD, json!({ "ref": icon, "paths": [elsewhere.join("photo.png").display().to_string()] }), &log, &ws).await;
+    assert_eq!(r["displayText"], "Didn't upload: a file Yap may not send", "{r}");
+    assert_eq!(log.0.lock().unwrap().iter().filter(|e| matches!(e, Event::Confirm(_))).count(), cards);
+    // Bypass permissions: that one goes too, and nothing asks.
+    let bypass = Unattended::default();
+    let r = run_in(&mut t, UPLOAD, json!({ "ref": icon, "paths": [elsewhere.join("photo.png").display().to_string()] }), &bypass, &ws).await;
+    assert_eq!(r["success"], true, "{r}");
+    assert!(r["data"]["asked"].is_null(), "{r}");
+    assert!(!bypass.0 .0.lock().unwrap().iter().any(|e| matches!(e, Event::Confirm(_))));
+    assert_eq!(uploaded().last().unwrap().1, ["photo.png"]);
+    let _ = std::fs::remove_dir_all(&ws);
+    let _ = std::fs::remove_dir_all(&elsewhere);
+    crate::chat::pages::sim::install(None);
 }

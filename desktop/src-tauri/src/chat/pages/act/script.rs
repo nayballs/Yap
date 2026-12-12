@@ -276,6 +276,7 @@ else{var lp=loc(t,p.x,p.y);pev(t,'pointermove',lp.x,lp.y,0,1);pev(t,'mousemove',
 var mv=null;if(g.it.isConnected){var np=g.it.parentElement,ks=kidsOf(np),j=ks.indexOf(g.it);if(np!==g.list&&j>=0)mv={text:g.txt,into:placeOf(np),to:j+1,of:ks.length};else if(j>=0&&j!==g.i0)mv={text:g.txt,from:g.i0+1,to:j+1,of:ks.length,before:j+1<ks.length?textOf(ks[j+1]).slice(0,60):'',after:j>0?textOf(ks[j-1]).slice(0,60):''};}
 else if(g.list&&g.list.isConnected){var k2=kidsOf(g.list),tx=k2.map(function(k){return textOf(k).slice(0,80);}),j2=tx.indexOf(g.txt);if(j2>=0&&j2!==g.i0)mv={text:g.txt,from:g.i0+1,to:j2+1,of:k2.length,before:j2+1<k2.length?tx[j2+1].slice(0,60):'',after:j2>0?tx[j2-1].slice(0,60):''};}
 if(mv)out.moved=mv;out.target=textOf(t).slice(0,80);return out;}
+if(op==='fileInput'){var fe=find();if(!fe)return {r:'gone'};if(!same(fe))return {r:'changed'};var isF=function(x){return !!x&&x.nodeType===1&&tag(x)==='input'&&itype(x)==='file';};var fi=isF(fe)?fe:null;if(!fi&&tag(fe)==='label'&&isF(fe.control))fi=fe.control;if(!fi&&fe.querySelectorAll){var fq=fe.querySelectorAll('input[type=file]');if(fq.length===1)fi=fq[0];}if(!fi){var fu=fe.parentElement;for(var fk=0;fk<3&&fu&&!fi&&tag(fu)!=='body'&&tag(fu)!=='html';fk++,fu=fu.parentElement){var fqq=fu.querySelectorAll('input[type=file]');if(fqq.length>1)break;if(fqq.length===1){var fb=fqq[0].getBoundingClientRect(),fs=cs(fqq[0]);if(!vis(fqq[0])||+fs.opacity<0.05||fb.width<2||fb.height<2)fi=fqq[0];break;}}}if(!fi)return {r:'ok',input:0};return {r:'ok',input:refOf(fi),multiple:!!fi.multiple,accept:fi.getAttribute('accept')||'',disabled:!!fi.disabled};}
 if(op==='hover'){var el=find();if(!el)return {r:'gone'};if(!same(el))return {r:'changed'};if(R.hov&&R.hov!==el&&R.hov.isConnected)leave(R.hov);R.hov=el;into(el);var br=el.getBoundingClientRect(),hx=br.left+br.width/2,hy=br.top+br.height/2;
 ['pointerover','pointerenter','mouseover','mouseenter','pointermove','mousemove'].forEach(function(k){pev(el,k,hx,hy,0,0);});return {r:'ok'};}
 if(op==='check'){var el=find();if(!el)return {r:'gone'};if(!same(el))return {r:'changed'};if(el.disabled)return {r:'disabled'};var isOn=function(){return itype(el)?!!el.checked:el.getAttribute('aria-checked')==='true';};if(isOn()!==!!a.on){into(el);el.click();}return {r:'ok',checked:isOn()};}
@@ -603,6 +604,17 @@ pub fn drag_end() -> String {
 /// hovered before let go).
 pub fn hover(r: u32, role: &str, name: &str) -> String {
     build("hover", serde_json::json!({ "ref": r, "role": role, "name": name }))
+}
+
+/// **The file field for element `r`** (`browser_upload`), if it's still
+/// `role` "`name`": itself when it's an `<input type=file>`, its label's,
+/// the one inside it, or a hidden one beside it — the nearest of its three
+/// nearest ancestors (below `<body>`) holding exactly one, that one hidden,
+/// see-through or no size (a page's own upload button over its field; a
+/// field shown by itself is a control of its own, not this one's) —
+/// `{r: "ok", input: <its ref, 0: none>, multiple, accept, disabled}`.
+pub fn file_input(r: u32, role: &str, name: &str) -> String {
+    build("fileInput", serde_json::json!({ "ref": r, "role": role, "name": name }))
 }
 
 /// A checkbox, radio or switch `r` ticked (`on`) or not, if it's still

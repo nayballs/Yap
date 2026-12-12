@@ -207,7 +207,7 @@ pub const TOOL_NAMES: &[&str] = &[NAVIGATE, READ, FIND, SCROLL, SCROLL_TO, SCREE
 /// 8 Nov 2026's evals).
 pub const VIEW: &[&str] = &[SCROLL, SCROLL_TO, SCREENSHOT, ZOOM];
 /// Every browser tool, the acting ones too, in the order they're listed.
-pub const ALL: &[&str] = &[NAVIGATE, READ, FIND, SCROLL, SCROLL_TO, SCREENSHOT, ZOOM, act::CLICK, act::TYPE, act::KEY, act::HOVER, act::DRAG, act::FORM_INPUT, TABS, WAIT, BATCH];
+pub const ALL: &[&str] = &[NAVIGATE, READ, FIND, SCROLL, SCROLL_TO, SCREENSHOT, ZOOM, act::CLICK, act::TYPE, act::KEY, act::HOVER, act::DRAG, act::FORM_INPUT, act::UPLOAD, TABS, WAIT, BATCH];
 /// The tools that may go to an address the model writes (an older name's
 /// too): only they need to know whether outside content came first
 /// ([`Ctx::outside`]).
@@ -427,6 +427,8 @@ pub fn definitions(gate: Gate, act: bool) -> Value {
         let drag = if look { "Drag from one {ref} or {x, y} to another (a list's order, a slider, a drop zone)." } else { "Drag from one {ref} to another (a list's order, a drop zone)." };
         out.push(tool(act::DRAG, drag, json!({ "from": { "type": "object" }, "to": { "type": "object" }, "tab": tab() }), &["from", "to"]));
         out.push(tool(act::FORM_INPUT, "Set a select, checkbox (true/false) or text field.", json!({ "ref": r(), "value": s(), "tab": tab() }), &["ref", "value"]));
+        // (12 Dec 2026: a file picker was beyond every tool. Clicking one opens Windows' picker in front of the user.)
+        out.push(tool(act::UPLOAD, "Give a file field (or its upload button) files from this PC: full paths. Never click one.", json!({ "ref": r(), "paths": { "type": "array", "items": s() }, "tab": tab() }), &["ref", "paths"]));
     }
     out.push(tool(
         TABS,
