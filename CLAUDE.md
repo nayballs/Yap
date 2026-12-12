@@ -289,7 +289,7 @@ One folder per area (an area's `<area>.rs` lists its modules); a big module's pa
 
 **Integrations** — [integrations.md](./docs/architecture/integrations.md)
 - `integrations/bridge.rs` — the token-authenticated local API (`~/.yap/cli-bridge.json`).
-- `integrations/mcp.rs` — `yap.exe mcp`: Yap's MCP server (meetings + notes only).
+- `integrations/mcp.rs` — `yap.exe mcp`: Yap's MCP server (meetings + notes; while the person allows it, Code chats too: `message_code_chat` goes straight in to the chat's Claude, shown as from that app, its answer waited for: `agents/linked.rs` `outside_message`).
 - `integrations/mcp_clients.rs` — "Add to Claude / ChatGPT / …": edits AI apps' configs safely.
 - `integrations/claude_live.rs` (+ `claude_live/`) — the loopback endpoint Claude Code runs talk back to, a key per run.
 - `integrations/connectors.rs` (+ `connectors/`) — Connectors (preview; off: nothing read, started or sent): Yap as an MCP client.

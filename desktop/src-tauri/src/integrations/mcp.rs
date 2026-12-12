@@ -18,6 +18,19 @@
 //! whether the person ticked them; read only), `list_folders`, plus
 //! `create_note` when the person allows it (Settings → MCP,
 //! `config.mcp_allow_writes`).
+//!
+//! **Code chats** (12 Dec 2026; the maintainer, relaying between Claude Code
+//! in the Claude desktop app and the Claude in a Yap Code chat: "we need for
+//! you two Claudes … to communicate", messages "straight in" while they watch,
+//! "free flowing"): while the person lets AI apps talk to their Code chats
+//! (Settings → MCP, `config.mcp_code_chats`, off by default),
+//! `list_code_chats`, `read_code_chat` and `message_code_chat` reach the
+//! Claude working in one ([`code_chat_tools`], [`run_code_chat_tool`]). A
+//! message goes straight in as that Claude's next turn, shown in the chat as
+//! from this AI app (its MCP client's name), at the chat's own Mode
+//! (`agents/linked.rs` `outside_message`); the tool waits for its answer
+//! ([`answer_after`]). Never a plain chat. Never offered to the Claude Code
+//! runs Yap starts itself (they have `linked.rs`'s own tools).
 //! Results are markdown for the model to read; a long transcript comes in
 //! pages of about [`PAGE_TOKENS`] so it fits any client's context.
 //!
@@ -59,7 +72,7 @@ const MAX_MATCHES: usize = 3;
 /// What an AI app reads when Yap isn't there to ask.
 pub const NOT_RUNNING: &str = "Yap isn't open, so your notes can't be read right now. Open Yap to let your AI read your notes (and check that Integrations → Local API is switched on in Yap).";
 
-const INSTRUCTIONS: &str = "Yap is the user's voice-dictation and meeting-notes app on this computer. These tools read their Yap meetings (AI summaries, notes typed during the meeting and transcripts) and their other Yap notes, through the Yap app running on this PC. Their dictation history is never available here. Find a meeting with list_meetings (by date) or search_meetings (by topic, name or words said), then read it with get_meeting; long transcripts come in pages. In a transcript 'You' is the user; every other line says who spoke when Yap knows (a name; one ending in '?' is Yap's guess, from the calendar invite), 'Speaker 2' and so on for voices told apart but not named yet, and 'Them' for everyone else on the call, not told apart. Times are in the user's local time zone. If a tool says Yap isn't open, ask the user to open Yap.";
+const INSTRUCTIONS: &str = "Yap is the user's voice-dictation and meeting-notes app on this computer. These tools read their Yap meetings (AI summaries, notes typed during the meeting and transcripts) and their other Yap notes, through the Yap app running on this PC. Their dictation history is never available here. Find a meeting with list_meetings (by date) or search_meetings (by topic, name or words said), then read it with get_meeting; long transcripts come in pages. In a transcript 'You' is the user; every other line says who spoke when Yap knows (a name; one ending in '?' is Yap's guess, from the calendar invite), 'Speaker 2' and so on for voices told apart but not named yet, and 'Them' for everyone else on the call, not told apart. Times are in the user's local time zone. If a tool says Yap isn't open, ask the user to open Yap. When the user lets AI apps talk to their Yap Code chats, list_code_chats, read_code_chat and message_code_chat reach the Claude working in one: another Claude, not the user, who sees your messages marked as from you while the user watches that chat.";
 
 // ---- the meetings, as the bridge serves them (runs inside the app) ----
 
@@ -453,11 +466,20 @@ impl<B: Bridge> YapMcp<B> {
 
     /// Whether the person lets AI apps save notes (asked of Yap each time;
     /// unreachable = no).
-    async fn writes_allowed(&self) -> bool {
+    async fn allowed(&self) -> (bool, bool) {
         let bridge = Arc::clone(&self.bridge);
-        tokio::task::spawn_blocking(move || writes_allowed(&*bridge))
+        tokio::task::spawn_blocking(move || allowed(&*bridge))
             .await
-            .unwrap_or(false)
+            .unwrap_or((false, false))
+    }
+
+    /// A Code chat's tool, for the AI app named `app` (its MCP client's name).
+    async fn run_code_chat_tool(&self, name: &str, args: &JsonObject, app: String) -> Result<String, String> {
+        let bridge = Arc::clone(&self.bridge);
+        let (name, args) = (name.to_string(), args.clone());
+        tokio::task::spawn_blocking(move || run_code_chat_tool(&*bridge, &name, &args, &app, Duration::from_secs(2)))
+            .await
+            .unwrap_or_else(|_| Err(BridgeError::NotRunning.explain()))
     }
 
     async fn run_tool(&self, name: &str, args: &JsonObject) -> Result<String, String> {
@@ -476,7 +498,16 @@ fn get(bridge: &dyn Bridge, path: String) -> Result<Value, BridgeError> {
 /// Whether the person lets AI apps save notes (asked of Yap each time;
 /// unreachable = no). Blocking.
 fn writes_allowed(bridge: &dyn Bridge) -> bool {
-    get(bridge, "/v1/mcp/config".to_string()).is_ok_and(|v| v["data"]["allowWrites"] == json!(true))
+    allowed(bridge).0
+}
+
+/// What the person lets AI apps do: (save notes, talk to Code chats), asked
+/// of Yap each time; unreachable = neither. Blocking.
+fn allowed(bridge: &dyn Bridge) -> (bool, bool) {
+    match get(bridge, "/v1/mcp/config".to_string()) {
+        Ok(v) => (v["data"]["allowWrites"] == json!(true), v["data"]["allowCodeChats"] == json!(true)),
+        Err(_) => (false, false),
+    }
 }
 
 /// **One tool call**, over any [`Bridge`]: the text the model reads, or the
@@ -740,6 +771,163 @@ pub fn tools(writes: bool) -> Vec<Tool> {
     tools
 }
 
+/// **The Code chats' tools** (while the person lets AI apps talk to them).
+pub fn code_chat_tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "list_code_chats",
+            "List the user's Yap Code chats: each one's id, title, workspace (a folder on this PC) and whether its Claude is working now. In a Code chat another Claude (the user's own Claude Code, run by Yap) works in that folder with the user. Plain chats are never listed.",
+            schema(json!({
+                "type": "object",
+                "properties": { "query": { "type": "string", "description": "Words to match in a chat's title or workspace (optional)." } },
+                "additionalProperties": false
+            })),
+        )
+        .annotate(read_only("List Code chats")),
+        Tool::new(
+            "read_code_chat",
+            "Read one Yap Code chat's conversation: the user's messages, its Claude's answers and messages from other chats or AI apps, the latest within reach; earlier ones with before.",
+            schema(json!({
+                "type": "object",
+                "properties": {
+                    "chat": { "type": "integer", "description": "The chat's id, from list_code_chats." },
+                    "before": { "type": "integer", "description": "Read the messages before this one (its number in brackets)." }
+                },
+                "required": ["chat"],
+                "additionalProperties": false
+            })),
+        )
+        .annotate(read_only("Read a Code chat")),
+        Tool::new(
+            "message_code_chat",
+            "Send a message straight to the Claude working in one of the user's Yap Code chats, and wait for its answer. It's another Claude, not the user: it sees your message in its chat marked as from you (this AI app), and the user watches that chat and may type there too. Write as one Claude to another: say who you are and what you need. It reads it now when it's idle, else when its current turn ends, and works on it at that chat's own permissions; its final words come back as this tool's result. wait: seconds to wait for the answer (default 600, at most 1800; 0: don't wait); still working by then, read_code_chat reads it later.",
+            schema(json!({
+                "type": "object",
+                "properties": {
+                    "chat": { "type": "integer", "description": "The chat's id, from list_code_chats." },
+                    "text": { "type": "string", "description": "Your message (markdown)." },
+                    "wait": { "type": "integer", "minimum": 0, "maximum": 1800, "description": "Seconds to wait for its answer (default 600)." }
+                },
+                "required": ["chat", "text"],
+                "additionalProperties": false
+            })),
+        )
+        .annotate(ToolAnnotations::with_title("Message a Code chat's Claude").read_only(false).destructive(false).idempotent(false).open_world(false)),
+    ]
+}
+
+/// **One Code chat tool call** from the AI app named `app`, over any
+/// [`Bridge`]: the text the model reads, or the tool's error. `message_code_chat`
+/// waits for the answer, asking every `poll`. Blocking.
+pub fn run_code_chat_tool(bridge: &dyn Bridge, name: &str, args: &JsonObject, app: &str, poll: Duration) -> Result<String, String> {
+    let fail = |e: BridgeError| e.explain();
+    let chat = || arg_u64(args, "chat").filter(|c| *c > 0).ok_or_else(|| "Say which chat: its id, from list_code_chats.".to_string());
+    match name {
+        "list_code_chats" => {
+            let query = arg_str(args, "query").unwrap_or("");
+            let v = get(bridge, format!("/v1/code-chats?query={}", encode(query))).map_err(fail)?;
+            Ok(render_code_chats(&v["data"]))
+        }
+        "read_code_chat" => {
+            let id = chat()?;
+            let before = arg_u64(args, "before").map(|b| format!("?before={b}")).unwrap_or_default();
+            let v = get(bridge, format!("/v1/code-chats/{id}{before}")).map_err(fail)?;
+            Ok(v["data"]["text"].as_str().unwrap_or("").to_string())
+        }
+        "message_code_chat" => {
+            let id = chat()?;
+            let text = arg_str(args, "text").unwrap_or("").trim().to_string();
+            if text.is_empty() {
+                return Err("Nothing was sent: write what to tell it.".to_string());
+            }
+            let wait = arg_u64(args, "wait").unwrap_or(600).min(1800);
+            let sent = bridge.call("POST", &format!("/v1/code-chats/{id}/messages"), Some(&json!({ "text": text, "from": app }))).map_err(fail)?;
+            let d = &sent["data"];
+            let title = d["title"].as_str().unwrap_or("").to_string();
+            if let Some(held) = d["held"].as_str() {
+                return Ok(format!("Sent to chat {id} \"{title}\", but it waits: {held}"));
+            }
+            let delivered = d["delivered"].as_str().unwrap_or("soon");
+            if wait == 0 {
+                return Ok(format!("Sent to chat {id} \"{title}\": its Claude reads it {delivered}. read_code_chat with chat {id} reads its answer later."));
+            }
+            let after = d["after"].as_u64().unwrap_or(0);
+            let deadline = std::time::Instant::now() + Duration::from_secs(wait);
+            let mut quiet = 0;
+            loop {
+                std::thread::sleep(poll);
+                let v = get(bridge, format!("/v1/code-chats/{id}/since?after={after}")).map_err(fail)?;
+                let since = &v["data"];
+                if let Some(answer) = answer_after(since) {
+                    return Ok(answer);
+                }
+                // Its turn over with no words (it failed or was stopped): said, after a few looks.
+                let ended = since["state"] == "idle" && since["waiting"] != true && since["messages"].as_array().is_some_and(|m| m.iter().any(|x| x["outside"] == true));
+                quiet = if ended { quiet + 1 } else { 0 };
+                if quiet >= 3 {
+                    return Ok(format!("Chat {id} \"{title}\": its Claude's turn ended without an answer (stopped, or it failed). read_code_chat with chat {id} shows what happened."));
+                }
+                if std::time::Instant::now() >= deadline {
+                    let state = since["state"].as_str().unwrap_or("working");
+                    return Ok(format!("Sent to chat {id} \"{title}\"; its Claude is still {state} after {wait} s. read_code_chat with chat {id} reads its answer when it's done."));
+                }
+            }
+        }
+        _ => Err(format!("Unknown tool: {name}")),
+    }
+}
+
+/// **Its Claude's answer** in `since` (the Local API's `/since`: the chat's
+/// messages after the one sent from outside, its state): once it's idle with
+/// nothing waiting, what was said after the latest outside message — its
+/// Claude's answer, and anything the user typed there meanwhile. Pure.
+pub fn answer_after(since: &Value) -> Option<String> {
+    let msgs = since["messages"].as_array()?;
+    let last = msgs.iter().rposition(|m| m["outside"] == true)?;
+    if since["state"] != "idle" || since["waiting"] == true {
+        return None;
+    }
+    let after = &msgs[last + 1..];
+    if !after.iter().any(|m| m["from"] == "Claude") {
+        return None;
+    }
+    let lines: Vec<String> = after
+        .iter()
+        .map(|m| {
+            let who = if m["from"] == "Claude" { "Its Claude".to_string() } else { m["from"].as_str().unwrap_or("").to_string() };
+            format!("**{who}:**\n{}", m["words"].as_str().unwrap_or("").trim())
+        })
+        .collect();
+    let id = since["chat"].as_u64().unwrap_or(0);
+    let title = since["title"].as_str().unwrap_or("");
+    Some(format!("Chat {id} \"{title}\" answered:\n\n{}", lines.join("\n\n")))
+}
+
+/// The Code chats as the model reads them. Pure.
+fn render_code_chats(data: &Value) -> String {
+    let chats = data["chats"].as_array().cloned().unwrap_or_default();
+    if chats.is_empty() {
+        return "No Code chats in Yap yet (or none match).".to_string();
+    }
+    let rows: Vec<String> = chats
+        .iter()
+        .map(|c| {
+            let branch = c["branch"].as_str().map(|b| format!(", branch {b}")).unwrap_or_default();
+            let by = c["startedBy"].as_u64().map(|b| format!(", a side chat of chat {b}")).unwrap_or_default();
+            format!(
+                "- Chat {}: \"{}\" in {} ({}{branch}{by}): its Claude {}, last active {}",
+                c["id"],
+                c["title"].as_str().unwrap_or(""),
+                c["workspace"].as_str().unwrap_or(""),
+                c["path"].as_str().unwrap_or(""),
+                c["state"].as_str().unwrap_or("idle"),
+                c["lastActive"].as_str().unwrap_or("")
+            )
+        })
+        .collect();
+    format!("{} Code chat{} in Yap:\n{}", rows.len(), if rows.len() == 1 { "" } else { "s" }, rows.join("\n"))
+}
+
 impl<B: Bridge> ServerHandler for YapMcp<B> {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
@@ -757,7 +945,12 @@ impl<B: Bridge> ServerHandler for YapMcp<B> {
         _request: Option<PaginatedRequestParams>,
         context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        let result = ListToolsResult::with_all_items(tools(self.writes_allowed().await));
+        let (writes, chats) = self.allowed().await;
+        let mut listed = tools(writes);
+        if chats {
+            listed.extend(code_chat_tools());
+        }
+        let result = ListToolsResult::with_all_items(listed);
         // 2026-07-28 wants a freshness hint on lists; older clients don't
         // know the fields. Short, as create_note follows a setting.
         let modern = context
@@ -775,9 +968,10 @@ impl<B: Bridge> ServerHandler for YapMcp<B> {
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
-        let known = tools(true).iter().any(|t| t.name == request.name);
+        let chat_tool = code_chat_tools().iter().any(|t| t.name == request.name);
+        let known = chat_tool || tools(true).iter().any(|t| t.name == request.name);
         if !known {
             return Err(McpError::invalid_params(
                 format!("Unknown tool: {}", request.name),
@@ -785,7 +979,14 @@ impl<B: Bridge> ServerHandler for YapMcp<B> {
             ));
         }
         let args = request.arguments.unwrap_or_default();
-        let result = match self.run_tool(&request.name, &args).await {
+        let done = if chat_tool {
+            // Who's talking, as the chat shows it: the AI app's own name for itself.
+            let app = context.peer.peer_info().map(|p| p.client_info.name.clone()).unwrap_or_default();
+            self.run_code_chat_tool(&request.name, &args, app).await
+        } else {
+            self.run_tool(&request.name, &args).await
+        };
+        let result = match done {
             Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
         };
@@ -1247,6 +1448,33 @@ mod tests {
     use crate::notes::MeetingDigest;
     use std::sync::Mutex;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    #[test]
+    fn a_code_chats_answer_is_its_claudes_words_after_the_outside_message_once_its_idle() {
+        let since = |state: &str, waiting: bool, msgs: Value| json!({ "chat": 7, "title": "CurseForge page", "state": state, "waiting": waiting, "messages": msgs });
+        let asked = json!({ "index": 4, "from": "From an AI app outside Yap", "outside": true, "words": "[message from Claude Code, outside Yap]\nWhy?" });
+        let answer = json!({ "index": 5, "from": "Claude", "outside": false, "words": "Yap refused the file." });
+        let typed = json!({ "index": 6, "from": "The user", "outside": false, "words": "Try again now." });
+        // Still working, or words still waiting: not yet.
+        assert_eq!(answer_after(&since("working", false, json!([asked, answer]))), None);
+        assert_eq!(answer_after(&since("idle", true, json!([asked, answer]))), None);
+        // Idle with no answer after it yet: not yet.
+        assert_eq!(answer_after(&since("idle", false, json!([asked]))), None);
+        // Idle, answered: its words, and what the user typed meanwhile.
+        let got = answer_after(&since("idle", false, json!([asked, answer, typed]))).unwrap();
+        assert_eq!(got, "Chat 7 \"CurseForge page\" answered:\n\n**Its Claude:**\nYap refused the file.\n\n**The user:**\nTry again now.");
+        // Never an answer to someone else's message.
+        assert_eq!(answer_after(&since("idle", false, json!([answer]))), None);
+    }
+
+    #[test]
+    fn the_code_chats_list_reads_as_lines() {
+        let data = json!({ "chats": [{ "id": 7, "title": "CurseForge page", "workspace": "AddOns", "path": "D:\\Games\\AddOns", "state": "idle", "lastActive": "2 minutes ago", "branch": "claude/page" }] });
+        assert_eq!(render_code_chats(&data), "1 Code chat in Yap:\n- Chat 7: \"CurseForge page\" in AddOns (D:\\Games\\AddOns, branch claude/page): its Claude idle, last active 2 minutes ago");
+        assert_eq!(render_code_chats(&json!({ "chats": [] })), "No Code chats in Yap yet (or none match).");
+        // Its tools are never the ones Claude Code runs inside Yap get (they have linked.rs's own).
+        assert!(code_chat_tools().iter().all(|t| !tools(true).iter().any(|u| u.name == t.name)));
+    }
 
     fn seg(source: &str, text: &str, ts: u64) -> TranscriptSegment {
         TranscriptSegment {

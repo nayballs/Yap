@@ -57,6 +57,7 @@ import { fakeClaude, planConfig } from './support/claude-plan.js';
 import { RUNS } from './support/yap.js';
 import { newCodeChat, toSide } from './support/code-chats.js';
 import { writePng } from './support/png.js';
+import { startMcp } from './support/mcp-client.js';
 import { startFakeWeb, FORT_JOY_URL, LEVELING_URL, BASKET_URL, BASKET_APP } from './support/fake-web.js';
 import { workingDirectly, worksDirectly, turnEnd, answeredAfter, plainReply, directLine, plainReport, runningLine, turnParts, notesAfter, workOf, turnPictures, todosIn, lastRead, cardPart, thoughtFor } from '../src/lib/core/agents.js';
 import { messageTurn, draftOf, directReport, turnChanges, changesTitle, timelineOf, hunkRows, unmodifiedLines } from '../src/lib/core/agents.js';
@@ -2823,6 +2824,89 @@ fetch('../beds-secret.txt').then(r => document.getElementById('up').textContent 
     fs.rmSync(page, { recursive: true, force: true });
     fs.rmSync(path.join(GARDEN, 'beds-secret.txt'), { force: true });
     fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+const FIRST_ANSWER = 'The page draft is in docs/.';
+const OUTSIDE_ANSWER = "I couldn't open the preview: Yap told me files on this PC never open beside the chat.";
+/** A Code chat's Claude answers the person, then a message from an AI app outside Yap (Yap's MCP server): each
+ * turn by what it was sent, whether it runs in the same process or a new one. */
+const TALKS_TO_AN_APP = [
+  { _wait_user: true },
+  { _dump_args: ARGS },
+  init(),
+  { _if_text: 'Write the page draft.' },
+  said('t1', [{ type: 'text', text: FIRST_ANSWER }], 'end_turn'),
+  result(FIRST_ANSWER, 0.01),
+  { _if_text: 'Why did you render the preview' },
+  said('t2', [{ type: 'text', text: OUTSIDE_ANSWER }], 'end_turn'),
+  result(OUTSIDE_ANSWER, 0.01),
+  { _if_text: '' },
+  { _wait_user: true },
+  { _if_text: 'Why did you render the preview' },
+  said('t3', [{ type: 'text', text: OUTSIDE_ANSWER }], 'end_turn'),
+  result(OUTSIDE_ANSWER, 0.01),
+  { _if_text: '' },
+  { _wait_user: true },
+];
+
+test('an AI app talks to a Code chat’s Claude through yap.exe mcp: straight in, shown as its, the answer back; never while it’s off', async ({ yap, main }) => {
+  test.setTimeout(150_000);
+  await setConfig(yap, main, { bridgeEnabled: true, mcpCodeChats: false });
+  await script(yap, TALKS_TO_AN_APP, 'talks-to-an-app');
+  const before = (await agents(yap)).length;
+  await codeChat(main);
+  await send(main, 'Write the page draft.');
+  const agent = await newAgent(yap, before);
+  await ended(yap, agent.id, 60_000);
+  await expect(thread(main).getByText(FIRST_ANSWER)).toBeVisible({ timeout: 30_000 });
+
+  // Off (the default): the tools aren't offered, and a call is refused, saying where the switch is.
+  const exe = path.join(yap.appDir, 'yap.exe');
+  const off = startMcp(exe, { YAP_BRIDGE_FILE: yap.bridgeFile });
+  try {
+    await off.initialize();
+    const names = await off.toolNames();
+    expect(names).not.toContain('message_code_chat');
+    const refused = await off.tool('list_code_chats', {});
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('Let AI apps talk to your Code chats');
+  } finally {
+    await off.close();
+  }
+
+  // On: listed, read, and a message straight in; its answer comes back.
+  await setConfig(yap, main, { bridgeEnabled: true, mcpCodeChats: true });
+  const mcp = startMcp(exe, { YAP_BRIDGE_FILE: yap.bridgeFile });
+  try {
+    await mcp.initialize();
+    expect(await mcp.toolNames()).toEqual(expect.arrayContaining(['list_code_chats', 'read_code_chat', 'message_code_chat']));
+    const listed = await mcp.tool('list_code_chats', {});
+    expect(listed.isError).toBe(false);
+    expect(listed.text).toContain('garden-planner');
+    const id = Number(/Chat (\d+):/.exec(listed.text)?.[1]);
+    expect(id).toBeGreaterThan(0);
+    const read = await mcp.tool('read_code_chat', { chat: id });
+    expect(read.text).toContain('Write the page draft.');
+    expect(read.text).toContain(FIRST_ANSWER);
+    const asked = await mcp.tool('message_code_chat', { chat: id, text: 'Claude Code here, working on Yap with the user. Why did you render the preview with Edge?', wait: 12 });
+    expect(asked.isError).toBe(false);
+    expect(asked.text).toContain('answered');
+    expect(asked.text).toContain(OUTSIDE_ANSWER);
+    // In the chat: from the app, never the person's bubble; its Claude told it isn't the user.
+    const block = thread(main).getByTestId('chat-linked-block').filter({ hasText: 'Why did you render the preview with Edge?' });
+    await expect(block).toBeVisible();
+    await expect(block.getByTestId('chat-linked-app')).toHaveText('yap-e2e');
+    await expect(block).toContainText('outside Yap');
+    const messages = (await yap.invoke('chat_get', { id })).messages;
+    const event = messages.find((m) => m.kind === 'chatEvent' && m.text.includes('from="outside"'));
+    expect(event?.text).toContain("It isn't the user");
+    expect(event?.text).toContain('title="yap-e2e"');
+    // Read back, it says who said it.
+    expect((await mcp.tool('read_code_chat', { chat: id })).text).toContain('[message from yap-e2e, outside Yap]');
+  } finally {
+    await mcp.close();
+    await setConfig(yap, main, { mcpCodeChats: false });
   }
 });
 

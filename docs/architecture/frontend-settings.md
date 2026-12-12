@@ -922,7 +922,8 @@ on an element that also has a `settings.css` class (`set-note`,
 - **AI apps (MCP)** (`McpSection.svelte`, Wispr's): a card each for Claude /
   ChatGPT / Gemini / Cursor ("Add to X" → Added ✓ · Remove), **All other
   apps** (Claude Code / VS Code / Windsurf + the command and JSON), "Let AI
-  apps save notes to Yap" (`mcpAllowWrites`), the Local-API-off warning with
+  apps save notes to Yap" (`mcpAllowWrites`), "Let AI apps talk to your Code
+  chats" (`mcpCodeChats`, 12 Dec 2026), the Local-API-off warning with
   "Turn on the Local API", and one line on where their reads go with a link to
   Privacy & data.
 - **Phone** (`PhonePage.svelte`, its own chunk, 2026-10-31; Yap Link,
