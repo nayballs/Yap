@@ -163,7 +163,10 @@ The always-there pill above the taskbar: the `overlay` window's Rust side (regio
   the window shows, bar on or off, hidden for an hour or over a fullscreen
   app (`shows`), takes clicks on the card (`clickable`), the poller watches
   (`State::watching`), and Esc stops the reading (`escape`, before any
-  card's own Esc). **The snips waiting to go to Chat** (1 Dec 2026,
+  card's own Esc). **The screen being recorded** (12 Dec 2026, `recording.rs`,
+  `set_recording`, `State.recording` / `Status.recording`: `{since, hotkey}`):
+  "● Recording 0:12 · Win+Alt+V to stop · ■" shows bar on or off, takes the ■
+  click (`bar_action "record-stop"`), its clock ticking on the page. **The snips waiting to go to Chat** (1 Dec 2026,
   `snip/tray.rs`, `set_snips`, `State.snips` / `Status.snips`: `[{id, w, h}]`
   in order; `lib/bar/SnipTray.svelte`): Shift held as you let go of a snip
   puts the shot there and the screen is live again for the next. The tray

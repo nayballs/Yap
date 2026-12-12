@@ -108,6 +108,8 @@ struct Snip {
     foreground: isize,
     started: Instant,
     origin: Origin,
+    /// Choosing what to record (`recording.rs`), not a snip.
+    record: bool,
 }
 
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -299,6 +301,13 @@ fn chat_target(app: &AppHandle) -> Option<u64> {
 /// Start a snip (or, with one up, cancel it: the shortcut again). Returns
 /// at once; the work runs on its own thread.
 pub fn start(app: &AppHandle, origin: Origin) {
+    start_for(app, origin, false);
+}
+
+/// [`start`], or (`record`) the same overlay to choose what to record:
+/// letting go hands the box, the monitor or the window to `recording.rs`
+/// instead of cutting a picture.
+pub fn start_for(app: &AppHandle, origin: Origin, record: bool) {
     if overlay::is_open() {
         cancel("the shortcut again");
         return;
@@ -308,7 +317,7 @@ pub fn start(app: &AppHandle, origin: Origin) {
     }
     let app = app.clone();
     let spawned = std::thread::Builder::new().name("snip".into()).spawn(move || {
-        if let Err(e) = run(&app, origin) {
+        if let Err(e) = run(&app, origin, record) {
             tracing::warn!("snip: couldn't take it ({e})");
             set_last(Last { outcome: "failed".into(), reason: e.clone(), ..Default::default() });
             crate::notices::alert::snip_failed(&app, &e);
@@ -320,6 +329,11 @@ pub fn start(app: &AppHandle, origin: Origin) {
     }
 }
 
+/// The overlay up is choosing what to record (`recording.rs`), not a snip.
+pub fn choosing_to_record() -> bool {
+    CURRENT.lock().unwrap_or_else(|p| p.into_inner()).as_ref().is_some_and(|s| s.record)
+}
+
 /// Cancel the snip under way (the shortcut again, Esc through the hook).
 pub fn cancel(why: &'static str) {
     if overlay::is_open() {
@@ -327,7 +341,7 @@ pub fn cancel(why: &'static str) {
     }
 }
 
-fn run(app: &AppHandle, origin: Origin) -> Result<(), String> {
+fn run(app: &AppHandle, origin: Origin, record: bool) -> Result<(), String> {
     let started = Instant::now();
     // Not over a dictation: one thing at a time. (A spoken "snip" ends its
     // own dictation first.)
@@ -388,10 +402,10 @@ fn run(app: &AppHandle, origin: Origin) -> Result<(), String> {
         .collect();
     let monitors = frames.len();
     *CURRENT.lock().unwrap_or_else(|p| p.into_inner()) =
-        Some(Snip { generation, frames, conversation, foreground, started, origin });
+        Some(Snip { generation, frames, conversation, foreground, started, origin, record });
     let done_app = app.clone();
     // (The shots waiting on the bar, Shift held as you let go before: the hint and label say how many.)
-    let opts = overlay::Options { focus, interactive: !faking(), hidden: faking(), windows, waiting: tray::count() };
+    let opts = overlay::Options { focus, interactive: !faking(), hidden: faking(), windows, waiting: if record { 0 } else { tray::count() }, record };
     let shown = overlay::open(
         screens,
         opts,
@@ -460,6 +474,29 @@ fn finish(app: &AppHandle, generation: u64, outcome: overlay::Outcome) {
     BUSY.store(false, Ordering::SeqCst);
     let Some(snip) = snip else { return };
     let mut last = last().unwrap_or_default();
+    // Choosing what to record: the recording starts on what was lit, the
+    // app you were in back in front first.
+    if snip.record {
+        match outcome {
+            overlay::Outcome::Cancelled(why) => {
+                tracing::info!(why, "recording: choosing cancelled");
+                give_focus_back(snip.foreground);
+                last.outcome = "cancelled".into();
+                last.reason = why.into();
+                set_last(last);
+            }
+            overlay::Outcome::Snipped { rect, kind, .. } => {
+                give_focus_back(snip.foreground);
+                last.outcome = "recording".into();
+                last.kind = Some(kind);
+                last.rect = Some(rect);
+                set_last(last);
+                let monitors: Vec<capture::Monitor> = snip.frames.iter().map(|f| f.monitor.clone()).collect();
+                crate::recording::begin(app, rect, kind, monitors, snip.conversation, snip.origin);
+            }
+        }
+        return;
+    }
     match outcome {
         overlay::Outcome::Cancelled(why) => {
             tracing::info!(why, "snip: cancelled");
@@ -588,7 +625,7 @@ pub(crate) fn cut_frames(frames: &[Frame], rect: &Rect) -> Result<(Vec<u8>, u32,
 
 /// A snip's picture: its RGBA and the PNG kept for Chat (what the clipboard
 /// gets too).
-struct Picture {
+pub(crate) struct Picture {
     rgba: Vec<u8>,
     w: u32,
     h: u32,
@@ -617,7 +654,7 @@ pub(crate) fn keep_as(rgba: &[u8], w: u32, h: u32, source: &str) -> Result<(crat
 /// off this thread: the last picture on the clipboard too ("Copy every snip
 /// to the clipboard"), and — a spoken "snip" — the question listened for
 /// ([`listens_after`]).
-fn hand_to_chat(app: &AppHandle, images: Vec<crate::chat::chats::ChatImage>, conversation: Option<u64>, origin: Origin, picture: Option<Picture>) {
+pub(crate) fn hand_to_chat(app: &AppHandle, images: Vec<crate::chat::chats::ChatImage>, conversation: Option<u64>, origin: Origin, picture: Option<Picture>) {
     let Some(image) = images.last().cloned() else { return };
     let cfg = crate::config::load();
     if let Ok((base_url, _key, _model, provider, _p, _t)) = crate::chat::turn::resolve_chat_endpoint(&cfg) {
@@ -759,6 +796,8 @@ pub fn chat_images_delete_all(app: AppHandle) -> usize {
     thumbs::sweep_in(&images::dir());
     // (Every Code chat's copies as files too, and anything in their folders: agents/shots.rs.)
     crate::agents::shots::reset();
+    // (Every screen recording's video with its frames: recording.rs.)
+    crate::recording::delete_all();
     waiting::chat_waiting_clear(app.clone());
     let _ = app.emit("yap-chat-images-deleted", serde_json::json!({ "count": gone }));
     tracing::info!(images = gone, "snip: every chat screenshot deleted (Settings)");
@@ -778,6 +817,11 @@ pub fn chat_images_delete_all(app: AppHandle) -> usize {
 pub fn serve(request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
     let path = served_id(request.uri().path());
     let id = path.as_str();
+    // A screen recording's video (`recording.rs`): the part its player asks for.
+    if let Some(rec) = id.strip_prefix("video/") {
+        let range = request.headers().get("range").and_then(|v| v.to_str().ok());
+        return crate::recording::serve_video(rec, range);
+    }
     let size = request.uri().query().and_then(thumb_size);
     let cover = request.uri().query().is_some_and(fills);
     let found = if crate::agents::pictures::parse(id).is_some() {

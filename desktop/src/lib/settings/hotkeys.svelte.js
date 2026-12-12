@@ -27,6 +27,7 @@ export const HOTKEY_CMD = {
   quickNoteHotkey: 'configure_quick_note_hotkey',
   sendHotkey: 'configure_send_hotkey',
   askHotkey: 'configure_ask_hotkey',
+  recordHotkey: 'configure_record_hotkey',
 };
 
 export const HOTKEY_NAMES = {
@@ -42,6 +43,7 @@ export const HOTKEY_NAMES = {
   quickNoteHotkey: 'Quick-note shortcut',
   sendHotkey: 'Send shortcut',
   askHotkey: 'Ask-about-selection shortcut',
+  recordHotkey: 'record shortcut',
 };
 
 /** True while any <SettingsHotkey> is capturing a new key. */

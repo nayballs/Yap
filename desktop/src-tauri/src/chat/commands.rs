@@ -554,6 +554,7 @@ async fn send_turn(
     // Each picture keeps its source from Chat's box: an element's shows in its
     // chip, never as a screenshot tile (pick.rs; before, all said "snip").
     keep_sources(&mut turn_images.images, &sources);
+    keep_sources(&mut turn_images.extra, &sources);
     let turned = crate::snip::turn::with(
         turn_images,
         chat_turn(

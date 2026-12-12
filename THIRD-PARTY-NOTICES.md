@@ -24,6 +24,11 @@ Cargo and npm carry their own licences in their packages.
   cursor, the mouse captured while you drag, Esc to cancel
   (`snip/overlay.rs`). https://github.com/microsoft/PowerToys
 
+## Recording the screen (`desktop/src-tauri/src/recording/`)
+
+- The capture kept running is Snip's own (`recording/capture.rs`), so the
+  robmikh/screenshot-rs and windows-capture patterns above apply to it too.
+
 ---
 
 ### robmikh/screenshot-rs

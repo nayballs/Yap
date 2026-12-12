@@ -189,7 +189,7 @@ pub fn rule(kind: &str) -> Rule {
         // Snip to Chat (snip.rs): "Finish the dictation first", "Couldn't
         // take the screenshot", "Screenshot copied / saved" — the answer to
         // the person's own press.
-        "snipDictating" | "snipFailed" | "snipCopied" | "snipSaved" => Rule { hold_meeting: false, ..alert },
+        "snipDictating" | "snipFailed" | "snipCopied" | "snipSaved" | "recordingFailed" => Rule { hold_meeting: false, ..alert },
         // A dictation stopped at its length limit (dictation/cap.rs): what
         // was said is pasted or on the clipboard, Recover text copies it —
         // never held back, never dropped.

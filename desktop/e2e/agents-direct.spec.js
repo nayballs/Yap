@@ -2140,6 +2140,44 @@ test('a message with a screenshot goes straight to its session too: the picture 
   await expect.poll(() => fs.existsSync(shotsDir)).toBe(false);
 });
 
+test('a screen recording goes to its session as pictures, every frame a file with its moment, the video named', async ({ yap, main }) => {
+  await script(yap, SEES, 'sees-recording');
+  const before = (await agents(yap)).length;
+  await codeChat(main);
+  // A recording (recording.rs): the record shortcut's overlay over a fake monitor, a stand-in recording of
+  // pages turning (one a second), stopped into the box.
+  await yap.invoke('e2e_snip', { monitors: [{ x: 0, y: 0, width: 1280, height: 720, scale: 1 }], start: false });
+  await yap.invoke('record_start', { origin: 'chat' });
+  await expect.poll(async () => (await yap.invoke('e2e_snip_last'))?.outcome).toBe('selecting');
+  await yap.invoke('e2e_snip_input', {
+    screen: 0,
+    events: [
+      { kind: 'down', x: 100, y: 80 },
+      { kind: 'move', x: 400, y: 260 },
+      { kind: 'up', x: 740, y: 440 },
+    ],
+  });
+  await expect.poll(async () => (await yap.invoke('record_state')).phase).toBe('recording');
+  await main.waitForTimeout(3_200);
+  await yap.invoke('record_stop');
+  await expect(main.getByTestId('chat-recording-tile')).toBeVisible();
+  const frames = ((await yap.invoke('chat_waiting_get'))?.images ?? []).filter((i) => i.video);
+  expect(frames.length).toBeGreaterThanOrEqual(3);
+  await send(main, 'Watch the pages turn.');
+  const agent = await newAgent(yap, before);
+  await ended(yap, agent.id);
+  // Claude Code got them as pictures (all of them: fewer than twelve)…
+  expect(picturesSeen()[0]).toHaveLength(frames.length);
+  // …each a file in the chat's own folder too, listed with its moment after the words, and the video's own file.
+  const run = jsonLines(ARGS)[0];
+  expect(run.user_text).toMatch(/^Watch the pages turn\.\n\n\(Screen recording, 0:0\d\.\d long: \d+ frames kept/);
+  expect(run.user_text).toContain(`${frames.length} of these frames came with this message as pictures`);
+  expect(run.user_text).toMatch(new RegExp(`Video \\(MP4\\): .*chat-videos.${frames[0].video}\\.mp4`));
+  expect(run.user_text).toMatch(/0:00\.0 {2}\S+shot-1\.png/);
+  const [shotsDir] = valuesAfter(run.args, '--add-dir');
+  expect(fs.readdirSync(shotsDir).filter((n) => n.endsWith('.png'))).toHaveLength(frames.length);
+});
+
 test('a note with a screenshot while it works is handed to it at once, the picture with it', async ({ yap, main }) => {
   await script(yap, SEES_LATER, 'sees-later');
   const before = (await agents(yap)).length;

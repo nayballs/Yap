@@ -29,6 +29,7 @@
   import { formatHotkeySpec } from '../../core/hotkeys.js';
   import { modelName, providerName } from '../../core/aiModel.js';
   import { sizeLine, imageItems, tilePlaced, shown } from './chatImages.js';
+  import { groupShots, clock, lengthOf } from './recordings.svelte.js';
   import { screenPixels } from './chatShots.svelte.js';
   import { tooLongLine } from './chatBudget.js';
   import { agents } from '../../stores/agents.svelte.js';
@@ -443,6 +444,17 @@
     invoke('snip_start', { origin: 'chat' }).catch(() => {});
   }
 
+  /** + → "Record the screen": choose what, record, the shortcut again (or ■ on the bar) stops it into the box (recording.rs). */
+  function recordScreen() {
+    chat.plusOpen = false;
+    invoke('record_start', { origin: 'chat' }).catch(() => {});
+  }
+
+  /** A recording's ✕ in the box: every frame of it goes. */
+  function removeRecording(item) {
+    for (const f of item.frames) removeShot(f.id);
+  }
+
   async function toggleVoiceReplies() {
     const on = !chat.speakReplies;
     chat.speakReplies = on;
@@ -833,7 +845,38 @@
         </div>
       {/if}
       <div class="shotrow">
-        {#each chat.attached as img (img.id)}
+        {#each groupShots(chat.attached) as item (item.kind + item.id)}
+          {#if item.kind === 'recording'}
+          <!-- A screen recording (recording.rs): its first frame, ▶ and its length; a click plays it. -->
+          {@const t = tilePlaced(item.poster, screenPixels.ratio)}
+          <div class="shotchip shotframe rectile" data-testid="chat-recording-tile" style:width="{t.frame.w}px" style:aspect-ratio="{t.frame.w} / {t.frame.h}">
+            <button
+              type="button"
+              class="thumb"
+              title="Play the recording"
+              aria-label={`Screen recording, ${clock(lengthOf(item.id, item.frames))}`}
+              onclick={() => (chat.viewing = { ...item.poster, video: item.id })}
+            >
+              <img
+                src={t.src}
+                alt=""
+                draggable="false"
+                decoding="async"
+                use:shown
+                style:left={t.pic.x}
+                style:top={t.pic.y}
+                style:width={t.pic.w}
+                style:height={t.pic.h}
+              />
+              <span class="recplay" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg></span>
+            </button>
+            <span class="reclen" data-testid="chat-recording-length">{clock(lengthOf(item.id, item.frames))}</span>
+            <button type="button" class="shotx" aria-label="Remove the recording" title="Remove" onclick={() => removeRecording(item)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
+            </button>
+          </div>
+          {:else}
+          {@const img = item.img}
           <!-- A 120 px tile, as the Claude app's (chatImages.js `placed`): the
                whole picture on a fill, at exactly its device pixels (Rust's
                thumbnail, snip/thumbs.rs), the ring over its edge; the ✕ and
@@ -865,6 +908,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
             </button>
           </div>
+          {/if}
         {/each}
         <!-- (No one-tap prompts beside it since 14 Nov 2026, the maintainer: "It's not needed". The box asks
              "Ask about this screenshot…", and Enter on it empty sends the screenshot alone, no words made up.) -->
@@ -1127,6 +1171,12 @@
       <span class="mlabel">Take a screenshot</span>
       {#if chat.snipHotkey}<kbd class="mside mkey">{formatHotkeySpec(chat.snipHotkey)}</kbd>{/if}
     </button>
+    <!-- Record the screen (recording.rs): choose what, the shortcut again stops it into the box. -->
+    <button class="mrow" data-mi="top" aria-label="Record the screen" onclick={recordScreen}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="13" height="13" rx="2.5" /><path d="m15.5 10 6-3.5v11l-6-3.5" /></svg>
+      <span class="mlabel">Record the screen</span>
+      {#if chat.recordHotkey}<kbd class="mside mkey">{formatHotkeySpec(chat.recordHotkey)}</kbd>{/if}
+    </button>
     <div class="optsep" role="separator"></div>
     <!-- Skills ›: the "/" menu's list (chat/skills.rs); a pick goes in the box as "/command ". -->
     <div class="optsub">
@@ -1320,6 +1370,12 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4 8.1 15.9" /><path d="M14.5 14.5 20 20" /><path d="M8.1 8.1 12 12" /></svg>
       <span class="mlabel">Take a screenshot</span>
       {#if chat.snipHotkey}<kbd class="mside mkey">{formatHotkeySpec(chat.snipHotkey)}</kbd>{/if}
+    </button>
+    <!-- Record the screen (recording.rs): choose what, the shortcut again stops it into the box. -->
+    <button class="mrow" data-mi="top" aria-label="Record the screen" onclick={recordScreen} onpointerenter={() => (sub = null)}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="13" height="13" rx="2.5" /><path d="m15.5 10 6-3.5v11l-6-3.5" /></svg>
+      <span class="mlabel">Record the screen</span>
+      {#if chat.recordHotkey}<kbd class="mside mkey">{formatHotkeySpec(chat.recordHotkey)}</kbd>{/if}
     </button>
     {#if code?.current}
       <!-- Add folder (menu.rs): `--add-dir` on this chat's runs; never a system folder or Yap's own data. -->
@@ -2151,6 +2207,40 @@
     box-shadow: var(--yap-focus);
   }
   /* Its size, quiet, on hover (as the Claude app's badge sits). */
+  /* A recording's tile: ▶ in the middle, its length always shown. */
+  .recplay {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--yap-r-full);
+    background: var(--yap-shot-scrim);
+    color: var(--yap-shot-on-scrim);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .recplay svg {
+    width: 15px;
+    height: 15px;
+    margin-left: 2px;
+  }
+  .reclen {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    z-index: 2;
+    padding: 1px 6px;
+    border-radius: var(--yap-r-full);
+    background: var(--yap-shot-scrim);
+    color: var(--yap-shot-on-scrim);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
   .shotsize {
     position: absolute;
     left: 6px;

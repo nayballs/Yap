@@ -28,6 +28,7 @@
     quickNoteHotkey: { label: 'Quick note', desc: 'Jot or dictate a note from any app' },
     sendHotkey: { label: 'Send', desc: 'Press Enter where you’re typing' },
     askHotkey: { label: 'Ask about the selection', desc: 'Select text, press it and ask: the answer leaves the text as it is' },
+    recordHotkey: { label: 'Record the screen', desc: 'Record a box, a window or a screen into Chat; again to stop' },
   };
 
   /** In Yap's own window. */

@@ -563,7 +563,8 @@ async fn sent_directly(t: &Asked<'_>, opened: &Opened) -> Result<Option<ChatTurn
     let Some(folder) = opened.code.as_ref() else { return Ok(None) };
     // The person's own screenshots go with their words; a picture Yap took
     // of the screen by itself never does (that's Chat's, with its rules).
-    let images = crate::snip::turn::images();
+    // (A screen recording's every frame: Claude Code gets them as files, `agents/runner.rs`.)
+    let images = crate::snip::turn::kept_images();
     let taken_by_yap = images.iter().any(|i| crate::snip::turn::captured(&i.source));
     let message_id = format!("chat:{}:{}", opened.conv.id, opened.user_index);
     // A paired phone's question (`link/session.rs` said so as it was saved):
@@ -677,7 +678,7 @@ fn open(t: &Asked<'_>, conversation_id: Option<u64>, asked: impl FnOnce(u64, usi
     crate::apps::moved_on(Some(conv.id));
     // The question, with the screenshots it carries (Snip to Chat, the
     // turn's `snip::turn`): kept with it in chats.json as ids.
-    let user_index = crate::chat::chats::append_question(conv.id, &t.text, t.by_voice, &crate::snip::turn::images())?;
+    let user_index = crate::chat::chats::append_question(conv.id, &t.text, t.by_voice, &crate::snip::turn::kept_images())?;
     // …and the files it carries (chat/attachments.rs): kept with it as ids.
     let files = crate::chat::attachments::current();
     if !files.is_empty() {

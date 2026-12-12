@@ -69,6 +69,7 @@ const LABELS: [&str; FIXED_COUNT] = [
     "Quick note",
     "Send",
     "Ask about the selection",
+    "Record the screen",
 ];
 
 /// A side button's name: "Back", "Forward".

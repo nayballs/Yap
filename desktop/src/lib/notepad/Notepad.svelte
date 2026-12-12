@@ -596,6 +596,11 @@
       e.preventDefault();
       e.stopPropagation();
       invoke('snip_start', { origin: 'shortcut' }).catch(() => {});
+    } else if (actionMatchesKeydown(e, cfg, 'recordHotkey')) {
+      // Record the screen (recording.rs), or stop the one under way.
+      e.preventDefault();
+      e.stopPropagation();
+      invoke('record_start', { origin: 'shortcut' }).catch(() => {});
     } else if (actionMatchesKeydown(e, cfg, 'copyLastHotkey')) {
       e.preventDefault();
       e.stopPropagation();

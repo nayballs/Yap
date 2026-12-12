@@ -317,6 +317,12 @@ fn build_menu(app: &AppHandle, state: &str) -> tauri::Result<Menu<Wry>> {
     };
     // Snip to Chat (snip.rs): drag a box over any screen, into Chat.
     let snip = MenuItem::with_id(app, "snip", "Snip to Chat", true, None::<&str>)?;
+    // Record the screen into Chat (recording.rs); while recording, its Stop.
+    let record = if crate::recording::recording() {
+        MenuItem::with_id(app, "record_stop", "Stop recording", true, None::<&str>)?
+    } else {
+        MenuItem::with_id(app, "record", "Record the screen", true, None::<&str>)?
+    };
     // The quick-note window on a new note (notes/quick_note.rs).
     let quick_note = MenuItem::with_id(app, "quick_note", "New quick note", true, None::<&str>)?;
     // Saved transforms (transforms.rs): the selection in the app you were
@@ -351,6 +357,7 @@ fn build_menu(app: &AppHandle, state: &str) -> tauri::Result<Menu<Wry>> {
         items.push(&transforms);
     }
     items.push(&snip);
+    items.push(&record);
     items.push(&quick_note);
     items.push(&sep_paste);
     items.push(models.as_ref());
@@ -421,6 +428,11 @@ fn on_menu_event(app: &AppHandle, id: &str) {
         "read_stop" => crate::voice::read_aloud::stop(app),
         // Its own thread (snip.rs), after the menu has faded out.
         "snip" => crate::snip::start(app, crate::snip::Origin::Tray),
+        "record" => crate::recording::start(app, crate::snip::Origin::Tray),
+        "record_stop" => {
+            let app = app.clone();
+            std::thread::spawn(move || crate::recording::stop(&app));
+        }
         // The quick note on a new note (the menu runs on the main thread).
         "quick_note" => crate::notes::quick_note::open(app, true),
         // A saved transform (transforms.rs), on its own thread: the app

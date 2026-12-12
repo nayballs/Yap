@@ -37,6 +37,11 @@ use crate::chat::chats::{ChatImage, ChatMessage};
 pub struct TurnImages {
     pub images: Vec<ChatImage>,
     pub parts: Vec<Value>,
+    /// A screen recording's frames that came with the question but not as
+    /// pictures for the model (past what it's sent: `recording::for_model`):
+    /// kept with the question all the same, and a Code chat's Claude Code
+    /// gets them as files ([`kept_images`]).
+    pub extra: Vec<ChatImage>,
     pub provider: String,
     /// A line for the question's context about what came with it (the
     /// Voice Assistant's look at the window in front: what the picture is,
@@ -67,6 +72,13 @@ pub fn captured(source: &str) -> bool {
 /// The screenshots of the turn running here (none outside one).
 pub fn images() -> Vec<ChatImage> {
     TURN.try_with(|t| t.images.clone()).unwrap_or_default()
+}
+
+/// Every screenshot the question came with: the ones sent as pictures
+/// ([`images`]) and a recording's frames past those ([`TurnImages::extra`]),
+/// in the order they came — what's kept with the question.
+pub fn kept_images() -> Vec<ChatImage> {
+    TURN.try_with(|t| t.images.iter().chain(&t.extra).cloned().collect()).unwrap_or_default()
 }
 
 /// The turn's line for the question's context ([`TurnImages::note`]).
@@ -347,14 +359,17 @@ pub async fn prepare(ids: &[String], provider: &str, base_url: &str) -> Result<T
     let here = crate::ai::ai_model::runs_here(provider, base_url);
     let fit = super::images::fit_for(provider, here);
     let per = super::images::per_request(provider, here);
-    let ids: Vec<String> = ids.iter().filter(|id| super::images::is_id(id)).cloned().collect();
-    if ids.len() > per {
-        return Err(super::images::too_many_line(provider, here, per, ids.len()));
-    }
-    // Each smaller when there are several, so all of them fit one request.
-    let cap = fit.cap_for(ids.len());
+    let all: Vec<String> = ids.iter().filter(|id| super::images::is_id(id)).cloned().collect();
     let provider_owned = provider.to_string();
     tauri::async_runtime::spawn_blocking(move || {
+        // A screen recording's frames: as many as the model takes, spread
+        // over it, and a line saying what they are (recording.rs).
+        let (ids, note) = crate::recording::for_model(&all, per);
+        if ids.len() > per {
+            return Err(super::images::too_many_line(&provider_owned, here, per, ids.len()));
+        }
+        // Each smaller when there are several, so all of them fit one request.
+        let cap = fit.cap_for(ids.len());
         let mut images = Vec::new();
         let mut parts = Vec::new();
         for id in &ids {
@@ -363,7 +378,8 @@ pub async fn prepare(ids: &[String], provider: &str, base_url: &str) -> Result<T
             parts.push(part(&fitted.url, &provider_owned));
             images.push(stored);
         }
-        Ok(TurnImages { images, parts, provider: provider_owned, ..Default::default() })
+        let extra = all.iter().filter(|id| !ids.contains(id)).filter_map(|id| super::images::stored(id)).collect();
+        Ok(TurnImages { images, parts, extra, note, provider: provider_owned, ..Default::default() })
     })
     .await
     .map_err(|e| e.to_string())?

@@ -521,10 +521,29 @@ fn shots_for(conversation: Option<u64>, ids: &[String]) -> Shots {
     if ids.is_empty() {
         return Shots::default();
     }
-    let (made, lost) = shots_of(ids);
-    let sent: Vec<String> = made.iter().map(|(id, _)| id.clone()).collect();
+    // A screen recording's frames (recording.rs): a few as pictures, spread
+    // over it, every one a file, and the video's own file named.
+    let (plain, recordings) = crate::recording::split(ids);
+    let mut wanted = plain.clone();
+    for (_, frames) in &recordings {
+        wanted.extend(crate::recording::frames::pick_for_model(frames, crate::recording::CODE_PICTURES).into_iter().map(|k| k.file));
+    }
+    let (made, lost) = shots_of(&wanted);
+    let sent: Vec<String> = made.iter().map(|(id, _)| id.clone()).filter(|id| plain.contains(id)).collect();
     let files = super::shots::files(conversation, &sent);
-    let line = super::shots::paths_line(&files, files.len() == sent.len());
+    let mut lines: Vec<String> = super::shots::paths_line(&files, files.len() == sent.len()).into_iter().collect();
+    for (rec, frames) in &recordings {
+        let ids: Vec<String> = frames.iter().map(|k| k.file.clone()).collect();
+        let paths = super::shots::files(conversation, &ids);
+        // (Each file beside its moment, in order; one a copy couldn't be made of left out.)
+        let timed: Vec<(std::path::PathBuf, u64)> = paths.into_iter().zip(frames.iter().map(|k| k.t_ms)).collect();
+        let pictured = made.iter().filter(|(id, _)| ids.contains(id)).count();
+        let meta = crate::recording::meta(rec);
+        let duration = meta.as_ref().map(|m| m.duration_ms).unwrap_or_else(|| frames.last().map(|k| k.t_ms).unwrap_or(0));
+        let video = crate::recording::video_path(rec).filter(|p| p.exists());
+        lines.push(crate::recording::code_line(duration, video.as_deref(), &timed, pictured));
+    }
+    let line = (!lines.is_empty()).then(|| lines.join("\n\n"));
     Shots { pictures: made.into_iter().map(|(_, i)| i).collect(), lost, files: line }
 }
 

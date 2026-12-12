@@ -258,6 +258,10 @@ struct Visibility {
     /// off, hidden for an hour or over a fullscreen app — they're the
     /// person's own work under way.
     snips: bool,
+    /// The screen is being recorded (`recording.rs`): "● Recording 0:12 ■"
+    /// shows, bar on or off, hidden for an hour or over a fullscreen app,
+    /// and ■ takes a click.
+    recording: bool,
     /// Computer use is driving the PC (`computer/indicator.rs`): "Yap is
     /// using your PC · Esc to stop" shows, bar on or off, and the bar never
     /// takes a click (the model's pointer would hit it).
@@ -281,7 +285,7 @@ struct Visibility {
 /// — though a card still shows over a borderless one (Wispr's call card
 /// appears over a game), just not the idle pill.
 fn shows(v: Visibility) -> bool {
-    if v.dictation != Dictation::Idle || v.assistant || v.reading || v.snips || v.computer {
+    if v.dictation != Dictation::Idle || v.assistant || v.reading || v.snips || v.recording || v.computer {
         return true;
     }
     if !v.enabled {
@@ -319,7 +323,7 @@ fn seen_now(v: Visibility) -> bool {
 /// while a dictation or the assistant shows (its ✕ / ✓, Undo and ■ work
 /// with the bar off too).
 fn clickable(v: Visibility, shown: bool, on_region: bool) -> bool {
-    !v.computer && (v.enabled || v.dictation != Dictation::Idle || v.assistant || v.reading || v.snips) && shown && on_region
+    !v.computer && (v.enabled || v.dictation != Dictation::Idle || v.assistant || v.reading || v.snips || v.recording) && shown && on_region
 }
 
 /// A monitor change waiting out [`FOLLOW_AFTER_MS`].
@@ -394,6 +398,8 @@ struct State {
     reading: bool,
     /// How many snips wait on the bar's tray (`snip/tray.rs`).
     snips: usize,
+    /// The screen is being recorded (`recording.rs`).
+    recording: Option<RecordingLine>,
     /// Computer use is driving the PC: the latest action's summary
     /// (`computer/indicator.rs`).
     computer: Option<String>,
@@ -464,6 +470,7 @@ impl Default for State {
             assistant: crate::chat::assistant::Phase::Idle,
             reading: false,
             snips: 0,
+            recording: None,
             computer: None,
             meeting: false,
             fullscreen: Fullscreen::None,
@@ -509,7 +516,7 @@ impl State {
     /// Something to watch the cursor for: the bar is on, or something shows
     /// with it off (a dictation, the assistant, the reading card).
     fn watching(&self) -> bool {
-        self.enabled || self.busy() || self.reading || self.snips > 0 || self.computer.is_some()
+        self.enabled || self.busy() || self.reading || self.snips > 0 || self.recording.is_some() || self.computer.is_some()
     }
 
     fn visibility(&self, now: u64) -> Visibility {
@@ -519,6 +526,7 @@ impl State {
             assistant: self.assistant != crate::chat::assistant::Phase::Idle,
             reading: self.reading,
             snips: self.snips > 0,
+            recording: self.recording.is_some(),
             computer: self.computer.is_some(),
             meeting: self.meeting,
             hidden: self.hidden_until > now,
@@ -587,6 +595,7 @@ fn wants_compact(s: &State, now: u64) -> bool {
         && s.computer.is_none()
         && !s.reading
         && s.snips == 0
+        && s.recording.is_none()
         && !s.meeting
         && s.dictation == Dictation::Idle
         && s.assistant == crate::chat::assistant::Phase::Idle
@@ -669,6 +678,8 @@ pub struct Status {
     /// The snips waiting on the bar's tray, in order (`snip/tray.rs`: Shift
     /// held as you let go): its thumbnails, Send to Chat and ✕.
     snips: Vec<crate::snip::tray::Shot>,
+    /// The screen is being recorded (`recording.rs`): "● Recording 0:12 ■".
+    recording: Option<RecordingLine>,
     /// Computer use is driving the PC: its latest action's summary
     /// (`computer/indicator.rs`), "Yap is using your PC · Esc to stop".
     computer: Option<String>,
@@ -727,6 +738,7 @@ pub fn status() -> Status {
         assistant: s.assistant,
         reading: s.reading,
         snips,
+        recording: s.recording.clone(),
         computer: s.computer.clone(),
         cards: s.front_card().cloned().into_iter().collect(),
         waiting: s
@@ -1396,6 +1408,32 @@ pub fn set_snips(app: &AppHandle, n: usize) {
     wake();
 }
 
+/// "● Recording 0:12 ■" on the bar: since when (unix ms), and the
+/// shortcut that stops it ("" unbound), for its words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingLine {
+    pub since: u64,
+    pub hotkey: String,
+}
+
+/// **The screen is being recorded** (`Some`) or not (`recording.rs`):
+/// "● Recording 0:12 ■" shows, bar on or off, and ■
+/// (`bar_action "record-stop"`) stops it.
+pub fn set_recording(app: &AppHandle, line: Option<RecordingLine>) {
+    let changed = {
+        let mut s = lock();
+        let changed = s.recording != line;
+        s.recording = line;
+        changed
+    };
+    if changed {
+        apply(app);
+        emit(app);
+        wake();
+    }
+}
+
 /// **Computer use is driving the PC** (`Some`: its latest action's
 /// summary) or not (`None`): the window shows while it is, bar on or off,
 /// never follows the pointer and never takes a click.
@@ -1713,6 +1751,9 @@ fn act(app: &AppHandle, action: &str) -> Result<(), String> {
             crate::voice::read_aloud::read_selection(app, crate::voice::read_aloud::Origin::Bar);
         }
         "read-stop" => crate::voice::read_aloud::stop(app),
+        // ■ on "● Recording": the recording stops and goes into Chat
+        // (recording.rs). The focus stays where it was.
+        "record-stop" => crate::recording::stop(app),
         // ✂: Snip to Chat (snip.rs). The bar never took the focus, so the
         // app you're in is the one a cancel goes back to.
         "snip" => crate::snip::start(app, crate::snip::Origin::Bar),

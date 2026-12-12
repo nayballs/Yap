@@ -60,6 +60,12 @@ fn main() {
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "snip-dump") {
         std::process::exit(yap_lib::run_snip_dump());
     }
+    // `yap.exe record-dump …` (debug builds): the screen recorder checked on
+    // a test window of its own (recording/dump.rs). No window of Yap's.
+    #[cfg(debug_assertions)]
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "record-dump") {
+        std::process::exit(yap_lib::run_record_dump());
+    }
     // `yap.exe partials-dump …` (debug builds): the live preview replayed on
     // recordings (dictation/partials/dump.rs). Reads the model and the audio.
     #[cfg(debug_assertions)]
