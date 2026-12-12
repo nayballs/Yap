@@ -37,7 +37,7 @@ recording::begin ─ the box on the monitor holding its middle, cut to it
         │   box drawn into each video frame by a pixel shader (FP16 → sRGB on
         │   an HDR monitor), ≤ 30 fps, ≤ 1920 on the long side, even
         │   ├── encode::Encoder (record-encode thread): MediaStreamSource →
-        │   │   MediaTranscoder → <data>/chat-videos/<id>.mp4 (H.264, no sound)
+        │   │   MediaTranscoder → <data>/chat-videos/<id>.mp4 (H.264; AAC: your voice)
         │   └── every 500 ms the latest frame read back → collect
         │       (record-frames thread): frames::Keeper keeps it if it changed
         │       → a chat screenshot (source "recording", video = <id>,
@@ -83,10 +83,27 @@ recording::stop ─ the shortcut again · ■ · the tray · 15 minutes · the
 - **The encoder**: `MediaStreamSource` (`CreateFromDescriptor`, BGRA8
   uncompressed, no buffer time) pulled by `MediaTranscoder` (hardware
   acceleration on) writing an MP4 (`CreateMp4`, the size and frame rate set,
-  ~0.1 bit a pixel a frame, 1.5–12 Mbit/s, no audio) through
+  0.2 bit a pixel a frame, 3–20 Mbit/s) through
   `CreateRandomAccessStreamOnFile` (the file made first: read-write needs it
   there). Each `SampleRequested` waits for the next frame; `None` ends it.
   Six frames at most in flight: a slow encoder drops frames, never memory.
+- **Your voice in the video** (12 Dec 2026, the maintainer: "I'd like to hear my
+  own voice … in the recording"): with "Record what I say while recording" on (and
+  never Claude's recording, never a test's), the source has a second stream
+  (`CreateFromDescriptors`, 16-bit PCM at 48 kHz mono) and the profile AAC (48 kHz
+  mono, 96 kbit/s). The sound comes as `encode::SoundIn` pieces from the
+  narration's own microphone stream, in its cpal callback (`voice::Feed`: the
+  microphone's rate made 48 kHz, so a slow transcription never holds it up), gapless
+  from the recording's start: `encode::lead_in` puts quiet before the first piece
+  (its moment) and wherever the microphone stalled a quarter second; each piece is
+  stamped by the samples before it. `SoundIn` dropped ends it (a tenth of a second
+  of quiet first if nothing came: never an empty track); the narration stops first
+  at the stop (`Narration::wind_down`), so the sound ends with the video, and should
+  it never end the sound stops 2 s after the last frame (`next_sound`). A sound
+  request answers when a piece comes (every callback, ~10 ms); a frame request
+  still waits for the next frame. Measured (`record-dump --monitor --tone`: a
+  440 Hz tone from 0.5 s, in 0.1 s pieces): ffprobe shows `aac` 48 kHz mono from
+  0:00 beside the H.264, −91 dB before 0.5 s, a steady −13.5 dB after, no gaps.
 - **Measured on the maintainer's PC** (`yap.exe record-dump`, debug build,
   a test window of its own on the HDR monitor): 4 s of a page turning every
   0.7 s → a valid 640 × 360 H.264 MP4 (yuv420p, 30 fps, 12 KB), one kept frame
@@ -112,8 +129,12 @@ wherever it's read.
 
 **To a plain chat's model** (`snip::turn::prepare` → `recording::for_model`):
 a question's recording frames cut to 16 in all, shared between its recordings
-(and to what the provider takes a request), each recording's spread over it
-with the first and the last, sent as pictures — 12 Dec 2026, the maintainer's
+(and to what the provider takes a request), each recording's the frames that
+differ most with the first and the last (`frames::pick_for_model`: each frame's
+`look`, 16 × 9 grey cells kept in its `FrameRef` as hex, the next picked the
+least like any picked so far, alike ones by time; an older recording's frames,
+with no look, spread evenly — 12 Dec 2026, Claude after a real recording: three
+of one page went and none of others), sent as pictures — 12 Dec 2026, the maintainer's
 first real try: two recordings at 24 each were 48 full-size pictures, over a
 minute to make ready in a debug build and too much to send; the rest kept
 with the question (`TurnImages::extra`, `snip::turn::kept_images`); and a line
@@ -199,7 +220,7 @@ were the same screen with only the cursor somewhere else", "'picked' reads
   small digit font, saved as chat screenshots (source "recording-sheet", naming
   the recording; `Meta::sheets`), waiting and kept with the question. A recording
   with more frames than its share of a request's pictures sends a few sheets first
-  and frames spread over it for the rest (`pictures_for`); a Code chat gets every
+  and the frames that differ most for the rest (`pictures_for`); a Code chat gets every
   sheet as a file too. The page keeps them out of the frame count (`groupShots`'s
   `sheets`).
 - Recognising a recording's screenshots: `recording::part_of` (`Part::Frame {
@@ -214,7 +235,7 @@ talk while they record … Claude currently has to guess which moment they mean"
 
 - **The microphone** while the screen records — the first in the person's order
   that opens, as meeting notes' "You" (`mics::candidates`), a stream of its own
-  (WASAPI shares it with a dictation's) — "Transcribe what I say while recording"
+  (WASAPI shares it with a dictation's) — "Record what I say while recording"
   (`recording_voice`, on; Settings → Privacy & data → Screen recordings). 🎙 on the
   bar's line while it listens (`RecordingLine::voice`). Never Claude's recording.
 - **Stretches of speech** (`Segmenter`, pure, unit-tested): 30 ms frames against a
@@ -225,17 +246,21 @@ talk while they record … Claude currently has to guess which moment they mean"
   (`lease_engine`, as meeting notes' chunks are), the dictionary's corrections
   applied; each line at its first word's moment (the engine's word times), else the
   stretch's start, on the frames' clock (the recording's start). The last stretch at
-  the stop. Only the words are kept (`Meta::said`), never the audio.
+  the stop. The words are kept in `Meta::said`; the sound only in the video (above),
+  as long as the recording is, and never sent to a model.
 - **Not twice**: while a dictation or a Voice Assistant question records, the
   narration hears silence (`dictation_state`).
 - **To a model**: a plain chat's question context gets "While recording, the user
   said (on the frames' clock): 0:01.2 “the bag isn't coming in nicely”; …"
   (`said_note`); a Code chat's index gets "What the user said while recording, on
-  the same clock:" and a line each (`code_line`). On the page, "What you said" is
-  a card (`SaidCard.svelte`: its first words, how many lines) beside the recording —
-  the tile's size in Chat's box, to read before sending, and beside the player in the
-  thread — that opens every line with its moment (`SaidViewer.svelte`, Copy); 12 Dec
-  2026, the maintainer: "it should be a card as well … just like the others".
+  the same clock:" and a line each (`code_line`).
+- **On the page** (12 Dec 2026, the maintainer: "the card to look exactly like a
+  written message does, but perhaps time stamps", from a mockup): in the thread a
+  written message's bubble under the player (`ChatMessage`'s `chat-recording-said`),
+  a line each with its moment first — a click on the moment plays the recording from
+  there (`playFrom`); in Chat's box, before sending, 🎙 and how many lines on the
+  recording's tile and its first words under the row (every line on hover). Nothing
+  opens: an earlier card and its viewer were taken out the same day.
 - **Sent with no words** (a Code chat that works directly): its session gets
   "Here's a screen recording." as the message (`agents::direct::alone_words`; a
   screenshot alone, "Here's a screenshot."), the recording's index — with what was

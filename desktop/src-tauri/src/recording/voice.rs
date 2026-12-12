@@ -8,7 +8,13 @@
 //!   notes' "You" (`mics::candidates`), its own stream for the recording
 //!   (cpal shares it with a dictation's). "Transcribe what I say while
 //!   recording" (`recording_voice`, on) turns it off; the Yap bar shows 🎙
-//!   while it listens. The audio is never kept: only the words.
+//!   while it listens.
+//! - **Your voice in the video** (12 Dec 2026, the maintainer: "I'd like to
+//!   hear my own voice … in the recording"): the same stream, at the
+//!   microphone's own rate made 48 kHz ([`Feed`], in its callback, so a slow
+//!   transcription never holds the sound up), goes into the video
+//!   (`encode.rs`), kept to the recording's clock: kept as long as the
+//!   recording is. The words go to the model; the sound only into the file.
 //! - **Stretches of speech** ([`Segmenter`], pure): 30 ms frames against a
 //!   noise floor that follows the room; a stretch ends after 700 ms of quiet
 //!   (or at 15 s), with a little of the quiet before it so the first word
@@ -28,6 +34,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+
+use super::encode::{lead_in, to_i16, SoundIn, SOUND_RATE};
 
 /// The rate everything here is at.
 const RATE: usize = 16_000;
@@ -127,6 +135,27 @@ impl Segmenter {
     }
 }
 
+/// **The video's sound**, fed from the microphone's own callback, at its own
+/// rate made [`SOUND_RATE`], kept to the recording's clock (`t0`).
+struct Feed {
+    input: SoundIn,
+    t0: Instant,
+}
+
+impl Feed {
+    fn take(&mut self, mono: &[f32], rate: u32) {
+        let at = if rate != SOUND_RATE { crate::dictation::pipeline::resample_linear(mono, rate, SOUND_RATE) } else { mono.to_vec() };
+        let elapsed = (self.t0.elapsed().as_micros() as u64 * u64::from(SOUND_RATE) / 1_000_000) as usize;
+        let quiet = lead_in(self.input.sent(), at.len(), elapsed);
+        let mut piece = vec![0i16; quiet];
+        piece.extend(to_i16(&at));
+        self.input.send(piece);
+    }
+}
+
+/// The video's sound while the microphone is heard (`None` once it's over).
+type Sound = Arc<Mutex<Option<Feed>>>;
+
 /// The narration under way: [`finish`](Narration::finish) ends it.
 pub struct Narration {
     stop: Arc<AtomicBool>,
@@ -136,6 +165,12 @@ pub struct Narration {
 }
 
 impl Narration {
+    /// Stop listening (the video's sound ends with it at once); the last
+    /// stretch is transcribed while the video is finished.
+    pub fn wind_down(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+
     /// Stop listening, transcribe the last stretch, and give every line.
     pub fn finish(mut self) -> Vec<Said> {
         self.stop.store(true, Ordering::SeqCst);
@@ -160,8 +195,9 @@ pub fn stage(lines: Vec<Said>) {
 }
 
 /// **Start listening** for a recording that started at `t0` (the frames'
-/// clock). `None`: off, or no microphone (the recording goes on without).
-pub fn start(app: &tauri::AppHandle, t0: Instant) -> Option<Narration> {
+/// clock), the sound going into its video by `sound`. `None`: off, or no
+/// microphone (the recording goes on without; `sound`, dropped, ends).
+pub fn start(app: &tauri::AppHandle, t0: Instant, sound: Option<SoundIn>) -> Option<Narration> {
     if !crate::config::load().recording_voice {
         return None;
     }
@@ -179,13 +215,14 @@ pub fn start(app: &tauri::AppHandle, t0: Instant) -> Option<Narration> {
         return Some(Narration { stop, done: Some(done), listening: true });
     }
     let slot = engine_slot(app)?;
+    let sound: Sound = Arc::new(Mutex::new(sound.map(|input| Feed { input, t0 })));
     let heard: Arc<Mutex<Vec<f32>>> = Arc::new(Mutex::new(Vec::new()));
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<bool>();
     let flag = Arc::clone(&stop);
     let feed = Arc::clone(&heard);
     let done = std::thread::Builder::new()
         .name("record-voice".into())
-        .spawn(move || listen(feed, flag, ready_tx, slot, t0))
+        .spawn(move || listen(feed, flag, ready_tx, slot, t0, sound))
         .ok()?;
     let listening = ready_rx.recv_timeout(Duration::from_secs(5)).unwrap_or(false);
     if !listening {
@@ -205,8 +242,15 @@ fn engine_slot(app: &tauri::AppHandle) -> Option<crate::dictation::pipeline::Eng
 
 /// The listening thread: the stream open (cpal's are `!Send`), stretches
 /// found as they end and transcribed one after another.
-fn listen(heard: Arc<Mutex<Vec<f32>>>, stop: Arc<AtomicBool>, ready: std::sync::mpsc::Sender<bool>, slot: crate::dictation::pipeline::EngineSlot, t0: Instant) -> Vec<Said> {
-    let opened = open_mic(Arc::clone(&heard));
+fn listen(
+    heard: Arc<Mutex<Vec<f32>>>,
+    stop: Arc<AtomicBool>,
+    ready: std::sync::mpsc::Sender<bool>,
+    slot: crate::dictation::pipeline::EngineSlot,
+    t0: Instant,
+    sound: Sound,
+) -> Vec<Said> {
+    let opened = open_mic(Arc::clone(&heard), Arc::clone(&sound));
     let Some(_stream) = opened else {
         let _ = ready.send(false);
         return Vec::new();
@@ -232,6 +276,8 @@ fn listen(heard: Arc<Mutex<Vec<f32>>>, stop: Arc<AtomicBool>, ready: std::sync::
         let mut found = seg.push(&new);
         if ended {
             found.extend(seg.flush());
+            // The video's sound ends now, before the last transcription.
+            drop(sound.lock().unwrap_or_else(|p| p.into_inner()).take());
         }
         for s in found {
             stretches += 1;
@@ -271,9 +317,9 @@ fn transcribe(slot: &crate::dictation::pipeline::EngineSlot, samples: &[f32], at
     Some(Said { t_ms: at_ms + first, text })
 }
 
-/// The microphone's stream, feeding `heard` at 16 kHz mono: the first in
-/// the person's order that opens.
-fn open_mic(heard: Arc<Mutex<Vec<f32>>>) -> Option<cpal::Stream> {
+/// The microphone's stream, feeding `heard` at 16 kHz mono and the video's
+/// `sound` at its own rate: the first in the person's order that opens.
+fn open_mic(heard: Arc<Mutex<Vec<f32>>>, sound: Sound) -> Option<cpal::Stream> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use crate::dictation::mics::Target;
     let order = crate::config::load().mic_order;
@@ -290,11 +336,15 @@ fn open_mic(heard: Arc<Mutex<Vec<f32>>>) -> Option<cpal::Stream> {
         let channels = config.channels();
         let stream_config = cpal::StreamConfig { channels, sample_rate: rate, buffer_size: cpal::BufferSize::Default };
         let feed = Arc::clone(&heard);
+        let video = Arc::clone(&sound);
         let built = device.build_input_stream(
             &stream_config,
             move |data: &[f32], _: &cpal::InputCallbackInfo| {
                 let ch = channels as usize;
                 let mono: Vec<f32> = if ch > 1 { data.chunks_exact(ch).map(|f| f.iter().sum::<f32>() / ch as f32).collect() } else { data.to_vec() };
+                if let Some(f) = video.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+                    f.take(&mono, rate);
+                }
                 let at16 = if rate != crate::dictation::pipeline::TARGET_SAMPLE_RATE {
                     crate::dictation::pipeline::resample_linear(&mono, rate, crate::dictation::pipeline::TARGET_SAMPLE_RATE)
                 } else {

@@ -46,7 +46,7 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             STOP,
-            "Stop the recording and get what it saw: up to 12 stills spread over it come in the next message (the first and the last always), with an index of every frame kept (its moment and its file) and the video's own file (an MP4, for a tool such as ffmpeg). The user can play the recording too.",
+            "Stop the recording and get what it saw: up to 12 stills come in the next message (the first and the last always, the rest the ones that differ most), with an index of every frame kept (its moment and its file) and the video's own file (an MP4, for a tool such as ffmpeg). The user can play the recording too.",
             json!({}),
         ),
     ]

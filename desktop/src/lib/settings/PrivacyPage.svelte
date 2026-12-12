@@ -677,9 +677,9 @@
   <Row setting="recordings-voice">
     <Toggle
       bind:checked={cfg.recordingVoice}
-      label="Transcribe what I say while recording"
-      desc="Your words go with the recording, each at its moment, so Claude knows what you meant"
-      hint="The microphone listens while the screen records (🎙 on the Yap bar) and Yap transcribes it on this PC. Only the words are kept, never the audio. While you dictate or ask the Voice Assistant, it doesn't listen."
+      label="Record what I say while recording"
+      desc="Your voice is in the video, and your words go with it, each at its moment, so Claude knows what you meant"
+      hint="The microphone listens while the screen records (🎙 on the Yap bar). Your voice is kept in the video for as long as the recording is, and Yap transcribes it on this PC: Claude gets the words, never the sound. While you dictate or ask the Voice Assistant, it isn't transcribed."
     />
   </Row>
   <Row

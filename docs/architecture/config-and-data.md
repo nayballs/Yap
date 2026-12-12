@@ -776,8 +776,9 @@
   `kb:alt+win+86`; an older Yap drops it and it comes back as the default),
   `recording_days` ("Keep recordings", 7 / 30 default / 90 / 0 = forever) and
   `recording_dir` ("Where recordings go", "" = this folder; a video made
-  elsewhere is named in its `.json`) and `recording_voice` ("Transcribe what I say
-  while recording", on: the words in the `.json`'s `said`, never the audio).
+  elsewhere is named in its `.json`) and `recording_voice` ("Record what I say
+  while recording", on: the words in the `.json`'s `said`, your voice in the video's
+  sound track; neither on Claude's recordings).
 - Chat screenshots: `%APPDATA%/yap/chat-images/` — `img_<16 hex>.png` for each
   screenshot a question carries (Snip to Chat, `snip/images.rs`); `chats.json`
   keeps only its id, size, bytes and source. Deleted with its conversation, after

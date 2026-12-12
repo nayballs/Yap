@@ -130,6 +130,9 @@ pub struct FrameRef {
     /// "burst" | "click" | "" ([`frames::Kept::mark`]).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mark: String,
+    /// Its look, as hex ([`frames::look`]): which frames differ most.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub look: String,
 }
 
 /// A contact sheet of the recording: its chat screenshot and the moments
@@ -409,14 +412,22 @@ fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<S
     let keeper_pace = std::sync::Arc::clone(&pace);
     let collector = std::thread::Builder::new().name("record-frames".into()).spawn(move || collect(&frames_for, rx, &keeper_pace)).map_err(|e| e.to_string())?;
     clicks::begin();
+    // Your voice in the video while what you say is heard (never Claude's recording, never a test's).
+    let (sound_in, sound_out) = match how.claude.is_none() && crate::config::load().recording_voice && !crate::snip::faking() {
+        true => {
+            let (i, o) = encode::sound();
+            (Some(i), Some(o))
+        }
+        false => (None, None),
+    };
     #[cfg(debug_assertions)]
     let started = if crate::snip::faking() {
         Ok(capture::start_fake(video.clone(), FIXTURE, 1_000, tx))
     } else {
-        capture::start(target.clone(), video.clone(), LIMIT, tx, pace)
+        capture::start(target.clone(), video.clone(), LIMIT, tx, pace, sound_out)
     };
     #[cfg(not(debug_assertions))]
-    let started = capture::start(target.clone(), video.clone(), LIMIT, tx, pace);
+    let started = capture::start(target.clone(), video.clone(), LIMIT, tx, pace, sound_out);
     let running = match started {
         Ok(r) => r,
         Err(e) => {
@@ -432,7 +443,7 @@ fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<S
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let kind = how.kind;
     // What the person says while recording, on the frames' clock (never Claude's recording).
-    let narration = if how.claude.is_none() { voice::start(app, std::time::Instant::now()) } else { None };
+    let narration = if how.claude.is_none() { voice::start(app, t0, sound_in) } else { None };
     let listening = narration.as_ref().is_some_and(|n| n.listening);
     *phase() = Phase::Recording(Box::new(Active {
         id: id.clone(),
@@ -512,6 +523,7 @@ struct KeptFrame {
     image: ChatImage,
     mark: &'static str,
     tile: (Vec<u8>, u32, u32),
+    look: Vec<u8>,
 }
 
 /// The frames a model sees: each picture that changed kept as a chat
@@ -553,8 +565,10 @@ fn collect(id: &str, rx: mpsc::Receiver<capture::Sample>, pace: &capture::Pace) 
             Ok((mut image, _png)) => {
                 image.video = Some(id.to_string());
                 image.at_ms = Some(s.t_ms);
-                remember(&image.id, id, s.t_ms, mark);
-                kept.push(KeptFrame { tile: frames::tile(&rgba, kw, kh), image, mark });
+                let tile = frames::tile(&rgba, kw, kh);
+                let look = frames::look(&tile.0, tile.1, tile.2);
+                remember(&image.id, id, s.t_ms, mark, &look);
+                kept.push(KeptFrame { tile, image, mark, look });
             }
             Err(e) => tracing::info!("recording: a frame wasn't kept ({e})"),
         }
@@ -611,7 +625,7 @@ pub fn thin<T>(frames: Vec<T>) -> (Vec<T>, Vec<T>) {
 /// mark) or one of its contact sheets.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Part {
-    Frame { rec: String, t_ms: u64, mark: String },
+    Frame { rec: String, t_ms: u64, mark: String, look: Vec<u8> },
     Sheet { rec: String },
 }
 
@@ -619,12 +633,12 @@ pub enum Part {
 /// kept, and from the recordings' files for older ones.
 static PARTS: Mutex<Option<std::collections::HashMap<String, Part>>> = Mutex::new(None);
 
-fn remember(image: &str, recording: &str, t_ms: u64, mark: &str) {
+fn remember(image: &str, recording: &str, t_ms: u64, mark: &str, look: &[u8]) {
     PARTS
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .get_or_insert_with(Default::default)
-        .insert(image.to_string(), Part::Frame { rec: recording.to_string(), t_ms, mark: mark.to_string() });
+        .insert(image.to_string(), Part::Frame { rec: recording.to_string(), t_ms, mark: mark.to_string(), look: look.to_vec() });
 }
 
 fn remember_sheet(image: &str, recording: &str) {
@@ -640,7 +654,7 @@ pub fn part_of(image: &str) -> Option<Part> {
     let mut map = std::collections::HashMap::new();
     for m in all() {
         for f in m.frames {
-            map.insert(f.image, Part::Frame { rec: m.id.clone(), t_ms: f.t_ms, mark: f.mark });
+            map.insert(f.image, Part::Frame { rec: m.id.clone(), t_ms: f.t_ms, mark: f.mark, look: frames::look_from_hex(&f.look) });
         }
         for sh in m.sheets {
             map.insert(sh.image, Part::Sheet { rec: m.id.clone() });
@@ -674,9 +688,9 @@ pub fn split(ids: &[String]) -> (Vec<String>, Vec<Rec>) {
     }
     for id in ids {
         match part_of(id) {
-            Some(Part::Frame { rec, t_ms, mark }) => {
+            Some(Part::Frame { rec, t_ms, mark, look }) => {
                 let i = of(&mut recs, &rec);
-                recs[i].frames.push(frames::Kept { t_ms, file: id.clone(), mark, ..Default::default() });
+                recs[i].frames.push(frames::Kept { t_ms, file: id.clone(), mark, look, ..Default::default() });
             }
             Some(Part::Sheet { rec }) => {
                 let i = of(&mut recs, &rec);
@@ -692,7 +706,7 @@ pub fn split(ids: &[String]) -> (Vec<String>, Vec<Rec>) {
 }
 
 /// Of a recording's part, what goes as pictures within `budget`: a few of
-/// its contact sheets (every frame at a glance) and frames spread over it,
+/// its contact sheets (every frame at a glance) and the frames that differ most,
 /// the first and the last. Pure.
 pub fn pictures_for(rec: &Rec, budget: usize) -> (Vec<String>, Vec<frames::Kept>) {
     let budget = budget.max(1);
@@ -706,7 +720,7 @@ pub fn pictures_for(rec: &Rec, budget: usize) -> (Vec<String>, Vec<frames::Kept>
 /// Pure.
 pub fn model_note(duration_ms: u64, picked: &[frames::Kept], kept: usize) -> String {
     let times: Vec<String> = picked.iter().map(|k| frames::stamp(k.t_ms)).collect();
-    let of = if picked.len() < kept { format!(" ({} of the {kept} it kept, spread over it)", picked.len()) } else { String::new() };
+    let of = if picked.len() < kept { format!(" ({} of the {kept} it kept, the ones that differ most)", picked.len()) } else { String::new() };
     format!(
         "A screen recording came with this question, {} long. The {} pictures from it{of} are its frames in order, each a still from when the picture changed, at {}.",
         frames::stamp(duration_ms),
@@ -843,6 +857,10 @@ pub fn stop(app: &AppHandle) {
     crate::computer::indicator::border::hide();
     crate::bar::set_recording(app, None);
     tell(app);
+    // The microphone stops first, so the video's sound ends with the video.
+    if let Some(v) = &active.voice {
+        v.wind_down();
+    }
     let finished = active.running.stop();
     crate::calls::capture::for_recording(app, false);
     // What was said: the last stretch transcribed now.
@@ -851,7 +869,10 @@ pub fn stop(app: &AppHandle) {
     let kept = active.collector.join().unwrap_or_default();
     // Contact sheets of every frame (16 a sheet), the person's recordings and Claude's alike.
     let sheets = sheets_of(&active.id, &kept);
-    let frame_refs: Vec<FrameRef> = kept.iter().map(|k| FrameRef { image: k.image.id.clone(), t_ms: k.image.at_ms.unwrap_or(0), mark: k.mark.to_string() }).collect();
+    let frame_refs: Vec<FrameRef> = kept
+        .iter()
+        .map(|k| FrameRef { image: k.image.id.clone(), t_ms: k.image.at_ms.unwrap_or(0), mark: k.mark.to_string(), look: frames::look_hex(&k.look) })
+        .collect();
     let mut images: Vec<ChatImage> = kept.into_iter().map(|k| k.image).collect();
     let mut ids: Vec<String> = images.iter().map(|i| i.id.clone()).collect();
     ids.extend(sheets.iter().map(|(i, _)| i.id.clone()));
@@ -1296,7 +1317,7 @@ mod tests {
             model_note(42_000, &picked, 2),
             "A screen recording came with this question, 0:42.0 long. The 2 pictures from it are its frames in order, each a still from when the picture changed, at 0:00.0, 0:03.5."
         );
-        assert!(model_note(42_000, &picked, 30).contains("(2 of the 30 it kept, spread over it)"));
+        assert!(model_note(42_000, &picked, 30).contains("(2 of the 30 it kept, the ones that differ most)"));
         let files = vec![
             frames::Kept { t_ms: 0, file: "C:/x/shot-1.png".into(), ..Default::default() },
             frames::Kept { t_ms: 3_500, file: "C:/x/shot-2.png".into(), mark: "click".into(), ..Default::default() },
