@@ -203,3 +203,44 @@ test('Settings → Shortcuts: Record the screen, Win+Alt+V', async ({ yap, main 
   expect((await yap.invoke('get_config')).recordHotkey).toBe('kb:alt+win+86');
   await closeSettings(main);
 });
+
+test('Settings → Privacy: where recordings go (open, change, back to Yap\'s), how long they\'re kept, delete all', async ({ yap, main }) => {
+  const mine = path.join(yap.dataDir, '..', `recordings-${Date.now()}`);
+  fs.mkdirSync(mine, { recursive: true });
+  const dialog = await openSettings(main, 'Privacy & data');
+  const group = dialog.locator('#settings-recordings');
+  await expect(group).toContainText('Screen recordings');
+  const where = dialog.locator('[data-setting="recordings-folder"]');
+  await expect(where).toContainText('chat-videos');
+  await expect(dialog.locator('[data-setting="recordings-keep"]')).toContainText('Keep recordings');
+  // Change…: a folder of their own (a test run names it in place of Windows' dialog).
+  await yap.invoke('e2e_workspace', { path: mine });
+  await where.getByRole('button', { name: 'Change…' }).click();
+  await expect(where).toContainText(path.basename(mine));
+  await expect.poll(async () => (await yap.invoke('get_config')).recordingDir).toBe(mine);
+  await closeSettings(main);
+  // A recording made now goes there; its details stay in Yap's own folder.
+  await yap.invoke('chat_waiting_clear');
+  await choose(yap);
+  await record(yap);
+  await main.waitForTimeout(1_200);
+  await yap.invoke('record_stop');
+  await expect.poll(async () => (await state(yap)).phase, { timeout: 10_000 }).toBe('idle');
+  const id = (await waitingFrames(yap))[0].video;
+  expect(fs.existsSync(path.join(mine, `${id}.mp4`))).toBe(true);
+  expect(fs.existsSync(path.join(yap.dataDir, 'chat-videos', `${id}.json`))).toBe(true);
+  const part = await main.evaluate(async (rec) => (await fetch(`http://yapsnip.localhost/video%2F${rec}`, { headers: { Range: 'bytes=0-9' } })).status, id);
+  expect(part).toBe(206);
+  // Use Yap's folder: back to its own.
+  const again = await openSettings(main, 'Privacy & data');
+  const where2 = again.locator('[data-setting="recordings-folder"]');
+  await where2.getByRole('button', { name: "Use Yap's folder" }).click();
+  await expect(where2).toContainText('chat-videos');
+  await expect.poll(async () => (await yap.invoke('get_config')).recordingDir).toBe('');
+  // Delete all: the video and its frames go, and the box's.
+  await again.locator('[data-setting="recordings-delete"]').getByRole('button', { name: 'Delete all…' }).click();
+  await main.getByRole('button', { name: 'Delete recordings' }).click();
+  await expect.poll(() => fs.existsSync(path.join(mine, `${id}.mp4`))).toBe(false);
+  await expect.poll(async () => (await waitingFrames(yap)).length).toBe(0);
+  await closeSettings(main);
+});

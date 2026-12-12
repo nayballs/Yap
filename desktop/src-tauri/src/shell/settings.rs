@@ -100,7 +100,8 @@ fn apply_config(app: &AppHandle, state: State<'_, AppState>, prev: &YapConfig, c
         crate::shell::tray::refresh(&app);
     }
     // "Keep chat screenshots" shortened: the older ones go now.
-    if cfg.chat_image_days != prev.chat_image_days {
+    // "Keep recordings" shortened too: the sweep does both (recording.rs).
+    if cfg.chat_image_days != prev.chat_image_days || cfg.recording_days != prev.recording_days {
         let days = cfg.chat_image_days;
         std::thread::spawn(move || crate::snip::images::sweep(days));
     }

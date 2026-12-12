@@ -99,8 +99,9 @@ A model can't watch a video. Every 500 ms the latest video frame is read
 back; `frames::Keeper` keeps it when it changed from the last one kept — both
 shrunk to a 96 × 54 grey signature, compared in 6 × 6 blocks (any block 10
 grey levels apart on average, or the whole picture 2: a tooltip counts, the
-cursor alone moving doesn't). A frame is kept at most 1568 px on its long side
-(what Claude reads at full detail), saved as an ordinary chat screenshot
+cursor alone moving doesn't). A frame is kept at most 1280 px on its long side
+(text and layout read well, and a question's frames go without being made
+smaller again), saved as an ordinary chat screenshot
 (`snip::keep_as`, source "recording") with `ChatImage::video` (the
 recording's id) and `ChatImage::at_ms`. Past 60 frames every other one goes
 (the first and the last stay) and the next ones come half as often: an even
@@ -110,15 +111,19 @@ a screenshot is from (filled as frames are kept, else from the recordings'
 wherever it's read.
 
 **To a plain chat's model** (`snip::turn::prepare` → `recording::for_model`):
-each recording's frames cut to 24 (and to what the provider takes a request),
-spread over it with the first and the last, sent as pictures; the rest kept
+a question's recording frames cut to 16 in all, shared between its recordings
+(and to what the provider takes a request), each recording's spread over it
+with the first and the last, sent as pictures — 12 Dec 2026, the maintainer's
+first real try: two recordings at 24 each were 48 full-size pictures, over a
+minute to make ready in a debug build and too much to send; the rest kept
 with the question (`TurnImages::extra`, `snip::turn::kept_images`); and a line
 in the question's context: "A screen recording came with this question, 0:42.0
 long. The 12 pictures from it are its frames in order, each a still from when
 the picture changed, at 0:00.0, 0:03.5, …".
 
 **To a Code chat's Claude Code** (`agents/runner.rs` `shots_for`): 12 frames as
-pictures, every frame a file in the chat's `code-shots/` folder, and an index
+pictures (shared between the message's recordings), every frame a file in the
+chat's `code-shots/` folder, and an index
 after the words — "Screen recording, 0:42.0 long: 30 frames kept…", one line a
 frame ("0:03.5  <its file>"), the MP4's path, and that it can read any other
 frame by its file or the video with a tool such as ffmpeg.
@@ -140,13 +145,34 @@ frame by its file or the video with a tool such as ffmpeg.
   206 with `Content-Range`, 4 MB a part at most (a player asks again), 416 out
   of range.
 
-## Keeping and deleting
+## Keeping and deleting (Settings → Privacy & data, "Screen recordings")
 
-A recording's frames are screenshots, so they go as screenshots do ("Keep chat
-screenshots", a deleted chat, Rewind). Its video stays while any of its frames
-does, and any recording for a day (it may be waiting in the box):
-`recording::sweep` runs after the screenshots' sweep. Settings → Privacy's
-Delete all chat screenshots deletes every recording too (`delete_all`).
+- **Keep recordings** (`recording_days`: 7 / 30, the default / 90 days / forever):
+  a recording — video, details and frames together — goes once it's that old, or
+  a day after none of its frames is in a chat or the box (never sent, its chat
+  deleted): `recording::sweep` (`goes`), run first by the screenshots' daily sweep,
+  which then leaves the kept recordings' frames alone (`sweep_in_except`): they
+  follow "Keep recordings", never "Keep chat screenshots". Changing it sweeps at
+  once.
+- **Where recordings go** (`recording_dir`, "" = Yap's own `chat-videos`): Open
+  folder, Change… (the folder picker; refused: not a folder, a drive's top,
+  Windows' own or Program Files, or one Yap can't write in — a file written and
+  removed to be sure), Use Yap's folder. New recordings' videos go there; one made
+  before a change stays where it was, its details (`<id>.json`, always in Yap's
+  own folder) naming its file (`Meta::video`), served and deleted from there and
+  never any other file (`own_video`: `<id>.mp4` only).
+- **Delete all recordings**: every recording, its frames too and the box's;
+  Delete all chat screenshots deletes them as well.
+
+## The record shortcut and the focus
+
+Stopping a recording brings Chat up, and once one of Yap's own windows has the
+focus the keyboard hook hears no key — so the shortcut's release, still on its
+way, was missed and the key stayed held (12 Dec 2026: the maintainer's
+assistant tap right after went unheard, the assistant kept listening, and the
+question went without its words). The stop now runs off the hook's thread and
+waits (1.5 s at most) for the shortcut's keys to be up before Chat comes up
+(`input_hook::record_key_down`, `recording::wait_for_release`).
 
 ## Settings, the shortcut, the tray, the bar
 

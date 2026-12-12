@@ -54,11 +54,14 @@ pub const LIMIT: Duration = Duration::from_secs(15 * 60);
 /// the rest come half as often (an even spread over the whole recording,
 /// the first and the last kept).
 pub const MAX_FRAMES: usize = 60;
-/// The most frames of one recording a plain chat's model gets with the
-/// question (spread over it: `frames::pick_for_model`).
-pub const MODEL_FRAMES: usize = 24;
-/// The most frames of one recording a Code chat's Claude Code gets as
-/// pictures; every frame is a file it can read as well.
+/// The most recording frames a plain chat's model gets with one question,
+/// shared between its recordings (each spread over its own:
+/// `frames::pick_for_model`). 12 Dec 2026: two recordings at 24 each made
+/// 48 full-size pictures, a minute to make ready and too much to send.
+pub const MODEL_FRAMES: usize = 16;
+/// The most recording frames a Code chat's Claude Code gets as pictures
+/// with one message, shared between its recordings; every frame is a file
+/// it can read as well.
 pub const CODE_PICTURES: usize = 12;
 /// The pages' event: where a recording is (`{ phase, since }`).
 pub const EVENT: &str = "yap-recording";
@@ -76,13 +79,40 @@ fn new_id() -> String {
     format!("rec_{}", &crate::snip::images::new_id()[4..])
 }
 
+/// Yap's own recordings folder: every recording's details (`<id>.json`),
+/// and its video unless "Where recordings go" names another folder.
 pub fn dir() -> PathBuf {
     crate::config::data_dir().join(FOLDER)
 }
 
-/// Recording `id`'s video (`None`: not an id).
+/// Where a new recording's video goes: the folder Settings names (made if
+/// it isn't there), else Yap's own ([`dir`]).
+pub fn video_dir() -> PathBuf {
+    let chosen = crate::config::load().recording_dir;
+    let chosen = chosen.trim();
+    if !chosen.is_empty() {
+        let p = PathBuf::from(chosen);
+        if p.is_absolute() && std::fs::create_dir_all(&p).is_ok() {
+            return p;
+        }
+    }
+    dir()
+}
+
+/// Recording `id`'s video (`None`: not an id): where its details say it was
+/// made (a folder Settings named then), else in Yap's own folder.
 pub fn video_path(id: &str) -> Option<PathBuf> {
-    is_id(id).then(|| dir().join(format!("{id}.mp4")))
+    if !is_id(id) {
+        return None;
+    }
+    let named = meta(id).and_then(|m| m.video).map(PathBuf::from).filter(|p| own_video(p, id));
+    Some(named.unwrap_or_else(|| dir().join(format!("{id}.mp4"))))
+}
+
+/// Is `p` recording `id`'s own video file (`<id>.mp4`)? Never another file,
+/// whatever a details file says. Pure.
+pub fn own_video(p: &std::path::Path, id: &str) -> bool {
+    p.is_absolute() && p.file_name().and_then(|n| n.to_str()) == Some(&format!("{id}.mp4"))
 }
 
 fn meta_path(id: &str) -> Option<PathBuf> {
@@ -113,6 +143,9 @@ pub struct Meta {
     pub frames: Vec<FrameRef>,
     #[serde(default)]
     pub created_ms: u64,
+    /// The video's own file, when it went to a folder Settings named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<String>,
 }
 
 /// Recording `id`'s details, if it's kept.
@@ -181,7 +214,9 @@ fn tell(app: &AppHandle) {
 /// or, recording, stop; choosing, cancel. Returns at once.
 pub fn start(app: &AppHandle, origin: crate::snip::Origin) {
     if recording() {
-        stop(app);
+        // Off the hook's thread: finishing the video takes a moment.
+        let app = app.clone();
+        std::thread::spawn(move || stop(&app));
         return;
     }
     if matches!(*phase(), Phase::Saving) {
@@ -262,7 +297,7 @@ fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<S
     }
     let id = new_id();
     std::fs::create_dir_all(dir()).map_err(|e| format!("Yap couldn't make its recordings folder ({e})"))?;
-    let video = video_path(&id).ok_or("no id")?;
+    let video = video_dir().join(format!("{id}.mp4"));
     let (tx, rx) = mpsc::channel::<capture::Sample>();
     let frames_for = id.clone();
     let collector = std::thread::Builder::new().name("record-frames".into()).spawn(move || collect(&frames_for, rx)).map_err(|e| e.to_string())?;
@@ -391,6 +426,14 @@ fn collect(id: &str, rx: mpsc::Receiver<capture::Sample>) -> Vec<ChatImage> {
     kept
 }
 
+/// Wait (a moment at most) until the record shortcut's keys are up.
+fn wait_for_release() {
+    let deadline = std::time::Instant::now() + Duration::from_millis(1_500);
+    while crate::dictation::input_hook::record_key_down() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(15));
+    }
+}
+
 /// Every other frame (the first and the last always stay): `(stay, go)`.
 /// Pure.
 pub fn thin<T>(frames: Vec<T>) -> (Vec<T>, Vec<T>) {
@@ -490,8 +533,8 @@ pub fn for_model(ids: &[String], room: usize) -> (Vec<String>, Option<String>) {
     if recs.is_empty() {
         return (ids.to_vec(), None);
     }
-    let left = room.saturating_sub(plain.len());
-    let each = (left / recs.len()).clamp(1, MODEL_FRAMES);
+    let left = room.saturating_sub(plain.len()).min(MODEL_FRAMES);
+    let each = (left / recs.len()).max(1);
     let mut out = plain;
     let mut notes = Vec::new();
     for (rec, list) in &recs {
@@ -559,6 +602,7 @@ pub fn stop(app: &AppHandle) {
             .into(),
             frames: images.iter().map(|i| FrameRef { image: i.id.clone(), t_ms: i.at_ms.unwrap_or(0) }).collect(),
             created_ms: unix_ms(),
+            video: (f.video.parent() != Some(dir().as_path())).then(|| f.video.display().to_string()),
         };
         let path = meta_path(&active.id).ok_or("no id")?;
         let text = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
@@ -577,6 +621,10 @@ pub fn stop(app: &AppHandle) {
         }
         Ok(meta) => {
             tracing::info!(ms = meta.duration_ms, frames = meta.frames.len(), bytes = meta.bytes, "recording: into Chat");
+            // The record shortcut let go first: Chat taking the focus while
+            // it's down, the hook never hears its release, and the key stays
+            // held for the next shortcut (the assistant's tap went unheard).
+            wait_for_release();
             crate::snip::hand_to_chat(app, images, active.conversation, active.origin, None);
         }
         Err(e) => {
@@ -663,47 +711,99 @@ pub fn serve_video(id: &str, range: Option<&str>) -> tauri::http::Response<Vec<u
 
 // ---- keeping ----------------------------------------------------------------------------
 
-/// A recording is kept while any of its frames is (they go with "Keep chat
-/// screenshots", a deleted chat, Delete all); a new one a day regardless
-/// (it may be waiting in the box). Run after the screenshots' sweep and
-/// their deletes.
-pub fn sweep() -> usize {
-    let Ok(entries) = std::fs::read_dir(dir()) else { return 0 };
+/// **Keep recordings** (`recording_days`): a recording — its video, its
+/// details and its frames — goes once it's that old, or a day after none of
+/// its frames is in a chat or the box any more (never sent, its chat
+/// deleted). `referenced`: every screenshot a chat or the box has. Returns
+/// the frames of the recordings kept: the screenshots' sweep leaves them be.
+pub fn sweep(referenced: &std::collections::HashSet<String>) -> std::collections::HashSet<String> {
+    let days = crate::snip::images::keep_days(crate::config::load().recording_days);
+    let now = unix_ms();
+    let mut kept = std::collections::HashSet::new();
     let mut gone = 0;
-    for e in entries.flatten() {
-        let path = e.path();
-        let Some(id) = path.file_stem().and_then(|s| s.to_str()).map(str::to_string) else { continue };
-        if !is_id(&id) || path.extension().and_then(|x| x.to_str()) != Some("mp4") {
-            continue;
-        }
-        let young = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d < Duration::from_secs(24 * 3600));
-        let keeps = meta(&id).is_some_and(|m| m.frames.iter().any(|f| crate::snip::images::exists(&f.image)));
-        if !keeps && !young {
-            let _ = std::fs::remove_file(&path);
-            if let Some(p) = meta_path(&id) {
-                let _ = std::fs::remove_file(p);
-            }
+    for m in all() {
+        let age_ms = now.saturating_sub(if m.created_ms > 0 { m.created_ms } else { now });
+        let verdict = goes(age_ms, days, m.frames.iter().any(|f| referenced.contains(&f.image)));
+        if verdict && delete(&m) {
             gone += 1;
+        } else if !verdict {
+            kept.extend(m.frames.iter().map(|f| f.image.clone()));
+        }
+    }
+    // A video with no details (a recording cut short): a day, then gone.
+    if let Ok(entries) = std::fs::read_dir(dir()) {
+        for e in entries.flatten() {
+            let path = e.path();
+            let Some(id) = path.file_stem().and_then(|x| x.to_str()) else { continue };
+            if is_id(id) && path.extension().and_then(|x| x.to_str()) == Some("mp4") && meta(id).is_none() {
+                let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d > Duration::from_secs(DAY_MS / 1000));
+                if old && std::fs::remove_file(&path).is_ok() {
+                    gone += 1;
+                }
+            }
         }
     }
     if gone > 0 {
-        tracing::info!(gone, "recording: old recordings swept");
+        tracing::info!(gone, days, "recording: old recordings swept");
+    }
+    kept
+}
+
+const DAY_MS: u64 = 24 * 3600 * 1000;
+
+/// Does a recording `age_ms` old go, kept `days` (0 = forever), with a
+/// frame in a chat or the box (`shown`)? Pure.
+pub fn goes(age_ms: u64, days: u32, shown: bool) -> bool {
+    (days > 0 && age_ms > u64::from(days) * DAY_MS) || (!shown && age_ms > DAY_MS)
+}
+
+/// Every recording's details, from Yap's own folder.
+fn all() -> Vec<Meta> {
+    let Ok(entries) = std::fs::read_dir(dir()) else { return Vec::new() };
+    entries
+        .flatten()
+        .filter_map(|e| {
+            let path = e.path();
+            let id = path.file_stem()?.to_str()?.to_string();
+            (path.extension().and_then(|x| x.to_str()) == Some("json") && is_id(&id)).then(|| meta(&id)).flatten()
+        })
+        .collect()
+}
+
+/// One recording gone: its video, its details, its frames.
+fn delete(m: &Meta) -> bool {
+    if let Some(v) = video_path(&m.id) {
+        let _ = std::fs::remove_file(v);
+    }
+    crate::snip::images::delete(&m.frames.iter().map(|f| f.image.clone()).collect::<Vec<_>>());
+    let gone = meta_path(&m.id).is_some_and(|p| std::fs::remove_file(p).is_ok());
+    if let Some(map) = FRAMES.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+        map.retain(|_, (rec, _)| *rec != m.id);
     }
     gone
 }
 
-/// Every recording deleted (Settings → Privacy's "Delete all").
+/// Every recording deleted (Settings: Delete all recordings, or every chat
+/// screenshot): how many.
 pub fn delete_all() -> usize {
-    let Ok(entries) = std::fs::read_dir(dir()) else { return 0 };
-    let mut n = 0;
-    for e in entries.flatten() {
-        let path = e.path();
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-        if is_id(stem) && std::fs::remove_file(&path).is_ok() && path.extension().and_then(|x| x.to_str()) == Some("mp4") {
-            n += 1;
+    let n = all().iter().filter(|m| delete(m)).count();
+    // Any video left with no details.
+    if let Ok(entries) = std::fs::read_dir(dir()) {
+        for e in entries.flatten() {
+            let path = e.path();
+            if path.file_stem().and_then(|x| x.to_str()).is_some_and(is_id) && path.extension().and_then(|x| x.to_str()) == Some("mp4") {
+                let _ = std::fs::remove_file(&path);
+            }
         }
     }
     n
+}
+
+/// How many recordings there are, and their videos' size.
+pub fn usage() -> (usize, u64) {
+    let all = all();
+    let bytes = all.iter().filter_map(|m| video_path(&m.id)).filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
+    (all.len(), bytes)
 }
 
 // ---- the page's way in ------------------------------------------------------------------
@@ -731,6 +831,79 @@ pub fn record_state() -> serde_json::Value {
 #[tauri::command]
 pub fn recording_meta(id: String) -> Option<Meta> {
     meta(&id)
+}
+
+/// Settings' "Screen recordings": where new ones go (and whether it's a
+/// folder of the person's own), how many there are, their size.
+#[tauri::command]
+pub fn recordings_usage() -> serde_json::Value {
+    let (count, bytes) = usage();
+    let custom = !crate::config::load().recording_dir.trim().is_empty();
+    serde_json::json!({ "folder": video_dir().display().to_string(), "custom": custom, "count": count, "bytes": bytes })
+}
+
+/// Settings' Open folder: where new recordings go, in File Explorer.
+#[tauri::command]
+pub fn recordings_open_folder(app: AppHandle) -> Result<(), String> {
+    let folder = video_dir();
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    if crate::shell::e2e::active() {
+        tracing::info!("e2e: not opening the recordings folder");
+        return Ok(());
+    }
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_path(folder.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Settings' Change…: a folder of the person's own for new recordings
+/// (`None`: the dialog cancelled). It must take a file (one written and
+/// removed to be sure); never Windows' own or a system folder.
+#[tauri::command]
+pub async fn recordings_choose_folder(app: AppHandle, window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    let Some(folder) = crate::agents::commands::pick_folder(&app, window, "Where should screen recordings go?").await? else { return Ok(None) };
+    let folder = folder_ok(&folder)?;
+    let shown = folder.display().to_string();
+    let saved = shown.clone();
+    crate::config::update(move |c| c.recording_dir = saved).map_err(|e| e.to_string())?;
+    tracing::info!("recording: a folder of the person's own for new recordings");
+    Ok(Some(shown))
+}
+
+/// Settings' Use Yap's folder: new recordings back in Yap's own.
+#[tauri::command]
+pub fn recordings_default_folder() -> Result<String, String> {
+    crate::config::update(|c| c.recording_dir = String::new()).map_err(|e| e.to_string())?;
+    Ok(dir().display().to_string())
+}
+
+/// Settings' Delete all recordings: every recording, its frames with it
+/// (gone from the box too).
+#[tauri::command]
+pub fn recordings_delete_all(app: AppHandle) -> usize {
+    let n = delete_all();
+    let waiting: Vec<String> = crate::snip::waiting::now().images.into_iter().filter(|i| i.video.is_some()).map(|i| i.id).collect();
+    for id in waiting {
+        crate::snip::waiting::chat_waiting_remove(app.clone(), id);
+    }
+    tracing::info!(recordings = n, "recording: every recording deleted (Settings)");
+    n
+}
+
+/// A folder recordings may go to: a real folder that takes a file, never
+/// one of Windows' own. Pure apart from the test write.
+fn folder_ok(folder: &std::path::Path) -> Result<PathBuf, String> {
+    if !folder.is_absolute() || !folder.is_dir() {
+        return Err("That isn't a folder Yap can use".into());
+    }
+    let lower = folder.display().to_string().to_lowercase().replace('/', "\\");
+    let windows = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()).to_lowercase();
+    if lower.starts_with(&windows) || lower.contains("\\program files") || lower.ends_with(":\\") {
+        return Err("Pick a folder of your own, not a drive's top or one of Windows' own".into());
+    }
+    let probe = folder.join(".yap-recordings-check");
+    std::fs::write(&probe, b"ok").map_err(|_| "Yap can't save files in that folder".to_string())?;
+    let _ = std::fs::remove_file(probe);
+    Ok(folder.to_path_buf())
 }
 
 #[cfg(test)]
@@ -764,6 +937,27 @@ mod tests {
         assert_eq!(on_monitor(&Rect::new(0, 0, 2560, 1440), &monitors), Some((0, 0, 0, 2560, 1440)));
         // Off every screen.
         assert_eq!(on_monitor(&Rect::new(9000, 9000, 50, 50), &monitors), None);
+    }
+
+    #[test]
+    fn a_recording_goes_after_its_days_or_a_day_unsent() {
+        let day = DAY_MS;
+        // Sent, kept 30 days: stays until then, forever with 0.
+        assert!(!goes(29 * day, 30, true));
+        assert!(goes(31 * day, 30, true));
+        assert!(!goes(400 * day, 0, true));
+        // Never sent (no frame in a chat or the box): a day, whatever the setting.
+        assert!(!goes(day / 2, 0, false));
+        assert!(goes(day + 1, 0, false));
+    }
+
+    #[test]
+    fn a_video_is_only_ever_its_own_file() {
+        let id = "rec_0123456789abcdef";
+        assert!(own_video(std::path::Path::new("D:\\Videos\\rec_0123456789abcdef.mp4"), id));
+        assert!(!own_video(std::path::Path::new("D:\\Videos\\notes.txt"), id));
+        assert!(!own_video(std::path::Path::new("rec_0123456789abcdef.mp4"), id));
+        assert!(!own_video(std::path::Path::new("D:\\Videos\\rec_0123456789abcdee.mp4"), id));
     }
 
     #[test]

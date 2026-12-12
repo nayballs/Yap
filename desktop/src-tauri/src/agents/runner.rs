@@ -525,8 +525,10 @@ fn shots_for(conversation: Option<u64>, ids: &[String]) -> Shots {
     // over it, every one a file, and the video's own file named.
     let (plain, recordings) = crate::recording::split(ids);
     let mut wanted = plain.clone();
+    // (Shared between the message's recordings.)
+    let each = (crate::recording::CODE_PICTURES / recordings.len().max(1)).max(1);
     for (_, frames) in &recordings {
-        wanted.extend(crate::recording::frames::pick_for_model(frames, crate::recording::CODE_PICTURES).into_iter().map(|k| k.file));
+        wanted.extend(crate::recording::frames::pick_for_model(frames, each).into_iter().map(|k| k.file));
     }
     let (made, lost) = shots_of(&wanted);
     let sent: Vec<String> = made.iter().map(|(id, _)| id.clone()).filter(|id| plain.contains(id)).collect();

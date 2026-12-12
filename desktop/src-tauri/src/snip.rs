@@ -659,7 +659,8 @@ pub(crate) fn hand_to_chat(app: &AppHandle, images: Vec<crate::chat::chats::Chat
     let cfg = crate::config::load();
     if let Ok((base_url, _key, _model, provider, _p, _t)) = crate::chat::turn::resolve_chat_endpoint(&cfg) {
         let here = crate::ai::ai_model::runs_here(&provider, &base_url);
-        images::prepare(images.iter().map(|i| i.id.clone()).collect(), images::fit_for(&provider, here));
+        // (A screen recording's frames: only a few go, at the send's own size: `recording::for_model`.)
+        images::prepare(images.iter().filter(|i| i.video.is_none()).map(|i| i.id.clone()).collect(), images::fit_for(&provider, here));
     }
     let id = image.id.clone();
     waiting::landed(app, conversation, images.clone());
