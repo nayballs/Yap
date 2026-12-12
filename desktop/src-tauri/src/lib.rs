@@ -181,6 +181,13 @@ pub fn run_record_dump() -> i32 {
     recording::dump::main(std::env::args().skip(2).collect())
 }
 
+/// `yap.exe record-replay …` (main.rs, debug builds): a recording's frame
+/// keeping run again on a video's frames (`recording/replay.rs`).
+#[cfg(debug_assertions)]
+pub fn run_record_replay() -> i32 {
+    recording::replay::main(std::env::args().skip(2).collect())
+}
+
 /// `yap.exe partials-dump …` (main.rs, debug builds): the live preview
 /// replayed on recordings, every line the bar would show written down
 /// (`dictation/partials/dump.rs`).

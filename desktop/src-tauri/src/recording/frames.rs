@@ -28,8 +28,16 @@ pub const SAMPLE_MS: u64 = 500;
 pub const BURST_MS: u64 = 100;
 /// How long a burst lasts after the last change.
 pub const BURST_FOR_MS: u64 = 1_000;
-/// A click is looked at this long after it (its press drawn by then).
-pub const AFTER_CLICK_MS: u64 = 150;
+/// A click is looked at this long after it, ringed (the app has answered
+/// by then: at 150 ms the look came just before the page changed, 12 Dec
+/// 2026, a real recording).
+pub const AFTER_CLICK_MS: u64 = 300;
+/// …and a burst of looks follows a click this long, so what it opened is
+/// caught whenever it shows.
+pub const CLICK_BURST_MS: u64 = 1_000;
+/// The most frames a recording keeps: past it, the frame most like its
+/// neighbours goes ([`most_alike`]), never the first or the last.
+pub const MAX_FRAMES: usize = 80;
 /// The box round the pointer a change inside of doesn't count (the cursor
 /// alone moving kept ten frames of one screen, 12 Dec 2026).
 pub const CURSOR_BOX: u32 = 48;
@@ -71,6 +79,9 @@ pub struct Kept {
     /// Its [`look`] (empty: an older recording's frame).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub look: Vec<u8>,
+    /// Which of the message's pictures it came as, from 1 (the index says).
+    #[serde(skip)]
+    pub picture: Option<usize>,
 }
 
 /// **A frame's look**: an RGBA picture (`w` × `h`) as [`LOOK_W`] ×
@@ -109,6 +120,116 @@ pub fn look_from_hex(s: &str) -> Vec<u8> {
         return Vec::new();
     }
     (0..s.len()).step_by(2).map_while(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
+}
+
+/// **When to look at the picture** (pure; the capture's loop and
+/// `record-replay` both ask it): every [`SAMPLE_MS`], every [`BURST_MS`] in
+/// a burst, only at a picture newer than the last looked at; and
+/// [`AFTER_CLICK_MS`] after a click whatever, ringed.
+#[derive(Debug, Default)]
+pub struct Sampler {
+    next: u64,
+    click_due: Option<(u64, (i32, i32))>,
+    sampled: Option<u64>,
+}
+
+impl Sampler {
+    /// A click at `at_ms` (the loop's clock), `at` where: looked at soon
+    /// after. Gives when the burst it starts ends.
+    pub fn click(&mut self, at_ms: u64, at: (i32, i32)) -> u64 {
+        self.click_due = Some((at_ms + AFTER_CLICK_MS, at));
+        at_ms + CLICK_BURST_MS
+    }
+
+    /// At `now_ms` (`burst`: in one), the newest picture from `latest_ms`
+    /// (its own moment): look at it now? Gives its moment — a click's look
+    /// at now, the picture unchanged since — and the click it's after.
+    pub fn look(&mut self, now_ms: u64, burst: bool, latest_ms: Option<u64>) -> Option<(u64, Option<(i32, i32)>)> {
+        let clicked = self.click_due.filter(|(due, _)| now_ms >= *due).map(|(_, at)| at);
+        if now_ms < self.next && clicked.is_none() {
+            return None;
+        }
+        if clicked.is_some() {
+            self.click_due = None;
+        }
+        let every = if burst { BURST_MS } else { SAMPLE_MS };
+        self.next = now_ms - now_ms % every + every;
+        let latest = latest_ms?;
+        if self.sampled == Some(latest) && clicked.is_none() {
+            return None;
+        }
+        self.sampled = Some(latest);
+        Some((if clicked.is_some() { now_ms.max(latest) } else { latest }, clicked))
+    }
+
+    /// The picture from `latest_ms` hasn't been looked at.
+    pub fn unseen(&self, latest_ms: u64) -> bool {
+        self.sampled != Some(latest_ms)
+    }
+}
+
+/// A kept frame as the [`Collector`] remembers it.
+#[derive(Debug, Clone)]
+pub struct Remembered {
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    pub t_ms: u64,
+    pub look: Vec<u8>,
+    pub click: bool,
+}
+
+/// What [`Collector::offer`] decided: keep the picture? did it change (a
+/// burst follows)? and which kept frame goes to make room (an index into
+/// the frames before this one; never the first).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Taken {
+    pub keep: bool,
+    pub changed: bool,
+    pub drop: Option<usize>,
+}
+
+/// **What a recording keeps** of the pictures looked at (pure; the
+/// recorder and `record-replay` both): each that changed from the last one
+/// kept ([`Keeper`]) or comes just after a click; past [`MAX_FRAMES`], the
+/// one most like its neighbours goes ([`most_alike`]) — a burst's near
+/// copies before any screen of its own. Spreading by time instead (every
+/// other one gone, the rest half as often) lost whole screens shown for a
+/// second or two, 12 Dec 2026.
+#[derive(Debug, Default)]
+pub struct Collector {
+    keeper: Keeper,
+    pub kept: Vec<Remembered>,
+}
+
+impl Collector {
+    pub fn offer(&mut self, bgra: &[u8], w: usize, h: usize, t_ms: u64, cursor: Option<(u32, u32)>, click: bool) -> Taken {
+        let offer = self.keeper.offer_at(bgra, w, h, cursor, click);
+        if !offer.keep {
+            return Taken { keep: false, changed: offer.changed, drop: None };
+        }
+        self.kept.push(Remembered { t_ms, look: look(bgra, w as u32, h as u32), click });
+        let drop = (self.kept.len() > MAX_FRAMES).then(|| most_alike(&self.kept)).flatten();
+        if let Some(i) = drop {
+            self.kept.remove(i);
+        }
+        Taken { keep: true, changed: offer.changed, drop }
+    }
+}
+
+/// A click's frame counts this much more apart from its neighbours when
+/// one has to go: it shows where the person clicked.
+const CLICK_WORTH: f32 = 6.0;
+
+/// **The kept frame that says least**: the one most like a neighbour (by
+/// [`look`]), a click's worth a little more, never the first or the last.
+/// Pure.
+pub fn most_alike(kept: &[Remembered]) -> Option<usize> {
+    (1..kept.len().saturating_sub(1))
+        .map(|i| {
+            let near = apart(&kept[i].look, &kept[i - 1].look).min(apart(&kept[i].look, &kept[i + 1].look));
+            (i, near + if kept[i].click { CLICK_WORTH } else { 0.0 })
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
 }
 
 /// How far apart two looks are: the mean difference of their cells.
@@ -484,7 +605,8 @@ pub fn index_text(kept: &[Kept], duration_ms: u64, video: &str) -> String {
             "click" => "  (just after a click, ringed)",
             _ => "",
         };
-        out.push_str(&format!("{}  {}{mark}\n", stamp(k.t_ms), k.file));
+        let picture = k.picture.map(|n| format!("  [picture {n}]")).unwrap_or_default();
+        out.push_str(&format!("{}  {}{mark}{picture}\n", stamp(k.t_ms), k.file));
     }
     out.push_str(&format!("Video (MP4): {video}\n"));
     out

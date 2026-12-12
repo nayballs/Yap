@@ -519,11 +519,9 @@ float4 ps(V i) : SV_Target {
         let mut first: Option<i64> = None;
         let mut last_written: Option<i64> = None;
         let mut latest: Option<(ID3D11Texture2D, IDirect3DSurface, i64)> = None;
-        let mut latest_sampled: Option<i64> = None;
-        let mut next_sample: u64 = 0;
-        // A click to look at just after it (its moment, where it was).
+        // When to look (frames::Sampler); a click is looked at soon after it.
+        let mut sampler = frames::Sampler::default();
         let mut last_click = crate::recording::clicks::latest().map(|c| c.0);
-        let mut click_due: Option<(Instant, (i32, i32))> = None;
         let mut input_tex: Option<Input> = None;
         let mut seen = 0u64;
         let mut written = 0u64;
@@ -596,37 +594,29 @@ float4 ps(V i) : SV_Target {
                 drop(frame);
             }
             // The frames a model sees: the latest picture every half second
-            // (every 100 ms in a burst, while it's changing) if it's newer than
-            // the last one read, and once just after each click.
+            // (every 100 ms in a burst, while it's changing or after a click)
+            // if it's newer than the last one read, and soon after each click.
             let now_ms = started.elapsed().as_millis() as u64;
             if let Some(c) = crate::recording::clicks::latest().filter(|c| Some(c.0) != last_click) {
                 last_click = Some(c.0);
-                click_due = Some((c.0 + Duration::from_millis(frames::AFTER_CLICK_MS), (c.1, c.2)));
+                let at_ms = c.0.saturating_duration_since(started).as_millis() as u64;
+                pace.burst_until_ms.fetch_max(sampler.click(at_ms, (c.1, c.2)), Ordering::Relaxed);
             }
-            let clicked = click_due.filter(|(due, _)| Instant::now() >= *due).map(|(_, at)| at);
             let burst = now_ms < pace.burst_until_ms.load(Ordering::Relaxed);
-            if now_ms >= next_sample || clicked.is_some() {
-                if let Some((out, _, rel)) = &latest {
-                    if latest_sampled != Some(*rel) || clicked.is_some() {
-                        if let Ok(bgra) = read_back(&gpu, out, &staging, vw, vh) {
-                            let cursor = cursor_now().and_then(|p| to_frame(&target, p, vw, vh));
-                            let click = clicked.and_then(|p| to_frame(&target, p, vw, vh));
-                            let t_ms = if clicked.is_some() { now_ms.max((*rel / 10_000) as u64) } else { (*rel / 10_000) as u64 };
-                            let _ = samples.send(Sample { t_ms, width: vw, height: vh, bgra, cursor, burst, click });
-                        }
-                        latest_sampled = Some(*rel);
+            let latest_ms = latest.as_ref().map(|(_, _, rel)| (*rel / 10_000) as u64);
+            if let Some((t_ms, clicked)) = sampler.look(now_ms, burst, latest_ms) {
+                if let Some((out, _, _)) = &latest {
+                    if let Ok(bgra) = read_back(&gpu, out, &staging, vw, vh) {
+                        let cursor = cursor_now().and_then(|p| to_frame(&target, p, vw, vh));
+                        let click = clicked.and_then(|p| to_frame(&target, p, vw, vh));
+                        let _ = samples.send(Sample { t_ms, width: vw, height: vh, bgra, cursor, burst, click });
                     }
                 }
-                if clicked.is_some() {
-                    click_due = None;
-                }
-                let every = if burst { frames::BURST_MS } else { frames::SAMPLE_MS };
-                next_sample = now_ms - now_ms % every + every;
             }
         }
         // The last picture, if a model hasn't seen it yet.
         if let Some((out, _, rel)) = &latest {
-            if latest_sampled != Some(*rel) {
+            if sampler.unseen((*rel / 10_000) as u64) {
                 if let Ok(bgra) = read_back(&gpu, out, &staging, vw, vh) {
                     let cursor = cursor_now().and_then(|p| to_frame(&target, p, vw, vh));
                     let _ = samples.send(Sample { t_ms: (*rel / 10_000) as u64, width: vw, height: vh, bgra, cursor, burst: false, click: None });

@@ -511,25 +511,62 @@ fn forget(id: &str) {
 }
 
 /// `png` fitted to `edge` and under `cap` bytes. Pure (but slow: decode,
-/// area average, encode).
+/// area average, encode). Too big as a PNG at its size (a game, a photo:
+/// twelve of a recording's frames get a megabyte each), it goes as a JPEG
+/// at that size before it's made smaller — halving it to fit made small
+/// text unreadable (1578 px frames went at 887 and 665, 12 Dec 2026).
 pub fn fit_png(png: &[u8], edge: u32, cap: usize) -> Result<Fitted, String> {
     let (rgba, w, h) = decode_png(png)?;
     let (mut fw, mut fh) = fit(w, h, edge);
     if (fw, fh) == (w, h) && png.len() <= cap {
-        let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png));
-        return Ok(Fitted { url: Arc::new(url), w, h, bytes: png.len() });
+        return Ok(as_fitted("image/png", png, w, h));
     }
     // Smaller until it's under the cap (a photo-heavy screenshot).
     for _ in 0..8 {
         let small = shrink(&rgba, w, h, fw, fh);
         let encoded = encode_png(&small, fw, fh, false)?;
-        if encoded.len() <= cap || fw.max(fh) <= 512 {
-            let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&encoded));
-            return Ok(Fitted { url: Arc::new(url), w: fw, h: fh, bytes: encoded.len() });
+        if encoded.len() <= cap {
+            return Ok(as_fitted("image/png", &encoded, fw, fh));
+        }
+        if let Some(jpeg) = encode_jpeg(&small, fw, fh).ok().filter(|j| j.len() <= cap) {
+            return Ok(as_fitted("image/jpeg", &jpeg, fw, fh));
+        }
+        if fw.max(fh) <= 512 {
+            return Ok(as_fitted("image/png", &encoded, fw, fh));
         }
         (fw, fh) = (((fw as f64) * 0.75) as u32, ((fh as f64) * 0.75) as u32);
     }
     Err("the screenshot is too big to send".into())
+}
+
+fn as_fitted(media: &str, bytes: &[u8], w: u32, h: u32) -> Fitted {
+    let url = format!("data:{media};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
+    Fitted { url: Arc::new(url), w, h, bytes: bytes.len() }
+}
+
+/// RGBA (`w` × `h`) as a JPEG, by Windows' own encoder (its default
+/// quality, 0.9): nothing to download.
+#[cfg(windows)]
+pub fn encode_jpeg(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapEncoder, BitmapPixelFormat};
+    use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
+    let err = |e: windows::core::Error| format!("Windows' JPEG encoder: {}", e.message());
+    let bgra: Vec<u8> = rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], 255]).collect();
+    let stream = InMemoryRandomAccessStream::new().map_err(err)?;
+    let encoder = BitmapEncoder::CreateAsync(BitmapEncoder::JpegEncoderId().map_err(err)?, &stream).and_then(|op| op.join()).map_err(err)?;
+    encoder.SetPixelData(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Ignore, w, h, 96.0, 96.0, &bgra).map_err(err)?;
+    encoder.FlushAsync().and_then(|op| op.join()).map_err(err)?;
+    let n = u32::try_from(stream.Size().map_err(err)?).map_err(|_| "a picture too big".to_string())?;
+    let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0).map_err(err)?).map_err(err)?;
+    reader.LoadAsync(n).and_then(|op| op.join()).map_err(err)?;
+    let mut out = vec![0u8; n as usize];
+    reader.ReadBytes(&mut out).map_err(err)?;
+    Ok(out)
+}
+
+#[cfg(not(windows))]
+pub fn encode_jpeg(_rgba: &[u8], _w: u32, _h: u32) -> Result<Vec<u8>, String> {
+    Err("no JPEG encoder here".into())
 }
 
 /// The image `id` as a model with long edge `edge` gets it, under `cap`
@@ -603,6 +640,30 @@ mod tests {
         assert_eq!(decode_png(&png).unwrap(), (px.clone(), 7, 5));
         let png = encode_png(&px, 7, 5, false).unwrap();
         assert_eq!(decode_png(&png).unwrap().0, px);
+    }
+
+    /// A game's frame (shaded, grainy): too big as a PNG for a megabyte, it
+    /// goes as a JPEG at its own size, not halved.
+    #[cfg(windows)]
+    #[test]
+    fn a_photo_too_big_as_png_goes_as_a_jpeg_at_its_size() {
+        let (w, h) = (1578u32, 1108u32);
+        let mut seed = 7u32;
+        let px: Vec<u8> = (0..w * h)
+            .flat_map(|i| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let grain = (seed >> 27) as u8;
+                let (x, y) = (i % w, i / w);
+                [(x * 255 / w) as u8 ^ grain, (y * 255 / h) as u8 ^ grain, ((x + y) % 256) as u8, 255]
+            })
+            .collect();
+        let png = encode_png(&px, w, h, false).unwrap();
+        let cap = 1_000_000;
+        assert!(png.len() > cap, "the test picture must be too big as a PNG ({} bytes)", png.len());
+        let f = fit_png(&png, 2048, cap).unwrap();
+        assert!(f.url.starts_with("data:image/jpeg;base64,/9j/"), "{}", &f.url[..40]);
+        assert_eq!((f.w, f.h), (w, h));
+        assert!(f.bytes <= cap);
     }
 
     #[test]

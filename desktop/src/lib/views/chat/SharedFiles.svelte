@@ -132,6 +132,11 @@
         <img src={p.src} alt={caption || item.name} draggable="false" decoding="async" use:shown style:left={p.pic.x} style:top={p.pic.y} style:width={p.pic.w} style:height={p.pic.h} />
       {/if}
     </button>
+    {#if report && item.name}
+      <!-- A turn's pictures under its answer (Claude's own crops among them): each named, so one reads apart
+           from a screenshot or a recording's frame (12 Dec 2026). -->
+      <span class="picname" data-testid="chat-shared-picture-name" title={item.path || item.name}>{item.name}</span>
+    {/if}
     {#if one}
       <button type="button" class="picmore" data-more data-testid="chat-shared-picture-more" aria-label={`More for ${item.name}`} title="More" onclick={(e) => pictureMenu(e, item)}>
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="18.5" cy="12" r="1.6" /></svg>
@@ -187,6 +192,24 @@
 {/each}
 
 <style>
+  .picname {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    bottom: 4px;
+    z-index: 2;
+    width: fit-content;
+    max-width: calc(100% - 8px);
+    overflow: hidden;
+    padding: 1px 6px;
+    border-radius: var(--yap-r-full);
+    background: var(--yap-shot-scrim);
+    color: var(--yap-shot-on-scrim);
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
   .share {
     align-self: flex-start;
     display: flex;

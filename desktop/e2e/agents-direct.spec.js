@@ -2176,7 +2176,10 @@ test('a screen recording goes to its session as pictures, every frame a file wit
   expect(run.user_text).toMatch(/^Watch the pages turn\.\n\n\(Screen recording, 0:0\d\.\d long: \d+ frames kept/);
   expect(run.user_text).toContain(`${frames.length} of these came with this message as pictures`);
   expect(run.user_text).toMatch(new RegExp(`Video \\(MP4\\): .*chat-videos.${frames[0].video}\\.mp4`));
-  expect(run.user_text).toMatch(/0:00\.0 {2}\S+shot-1\.png/);
+  expect(run.user_text).toMatch(/0:00\.0 {2}\S+shot-1\.png {2}\[picture 1\]/);
+  // Each picture that came is marked with its place, so Claude can name the file it is.
+  expect(run.user_text).toContain(`[picture ${frames.length}]`);
+  expect(run.user_text).toContain('each marked [picture N] above by its place');
   expect(run.user_text).toContain('Contact sheets of every frame');
   const [shotsDir] = valuesAfter(run.args, '--add-dir');
   // Every frame a file, and its contact sheet.
