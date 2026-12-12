@@ -480,8 +480,15 @@ pub fn window_view(app: &AppHandle) -> (bool, bool) {
 /// Assistant asks before it puts its answer on the Yap bar. Window getters:
 /// never with a lock held.
 pub fn window_seen(app: &AppHandle) -> Seen {
-    let Some(w) = app.get_webview_window("settings") else { return Seen::No };
-    if !on_screen(&w) {
+    app.get_webview_window("settings").map_or(Seen::No, |w| seen(&w))
+}
+
+/// How the person sees one of Yap's windows `w` now, by [`window_seen`]'s
+/// rule (the notepad, a Markdown file's window too): what Read aloud asks
+/// before it puts its card on the Yap bar (`voice/read_aloud.rs`). Window
+/// getters: never with a lock held.
+pub fn seen(w: &tauri::WebviewWindow) -> Seen {
+    if !on_screen(w) {
         return Seen::No;
     }
     if crate::shell::e2e::active() {
@@ -491,9 +498,9 @@ pub fn window_seen(app: &AppHandle) -> Seen {
             _ => Seen::No,
         };
     }
-    if crate::shell::window::in_front(&w) {
+    if crate::shell::window::in_front(w) {
         Seen::Front
-    } else if crate::shell::window::in_view(&w) >= SEEN_SHARE {
+    } else if crate::shell::window::in_view(w) >= SEEN_SHARE {
         Seen::Beside
     } else {
         Seen::No

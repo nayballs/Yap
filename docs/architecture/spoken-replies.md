@@ -500,7 +500,18 @@ Reading answers aloud: Kokoro and Windows' voices on this PC, ElevenLabs on the 
     answers** (`speech.svelte.js` → `read_aloud_text`: the same card, the
     answer's id kept so ▶ shows ■), and the shortcut pressed in a Yap
     window (the in-page fallback: `readPageSelection`, the page's own
-    selection). **The selection** (`read_selection_now`, a thread of its
+    selection). **An answer's or a note's card stays off the bar while
+    the window it was read from is in view** (12 Dec 2026, the
+    maintainer: "I'm already looking at it"): `read_aloud_text` keeps the
+    calling window's label on the session (`Source::shown_on_page`: Chat
+    and Note only — their page's ■ Stop reading and Esc stop it; a
+    selection, Yap's own included, has only the card), `start` looks
+    before the card is ever said, and the ticker looks again every
+    `LOOK_EVERY` ticks (~⅓ s; `look`): `notices::policy::seen` — the
+    Voice Assistant's rule, in front or on screen beside the app in front
+    mostly uncovered — keeps it off (`View.on_bar` false, `bar::set_reading`
+    false); minimised, hidden or covered brings it up where it reads,
+    paused or not, until the window is back. **The selection** (`read_selection_now`, a thread of its
     own): the app in front (`current_foreground`), `selection::
     read_selected(target, copy_fallback)` with Ctrl+C allowed only outside
     a terminal (`app_kind::of_window` — the raw kind, whatever "Safer
@@ -531,8 +542,9 @@ Reading answers aloud: Kokoro and Windows' voices on this PC, ElevenLabs on the 
     (`read_aloud_state`): `phase` reading | paused | note | idle, the
     sentence as `parts` (words numbered), `word`, `index`/`count`,
     `rate`, `timing`, `engine`, `note`, `cut`, `made` (sentences made so
-    far: never far ahead), `hotkey`. `bar::set_reading` keeps the bar up
-    while the card is (bar on or off), with Esc watched. Logs: lengths,
+    far: never far ahead), `hotkey`, `onBar` (the card on the bar, above).
+    `bar::set_reading` keeps the bar up while the card is on it (bar on or
+    off), with Esc watched. Logs: lengths,
     counts, `via` and the outcome only (`privacy/log_privacy.rs`); reading with
     ElevenLabs sends the text there, as Settings' voice line already says.
     Debug-only `realtest_read_selection {hwnd}` (robot mode) runs the

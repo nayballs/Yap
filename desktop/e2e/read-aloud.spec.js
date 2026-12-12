@@ -2,7 +2,9 @@
 // read, voice/tts/marks.rs; the reading card desktop/src/lib/bar/ReadingCard.svelte):
 // text read aloud in the chosen voice with a card on the Yap bar — the
 // sentence being read, its current word lit up as it's said (karaoke),
-// ⏮ ⏯ ⏭, the speed, Stop, Esc.
+// ⏮ ⏯ ⏭, the speed, Stop, Esc. A Chat answer's or a note's reading keeps
+// the card off the bar while the window it was read from is in view (its own
+// ■ Stop reading is there): `e2e_focus` stands in for minimising it.
 //
 // Test mode plays nothing: the voice is the stand-in (silence as long as
 // the words would take, ~250 ms a word, on a simulated clock), what would
@@ -203,7 +205,7 @@ test('nothing selected: the card says how, naming the shortcut, and 🔊 on the 
   await setConfig(yap, main, { readHotkey: '' });
 });
 
-test('a note has Read aloud (its button and its menu), and it reads on in the card', async ({ yap, main, shot }) => {
+test('a note has Read aloud (its button and its menu): its card off the bar while Notes is in view, on it once not', async ({ yap, main, shot }) => {
   await yap.invoke('note_create', { title: 'Reading plan', content: 'The launch is on **Friday**.\n\n- Book the room\n- Send the invites' });
   await openView(main, 'Notes');
   await main.locator('.items .item').filter({ hasText: 'Reading plan' }).click();
@@ -211,32 +213,64 @@ test('a note has Read aloud (its button and its menu), and it reads on in the ca
   const button = main.getByRole('button', { name: 'Read aloud', exact: true });
   await button.click();
   await expect(main.getByRole('button', { name: 'Stop reading', exact: true })).toBeVisible();
+  await yap.invoke('read_aloud_action', { action: 'pause' }); // (held there, to look at)
   const [said] = await spoken(yap);
   expect(said.messageId).toMatch(/^note:\d+$/);
   expect(said.sentences).toEqual(['Reading plan.', 'The launch is on Friday.', 'Book the room.', 'Send the invites.']);
-  await expect(card(yap).locator('.text')).toHaveText('Reading plan.');
+  // Notes in view: its ■ is the reading's, so the card stays off the bar.
+  await expect.poll(async () => (await state(yap)).active).toBe(true);
+  expect((await state(yap)).onBar).toBe(false);
+  await expect(card(yap)).toHaveCount(0);
   await shot(main, '07-note-reading');
+  // The window minimised (or hidden, or covered): the card comes up where it reads, and goes when you're back.
+  await yap.invoke('e2e_focus', { focused: false });
+  await expect(card(yap)).toBeVisible();
+  await expect(card(yap)).toHaveAttribute('data-phase', 'paused');
+  await expect(card(yap).locator('.text')).not.toHaveText('');
+  await yap.invoke('e2e_focus', { focused: true });
+  await expect(card(yap)).toHaveCount(0);
   // Stop from the note.
   await main.getByRole('button', { name: 'Stop reading', exact: true }).click();
-  await expect(card(yap)).toHaveCount(0);
+  await expect.poll(async () => (await state(yap)).active).toBe(false);
 
   // The note's right-click menu says Read aloud too.
   await main.locator('.items .item').filter({ hasText: 'Reading plan' }).click({ button: 'right' });
   const menu = main.getByRole('menu');
   await menu.getByRole('menuitem', { name: 'Read aloud' }).click();
-  await expect(card(yap)).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Stop reading', exact: true })).toBeVisible();
+  expect((await state(yap)).onBar).toBe(false);
   await main.keyboard.press('Escape');
 });
 
-test('a Chat answer read aloud shows the same card, and the shortcut in Yap reads the page selection', async ({ yap, main }) => {
+test('a Chat answer read aloud: no card on the bar while Chat is in view, the same card once it is not; the shortcut in Yap reads the page selection', async ({ yap, main }) => {
   await setConfig(yap, main, { readHotkey: 'kb:ctrl+alt+82' });
-  // An answer's ▶ (speech.svelte.js): its id, so ▶ shows ■.
+  // An answer's ▶ (speech.svelte.js): its id, so ▶ shows ■ — the reading's
+  // own Stop, in front of you, so the card stays off the bar.
   await yap.invoke('read_aloud_text', { text: 'The answer is **Friday**. Sam books the room.', messageId: 'chat:999:1', markdown: true, source: 'chat' });
-  await expect(card(yap)).toBeVisible();
-  expect((await state(yap)).messageId).toBe('chat:999:1');
+  await yap.invoke('read_aloud_action', { action: 'pause' });
+  let s = await state(yap);
+  expect(s.active).toBe(true);
+  expect(s.onBar).toBe(false);
+  expect(s.messageId).toBe('chat:999:1');
   expect((await yap.invoke('tts_state')).messageId).toBe('chat:999:1');
-  await yap.invoke('tts_stop');
   await expect(card(yap)).toHaveCount(0);
+  // On another screen or beside the app you're in, uncovered: still in view.
+  await yap.invoke('e2e_focus', { focused: false, beside: true });
+  await main.waitForTimeout(800);
+  expect((await state(yap)).onBar).toBe(false);
+  await expect(card(yap)).toHaveCount(0);
+  // Minimised, hidden or behind other windows: the card, with ⏯ and the rest.
+  await yap.invoke('e2e_focus', { focused: false });
+  await expect(card(yap)).toBeVisible();
+  expect((await state(yap)).onBar).toBe(true);
+  // Back in Yap: off the bar again; the reading went on all along.
+  await yap.invoke('e2e_focus', { focused: true });
+  await expect(card(yap)).toHaveCount(0);
+  s = await state(yap);
+  expect(s.active).toBe(true);
+  expect(s.phase).toBe('paused');
+  await yap.invoke('tts_stop');
+  await expect.poll(async () => (await state(yap)).active).toBe(false);
 
   // The shortcut pressed in Yap's own window (the global hook never sees it
   // there): what's selected on the page.
@@ -262,6 +296,8 @@ test('maths is said in words, the formula lit as one while they are said, in the
   // given words — never "dollar" or "backslash".
   await setConfig(yap, main, { ttsRate: 1, regionCountry: '' });
   const answer = 'The area of a circle is $A = \\pi r^2$, where $r$ is the radius. Half of it is $\\frac{1}{2} \\pi r^2 \\le A$.';
+  // (Chat out of view: the card is on the bar.)
+  await yap.invoke('e2e_focus', { focused: false });
   await yap.invoke('read_aloud_text', { text: answer, messageId: 'chat:42:1', markdown: true, source: 'chat' });
   const c = card(yap);
   await expect(c).toBeVisible();

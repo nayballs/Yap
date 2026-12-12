@@ -27,7 +27,9 @@
   //   cards     26 px above the pill: Yap's notices while its window isn't
   //             focused, one at a time (notices/policy.rs picks it; the rest wait);
   //             the reading card (voice/read_aloud.rs) nearest the pill while Yap
-  //             reads aloud, bar on or off, a notice above it;
+  //             reads aloud, bar on or off, a notice above it (an answer's or a
+  //             note's reading: only while the window it was read from is out
+  //             of view, `reading.onBar`);
   //   snips     the snips waiting to go to Chat (snip/tray.rs, SnipTray.svelte:
   //             Shift held as you let go of a snip), above the reading card,
   //             bar on or off, each popping in as it lands.
@@ -184,10 +186,13 @@
   let idleOver = $state(false);
   let recLatched = $state(false);
   let dictatedHere = $state(false);
+  // The reading card is on the bar (an answer's or a note's reading stays off it
+  // while its window is in view: voice/read_aloud.rs).
+  const readingCard = $derived(reading.active && reading.onBar);
   let idleTimer = null;
   const pointerKey = $derived(keys(bar.hotkey) || 'your dictation shortcut');
   const pointerKind = $derived.by(() => {
-    if (cards.length || reading.active || dictatedHere) return null;
+    if (cards.length || readingCard || dictatedHere) return null;
     if (mode === 'idle' && bar.shown && !expanded && !idleOver && (idleLatched || bar.firstUse?.idle)) return 'idle';
     if (mode === 'dictation' && dictation.state === 'recording' && dictation.assistant === 'idle' && (recLatched || bar.firstUse?.recording)) {
       return 'recording';
@@ -313,7 +318,7 @@
   // front (16 Nov 2026: a maximised main window's message box sits there,
   // and Chat says what's at work itself).
   const agentsLine = $derived(
-    bar.enabled && bar.shown && bar.agents + bar.chats > 0 && (mode === 'idle' || mode === 'meeting') && !reading.active && !pointerText && !bar.overYap
+    bar.enabled && bar.shown && bar.agents + bar.chats > 0 && (mode === 'idle' || mode === 'meeting') && !readingCard && !pointerText && !bar.overYap
       ? workingLine(bar.agents, bar.chats)
       : ''
   );
@@ -495,7 +500,7 @@
         {pointerText}
       </div>
     {/if}
-    {#if reading.active}
+    {#if readingCard}
       <!-- Reading aloud: nearest the pill, a notice above it. -->
       <div class="cardwrap" in:fade={{ duration: motionMs(120) }} out:fade={{ duration: motionMs(120) }}>
         <ReadingCard />
