@@ -405,7 +405,7 @@ pub(super) fn call(run: &Run, name: &str, args: &Map<String, Value>) -> Value {
     // (A page read or a picture downloaded is Chat's in the network receipts.)
     let ran = tauri::async_runtime::block_on(crate::privacy::net::within(crate::privacy::net::Feature::Chat, async {
         tokio::select! {
-            ran = run_for(&run.turn, &turn, name, &args, SEEN_WAIT) => Some(ran),
+            ran = run_for(&run.turn, &turn, name, &args, SEEN_WAIT, shots_with_question(run.spec.tools)) => Some(ran),
             () = events.closed() => None,
         }
     }));
@@ -419,19 +419,31 @@ pub(super) fn call(run: &Run, name: &str, args: &Map<String, Value>) -> Value {
     out
 }
 
+/// **Are a screen look's pictures kept with the person's message?** The plan's
+/// Chat ([`super::Tools::Chat`]): yes, shown with the question as the tool
+/// loop's are. A Code chat's own session ([`super::Tools::Agent`]): no — its
+/// step row shows the picture its tool result carried (`agents/pictures.rs`),
+/// so with the question too it showed twice (12 Dec 2026, the maintainer: a
+/// computer-use run's eight screenshots in a grid above his message as well
+/// as in Claude's steps). Pure.
+pub fn shots_with_question(tools: super::Tools) -> bool {
+    tools == super::Tools::Chat
+}
+
 /// [`call`] for `turn` of the run's `slot`: the tool loop's code, what it
 /// shows sent to the turn's stream, and the safety rule's flag set when web
 /// content came in. A page or picture call waits at most `wait` for its own
 /// tool call in the turn's events first (the pages found before it, in).
-async fn run_for(slot: &Slot, turn: &Call, name: &str, args: &Value, wait: std::time::Duration) -> (Value, Vec<Look>) {
+async fn run_for(slot: &Slot, turn: &Call, name: &str, args: &Value, wait: std::time::Duration, with_question: bool) -> (Value, Vec<Look>) {
     if name == see_screen::LOOK {
         // (Asked out loud from another app: the window in front, `ctx.takes`.)
         let run = see_screen::execute(args, turn.ctx.eyes.screen, turn.ctx.takes, PROVIDER, BASE_URL).await;
         if run.seen {
             slot.set_web(turn.n);
         }
-        // Shown with the question, as it was taken, and kept with it.
-        if !run.images.is_empty() {
+        // Shown with the question, as it was taken, and kept with it — but a
+        // Code chat's step shows its own ([`shots_with_question`]).
+        if with_question && !run.images.is_empty() {
             if let Some(conv) = turn.ctx.conversation {
                 crate::chat::chats::add_question_images(conv, &run.images);
             }

@@ -163,7 +163,7 @@ fn a_page_tool_runs_the_tool_loops_code_on_the_turns_web_side() {
     let slot = Arc::new(Slot::default());
     let mut turn = test_begin_seeing(&slot, Context { question: "What's the best garden planner page?".into(), conversation: None, eyes: LOOK, ..Default::default() }, web("What's the best garden planner page?"));
     let call = slot.call().unwrap();
-    let run = |name: &str, args: Value| tauri::async_runtime::block_on(run_for(&slot, &call, name, &args, std::time::Duration::ZERO));
+    let run = |name: &str, args: Value| tauri::async_runtime::block_on(run_for(&slot, &call, name, &args, std::time::Duration::ZERO, true));
     // A page nobody gave nor found, its call not seen in the turn's events
     // (so, on doubt, after outside content): refused, as in the tool loop.
     let (r, _) = run(pages::NAVIGATE, json!({ "url": "https://garden.example.com/planner" }));
@@ -197,7 +197,7 @@ fn a_plan_chats_own_address_opens_only_before_outside_content() {
     let q = "Open the forever page on example.com";
     let turn = test_begin_seeing(&slot, Context { question: q.into(), conversation: None, eyes: LOOK, ..Default::default() }, web(q));
     let call = slot.call().unwrap();
-    let run = |name: &str, args: Value| tauri::async_runtime::block_on(run_for(&slot, &call, name, &args, std::time::Duration::ZERO));
+    let run = |name: &str, args: Value| tauri::async_runtime::block_on(run_for(&slot, &call, name, &args, std::time::Duration::ZERO, true));
     // Claude Code's call showed in the turn's events, nothing from outside before it: it opens.
     turn.marks().began(pages::NAVIGATE);
     let (r, _) = run(pages::NAVIGATE, json!({ "url": "https://www.example.com/forever" }));
@@ -228,7 +228,7 @@ fn a_plan_chat_scrolls_looks_in_its_steps_and_a_click_that_buys_waits_on_the_car
     let turn = test_begin_seeing(&slot, Context { question: q.into(), conversation: None, eyes: LOOK, ..Default::default() }, web(q));
     let mut turn = turn;
     let call = slot.call().unwrap();
-    let run = |name: &str, args: Value| tauri::async_runtime::block_on(run_for(&slot, &call, name, &args, std::time::Duration::ZERO));
+    let run = |name: &str, args: Value| tauri::async_runtime::block_on(run_for(&slot, &call, name, &args, std::time::Duration::ZERO, true));
     let (r, _) = run(pages::NAVIGATE, json!({ "url": "https://shop.example.com/kettle" }));
     assert_eq!(r["success"], true, "{r}");
     // A scroll, then a look: the picture back as MCP content, the shot in the turn's steps (never a picture beside the chat).
@@ -284,4 +284,12 @@ fn share_files_is_listed_wherever_show_picture_takes_a_path() {
     // Asked away from Chat: no panel, so refused as the pictures are.
     assert!(refused(shares::NAME, Eyes::default(), false).is_some());
     assert_eq!(refused(shares::NAME, LOOK, false), None);
+}
+
+/// 12 Dec 2026, the maintainer: a Code chat's computer-use screenshots in a
+/// grid above his message as well as in Claude's steps.
+#[test]
+fn a_code_chats_screenshots_show_in_its_steps_and_the_plan_chats_with_the_question() {
+    assert!(shots_with_question(crate::integrations::claude_live::Tools::Chat));
+    assert!(!shots_with_question(crate::integrations::claude_live::Tools::Agent));
 }

@@ -1436,7 +1436,7 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
     if (p?.conversation == null || p.conversation !== activeId) return;
     if (ev?.kind === 'page' && (ev.page?.url || ev.page?.tabKey)) doc.showPage(ev.page);
     else if (ev?.kind === 'picture' && ev.picture?.id) doc.showPicture(ev.picture);
-    else if (ev?.kind === 'screen') reloadActive();
+    // (A Code chat's screenshots show in its steps only, never with the message: claude_live/eyes.rs `shots_with_question`.)
     // The page's tab: "Yap is using this page", its Stop stopping the session's turn; a tab switched or closed;
     // the card's question in the tab's strip too (the panel may cover the thread).
     else if (ev?.kind === 'acting') doc.setActing(ev.key, () => invoke('agent_stop', { id: p.id }).catch(() => {}));

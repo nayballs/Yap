@@ -626,10 +626,12 @@ workspace, word for word, and no model of Chat's is asked.
     its own picture; the plan being a cloud model, refused (the session
     told, the alert asking once) until "…with cloud models too" is on;
     never in a meeting or a call (`see_screen::execute`, `eyes::refused`).
-    What it took shows with the person's message in the screenshot frame
-    and is kept with it (`chats::add_question_images`, never on an agent's
-    report line; `chatState` reads the chat again on its `screen` event),
-    and its line says "Looked at your screen" with the shots at its end.
+    What it took shows at the end of its line, "Looked at your screen"
+    (`agents/pictures.rs`), and **never with the person's message too**
+    (`eyes::shots_with_question`: the plan's Chat only; 12 Dec 2026, the
+    maintainer: a computer-use run's eight screenshots in a grid above his
+    message as well as in Claude's steps) — computer use's the same
+    (`claude_live/computer.rs`).
     **Acting on its pages** (the same day; the maintainer, after his Code
     chat's Claude couldn't open a guide's collapsed section: "get that
     browser tool to work exactly like it does inside this claude-code
@@ -3377,9 +3379,11 @@ picture of it, do we have that in Yap now too?").
   here, its long side at most 1,600 px, saved as a PNG in
   `agents/<id>/pictures/<img id>.png` with the ids and files a chat
   screenshot has, so its thumbnails are made the same way
-  (`snip/thumbs.rs`, in `pictures/thumbs/`). At most 24 a turn and 120 an
-  agent; past them a step keeps its line and no picture. None in a model
-  evaluation.
+  (`snip/thumbs.rs`, in `pictures/thumbs/`). The newest 120 an agent, one
+  turn able to fill them (`make_room`: the oldest and their thumbnails give
+  way, and an older step whose picture went shows its line alone; 12 Dec
+  2026, when a Code chat's screenshots stopped also going with the
+  message). None in a model evaluation.
 - **Never in `chat-images/`**: an older Yap sharing the data folder sweeps
   what no conversation names there after a day. In the agent's own folder
   they go when its log goes: 7 days after it ended, and with Delete some of
