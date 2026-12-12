@@ -228,6 +228,24 @@ were the same screen with only the cursor somewhere else", "'picked' reads
   and the page itself got no frame), and
   listed in frame pixels on the frames' clock (`Meta::clicks`): "0:04.1 left click
   at (812, 633)".
+- **Claude's own clicks the same** (12 Dec 2026, the maintainer: recordings
+  "always consistent, 100% reliable", asked whether Claude's tools record as his
+  do): computer use's presses are injected, so the hook never hears them; they're
+  noted as they're sent (`computer/input.rs` `run`: a button down at the pointer's
+  place; an element clicked, toggled or selected through its own pattern at its
+  middle, `computer/elements.rs`), marked `Click::by` "claude" — "left click by
+  Claude at …", the list then headed "The clicks while recording". So Claude's
+  recordings get the look after a click, the burst and the ring as the person's do.
+- **Clicks on a window recording** (Claude's, or the person's by Space): placed
+  by the window's place on the desktop (`capture::window_place`: its visible frame,
+  as its picture is; computer use's stand-in in a test run) with its picture fitted
+  into the frame (`capture::to_frame`'s `window`), the cursor too. Until then only
+  a box's clicks were placed: a window recording listed and ringed none.
+- What still differs, on purpose: Claude records only an allowed app's own window
+  (never a box of the screen: other apps could be in it), and never the
+  microphone. A window recording shows only that window: a menu or tooltip the app
+  draws as a window of its own can be missing (a game or most apps are one window;
+  computer use's screenshot masks other apps instead).
 - **Contact sheets** (`frames::sheet`, `recording::sheets_of`): every frame kept,
   16 to a sheet in 4 columns of 400 px tiles, each labelled with its moment by a
   small digit font, saved as chat screenshots (source "recording-sheet", naming

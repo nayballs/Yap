@@ -254,6 +254,8 @@ pub trait Hands: Send + Sync {
 /// down is let go and the reason comes back (`Err(None)`: stopped;
 /// `Err(Some(e))`: a step failed). Blocking.
 pub fn run(hands: &dyn Hands, steps: &[Step], stop: &dyn Fn() -> bool) -> Result<(), Option<String>> {
+    // Where the pointer is: a press there is a click a recording notes (recording/clicks.rs).
+    let mut at: Option<(i32, i32)> = None;
     for (i, s) in steps.iter().enumerate() {
         if stop() {
             for up in left_down(&steps[..i]) {
@@ -280,6 +282,20 @@ pub fn run(hands: &dyn Hands, steps: &[Step], stop: &dyn Fn() -> bool) -> Result
                 let _ = hands.send(&up);
             }
             return Err(Some(e));
+        }
+        match s {
+            Step::Move(x, y) => at = Some((*x, *y)),
+            Step::Down(b) => {
+                if let Some((x, y)) = at {
+                    let button = match b {
+                        Button::Left => "left",
+                        Button::Right => "right",
+                        Button::Middle => "middle",
+                    };
+                    crate::recording::clicks::claude_click(button, x, y);
+                }
+            }
+            _ => {}
         }
         // A beat between events, as hands have: apps that read the queue lazily miss none.
         std::thread::sleep(Duration::from_millis(4));

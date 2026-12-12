@@ -5,6 +5,13 @@
 //! hook (`input_hook`, as computer use's take-over is). Only while a
 //! recording runs; never a key, never what's typed.
 //!
+//! **Claude's own clicks too** (computer use's, `computer/input.rs` `run`;
+//! an element clicked through its own pattern at its middle,
+//! `computer/elements.rs`): the hook never hears them (they're injected), so
+//! they're noted as they're sent, marked Claude's — its own recordings and
+//! the person's get the same looks after a click (12 Dec 2026, the
+//! maintainer: recordings "always consistent, 100% reliable").
+//!
 //! The capture looks at the screen just after each (`capture.rs`), the keeper
 //! keeps that frame with a ring where the click was even if nothing changed
 //! (`frames.rs`), and the recording lists them on the frames' clock.
@@ -14,9 +21,25 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 static ON: AtomicBool = AtomicBool::new(false);
-/// The clicks since the recording started: when, which button, where on the
-/// virtual desktop.
-static CLICKS: Mutex<Vec<(Instant, &'static str, i32, i32)>> = Mutex::new(Vec::new());
+/// One click heard: when, which button, where on the virtual desktop
+/// (physical pixels), and whether it was Claude's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Heard {
+    pub at: Instant,
+    pub button: &'static str,
+    pub x: i32,
+    pub y: i32,
+    pub claude: bool,
+}
+
+/// The clicks since the recording started.
+static CLICKS: Mutex<Vec<Heard>> = Mutex::new(Vec::new());
+
+fn note(button: &'static str, x: i32, y: i32, claude: bool) {
+    if ON.load(Ordering::Relaxed) {
+        CLICKS.lock().unwrap_or_else(|p| p.into_inner()).push(Heard { at: Instant::now(), button, x, y, claude });
+    }
+}
 
 /// The mouse buttons' presses this listens for (`WM_*BUTTONDOWN`). Pure.
 pub fn button_of(msg: u32) -> Option<&'static str> {
@@ -35,8 +58,14 @@ pub fn person_mouse(msg: u32, x: i32, y: i32) {
         return;
     }
     if let Some(button) = button_of(msg) {
-        CLICKS.lock().unwrap_or_else(|p| p.into_inner()).push((Instant::now(), button, x, y));
+        note(button, x, y, false);
     }
+}
+
+/// **Claude pressed a button** at `(x, y)` (physical, the virtual desktop):
+/// noted while a recording runs, as the person's are.
+pub fn claude_click(button: &'static str, x: i32, y: i32) {
+    note(button, x, y, true);
 }
 
 /// A recording starts listening for clicks (the old ones forgotten).
@@ -46,22 +75,20 @@ pub fn begin() {
 }
 
 /// The recording stopped: every click it heard.
-pub fn end() -> Vec<(Instant, &'static str, i32, i32)> {
+pub fn end() -> Vec<Heard> {
     ON.store(false, Ordering::SeqCst);
     std::mem::take(&mut *CLICKS.lock().unwrap_or_else(|p| p.into_inner()))
 }
 
 /// The latest click (when, where).
 pub fn latest() -> Option<(Instant, i32, i32)> {
-    CLICKS.lock().unwrap_or_else(|p| p.into_inner()).last().map(|c| (c.0, c.2, c.3))
+    CLICKS.lock().unwrap_or_else(|p| p.into_inner()).last().map(|c| (c.at, c.x, c.y))
 }
 
 /// Test mode: a click "heard" now, at `(x, y)` on the virtual desktop.
 #[cfg(debug_assertions)]
 pub fn stage(x: i32, y: i32) {
-    if ON.load(Ordering::Relaxed) {
-        CLICKS.lock().unwrap_or_else(|p| p.into_inner()).push((Instant::now(), "left", x, y));
-    }
+    note("left", x, y, false);
 }
 
 #[cfg(test)]

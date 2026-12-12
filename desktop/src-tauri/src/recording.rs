@@ -151,6 +151,9 @@ pub struct Click {
     pub button: String,
     pub x: u32,
     pub y: u32,
+    /// "claude": Claude's own (computer use); empty: the person's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
 }
 
 /// What was recorded and at what scale, so a frame's pixels map back to the
@@ -728,10 +731,27 @@ pub fn sheets_note(sent: usize, kept: usize) -> String {
     )
 }
 
+/// A click as a model reads it: "0:04.1 left click at (812, 633)", Claude's
+/// own "… left click by Claude at …". Pure.
+fn click_text(c: &Click) -> String {
+    let by = if c.by == "claude" { " by Claude" } else { "" };
+    format!("{} {} click{by} at ({}, {})", frames::stamp(c.t_ms), c.button, c.x, c.y)
+}
+
+/// Who clicked, for the line before the clicks. Pure.
+fn clicks_head(clicks: &[Click]) -> &'static str {
+    if clicks.iter().any(|c| c.by == "claude") {
+        "The clicks while recording"
+    } else {
+        "The user's clicks"
+    }
+}
+
 /// What a model is told of the clicks while recording. Pure.
 pub fn clicks_note(clicks: &[Click]) -> String {
-    let lines: Vec<String> = clicks.iter().map(|c| format!("{} {} click at ({}, {})", frames::stamp(c.t_ms), c.button, c.x, c.y)).collect();
-    format!("The user clicked (frame pixels; the frame just after each is ringed): {}.", lines.join("; "))
+    let lines: Vec<String> = clicks.iter().map(click_text).collect();
+    let who = if clicks.iter().any(|c| c.by == "claude") { "The clicks while recording" } else { "The user clicked" };
+    format!("{who} (frame pixels; the frame just after each is ringed): {}.", lines.join("; "))
 }
 
 /// What a model is told the person said while recording. Pure.
@@ -830,9 +850,9 @@ pub fn code_line(v: &CodeView) -> String {
         ));
     }
     if !v.clicks.is_empty() {
-        out.push_str("The user's clicks (frame pixels; the frame just after each is ringed):\n");
+        out.push_str(&format!("{} (frame pixels; the frame just after each is ringed):\n", clicks_head(v.clicks)));
         for c in v.clicks {
-            out.push_str(&format!("{}  {} click at ({}, {})\n", frames::stamp(c.t_ms), c.button, c.x, c.y));
+            out.push_str(&format!("{}\n", click_text(c).replacen(' ', "  ", 1)));
         }
     }
     if !v.said.is_empty() {
@@ -878,16 +898,20 @@ pub fn stop(app: &AppHandle) {
     let mut images: Vec<ChatImage> = kept.into_iter().map(|k| k.image).collect();
     let mut ids: Vec<String> = images.iter().map(|i| i.id.clone()).collect();
     ids.extend(sheets.iter().map(|(i, _)| i.id.clone()));
-    // The clicks in the frames' pixels, on their clock (those in the box).
+    // The clicks in the frames' pixels, on their clock (those in what was
+    // recorded: a box, or a window where it is now), the person's and Claude's.
+    let frame_size = active.captured.as_ref().map(|c| (c.frame_w, c.frame_h)).or_else(|| finished.as_ref().ok().map(|f| (f.width, f.height)));
+    let place = capture::window_place(&active.target);
     let click_list: Vec<Click> = heard_clicks
         .iter()
-        .filter_map(|(at, button, x, y)| {
-            let (fw, fh) = active.captured.as_ref().map(|c| (c.frame_w, c.frame_h))?;
-            let (fx, fy) = capture::to_frame(&active.target, (*x, *y), fw, fh)?;
-            let t_ms = at.checked_duration_since(active.t0).map(|d| d.as_millis() as u64).unwrap_or(0);
-            Some(Click { t_ms, button: (*button).to_string(), x: fx, y: fy })
+        .filter_map(|c| {
+            let (fw, fh) = frame_size?;
+            let (fx, fy) = capture::to_frame(&active.target, (c.x, c.y), fw, fh, place)?;
+            let t_ms = c.at.checked_duration_since(active.t0).map(|d| d.as_millis() as u64).unwrap_or(0);
+            Some(Click { t_ms, button: c.button.to_string(), x: fx, y: fy, by: if c.claude { "claude".into() } else { String::new() } })
         })
         .collect();
+    tracing::info!(heard = heard_clicks.len(), listed = click_list.len(), window_found = place.is_some(), frame = ?frame_size, "recording: clicks");
     let result = finished.and_then(|f| {
         if images.is_empty() {
             return Err("Nothing was recorded".to_string());
@@ -1316,7 +1340,7 @@ mod tests {
         ];
         let sheets = vec![std::path::PathBuf::from("C:/x/shot-3.png")];
         let captured = Captured { box_w: 1506, box_h: 1078, box_x: 120, box_y: 80, screen_w: 2560, screen_h: 1440, scale: 1.25, frame_w: 1506, frame_h: 1078 };
-        let clicks = vec![Click { t_ms: 3_400, button: "left".into(), x: 812, y: 633 }];
+        let clicks = vec![Click { t_ms: 3_400, button: "left".into(), x: 812, y: 633, by: String::new() }];
         let said = vec![voice::Said { t_ms: 3_200, text: "the bag isn't coming in nicely".into() }];
         let line = code_line(&CodeView {
             duration_ms: 42_000,
@@ -1345,6 +1369,11 @@ mod tests {
         assert!(line.ends_with("What the user said while recording, on the same clock:\n0:03.2  the bag isn't coming in nicely)"), "{line}");
         assert_eq!(said_note(&said), "While recording, the user said (on the frames' clock): 0:03.2 \u{201c}the bag isn't coming in nicely\u{201d}.");
         assert_eq!(clicks_note(&clicks), "The user clicked (frame pixels; the frame just after each is ringed): 0:03.4 left click at (812, 633).");
+        // Claude's own clicks (computer use) say so.
+        let both = vec![clicks[0].clone(), Click { t_ms: 5_000, button: "left".into(), x: 100, y: 90, by: "claude".into() }];
+        assert_eq!(clicks_note(&both), "The clicks while recording (frame pixels; the frame just after each is ringed): 0:03.4 left click at (812, 633); 0:05.0 left click by Claude at (100, 90).");
+        let line = code_line(&CodeView { duration_ms: 6_000, video: None, frames: &[], sheets: &[], sheet_pictures: &[], pictured: 0, said: &[], clicks: &both, captured: None });
+        assert!(line.contains("The clicks while recording (frame pixels; the frame just after each is ringed):\n0:03.4  left click at (812, 633)\n0:05.0  left click by Claude at (100, 90)"), "{line}");
         assert_eq!(sheets_note(0, 9), "");
         assert!(sheets_note(2, 30).starts_with("2 contact sheets of its frames (30 kept in all)"));
     }

@@ -212,7 +212,11 @@ test('Claude records an allowed app\'s window: its stills and the video back wit
     turn(
       computerCall('m1', 'toolu_access', 'request_access', { apps: ['Notepad'], reason: 'To watch the welcome flow play out.' }, DUMP),
       computerCall('m2', 'toolu_rec', 'start_recording', { app: 'Notepad' }, DUMP),
-      { _sleep_ms: 3_200 },
+      { _sleep_ms: 1_200 },
+      // Claude clicks while it records: noted as the person's clicks are (recording/clicks.rs).
+      computerCall('m2b', 'toolu_look', 'screenshot', {}, DUMP),
+      computerCall('m2c', 'toolu_click', 'left_click', { coordinate: [300, 300], action_summary: 'Clicks in the note' }, DUMP),
+      { _sleep_ms: 2_000 },
       computerCall('m3', 'toolu_stop', 'stop_recording', {}, DUMP),
       answers('m4', SAID)
     ),
@@ -226,8 +230,10 @@ test('Claude records an allowed app\'s window: its stills and the video back wit
   await expect(yap.overlay.getByTestId('bar-recording')).toBeVisible({ timeout: 10_000 });
   await expect(lastAnswer(main)).toHaveText(SAID, { timeout: 30_000 });
   await expect(yap.overlay.getByTestId('bar-recording')).toHaveCount(0);
-  await expect.poll(() => jsonLines(DUMP).length).toBe(3);
-  const [, started, stopped] = jsonLines(DUMP);
+  await expect.poll(() => jsonLines(DUMP).length).toBe(5);
+  const started = jsonLines(DUMP).find((d) => d.tool === 'start_recording');
+  const stopped = jsonLines(DUMP).find((d) => d.tool === 'stop_recording');
+  expect(jsonLines(DUMP).find((d) => d.tool === 'left_click')).toMatchObject({ isError: false });
   expect(started).toMatchObject({ tool: 'start_recording', isError: false });
   expect(resultOf(started)).toMatchObject({ success: true, data: { app: 'Notepad', recording: true } });
   expect(stopped).toMatchObject({ tool: 'stop_recording', isError: false });
@@ -237,6 +243,10 @@ test('Claude records an allowed app\'s window: its stills and the video back wit
   expect(done.data.durationMs).toBeGreaterThanOrEqual(3_000);
   expect(done.data.video).toMatch(/chat-videos.rec_[0-9a-f]{16}\.mp4$/);
   expect(done.data.index).toMatch(/^\(Screen recording, 0:0\d\.\d long: \d+ frames kept/);
+  // Its own click: listed as Claude's in the window's frame pixels, and the frame just after it ringed.
+  expect(done.data.index).toContain('The clicks while recording (frame pixels; the frame just after each is ringed):');
+  expect(done.data.index).toMatch(/0:0\d\.\d {2}left click by Claude at \(\d+, \d+\)/);
+  expect(done.data.index).toContain('(just after a click, ringed)');
   // Its stills come back as image content, every one (fewer than twelve).
   expect(imagesIn(stopped)).toHaveLength(done.data.frames);
   // Kept with the question as a recording: the thread plays it.

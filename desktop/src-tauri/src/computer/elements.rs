@@ -397,7 +397,12 @@ pub async fn act(name: &str, args: &Value, ctx: &Ctx<'_>) -> Run {
     }
     super::indicator::driving(&chip, last.as_ref().map(|l| l.frame.display));
     let node = kept.node.clone();
+    // A click through the element's pattern is a click at its middle to a recording (recording/clicks.rs).
+    let pressed = (!matches!(what, Do::SetValue(_))).then(|| (node.rect.x + node.rect.w / 2, node.rect.y + node.rect.h / 2));
     let done = tauri::async_runtime::spawn_blocking(move || desk.act_on(&win, &node, &what)).await;
+    if let (Some((x, y)), Ok(Ok(_))) = (pressed, &done) {
+        crate::recording::clicks::claude_click("left", x, y);
+    }
     super::indicator::done();
     drop(driving);
     match done {
