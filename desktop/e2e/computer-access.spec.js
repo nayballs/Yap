@@ -203,6 +203,50 @@ test('a plan chat asks to use apps on a card; allowed, its screenshot shows only
   await shot(main, '02-allowed-and-looked');
 });
 
+test('Claude records an allowed app\'s window: its stills and the video back with stop_recording, kept as a recording', async ({ yap, main, shot }) => {
+  // computer/record.rs: start_recording, act, stop_recording. A test run records a stand-in (pages turning,
+  // recording.rs `capture::start_fake`), never the real screen.
+  const DUMP = fresh('recorded.jsonl');
+  const SAID = 'The pages turned one by one.';
+  await play(yap, 'recorded', [
+    turn(
+      computerCall('m1', 'toolu_access', 'request_access', { apps: ['Notepad'], reason: 'To watch the welcome flow play out.' }, DUMP),
+      computerCall('m2', 'toolu_rec', 'start_recording', { app: 'Notepad' }, DUMP),
+      { _sleep_ms: 3_200 },
+      computerCall('m3', 'toolu_stop', 'stop_recording', {}, DUMP),
+      answers('m4', SAID)
+    ),
+  ]);
+  await freshChat(main);
+  await send(main, 'Watch the welcome flow in Notepad.');
+  const card = accessCard(main);
+  await expect(card).toHaveAttribute('data-state', 'asking', { timeout: 20_000 });
+  await card.getByRole('button', { name: 'Allow' }).click();
+  // While it records, the person sees it on the Yap bar.
+  await expect(yap.overlay.getByTestId('bar-recording')).toBeVisible({ timeout: 10_000 });
+  await expect(lastAnswer(main)).toHaveText(SAID, { timeout: 30_000 });
+  await expect(yap.overlay.getByTestId('bar-recording')).toHaveCount(0);
+  await expect.poll(() => jsonLines(DUMP).length).toBe(3);
+  const [, started, stopped] = jsonLines(DUMP);
+  expect(started).toMatchObject({ tool: 'start_recording', isError: false });
+  expect(resultOf(started)).toMatchObject({ success: true, data: { app: 'Notepad', recording: true } });
+  expect(stopped).toMatchObject({ tool: 'stop_recording', isError: false });
+  const done = resultOf(stopped);
+  expect(done.success).toBe(true);
+  expect(done.data.frames).toBeGreaterThanOrEqual(3);
+  expect(done.data.durationMs).toBeGreaterThanOrEqual(3_000);
+  expect(done.data.video).toMatch(/chat-videos.rec_[0-9a-f]{16}\.mp4$/);
+  expect(done.data.index).toMatch(/^\(Screen recording, 0:0\d\.\d long: \d+ frames kept/);
+  // Its stills come back as image content, every one (fewer than twelve).
+  expect(imagesIn(stopped)).toHaveLength(done.data.frames);
+  // Kept with the question as a recording: the thread plays it.
+  await expect(main.getByTestId('chat-recording').last()).toBeVisible();
+  await expectStore(yap, 'chats.json', (s) =>
+    s.conversations.some((c) => c.messages.some((m) => m.role === 'user' && m.text === 'Watch the welcome flow in Notepad.' && m.images?.filter((i) => i.video).length === done.data.frames))
+  );
+  await shot(main, '03-claude-recorded-a-window');
+});
+
 test('a game its launcher started is shown once allowed; another app in its folder stays masked', async ({ yap, main, shot }) => {
   // The game draws its window from another exe in a folder of the launcher's (1 Dec 2026: it came back grey).
   await yap.invoke('e2e_computer_scene', {
