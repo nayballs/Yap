@@ -215,6 +215,8 @@ body {
   --yap-crew-haiku-accent: #5e9e3c;
   --yap-crew-sonnet: #e2862a;
   --yap-crew-opus: #c4661a;
+  /* Claude's own coral: a message from a Claude app outside Yap (LinkedMessage). */
+  --yap-claude: #c96442;
   --yap-crew-fable: #d9a03e;
   --yap-crew-fable-accent: #2a7684;
   --yap-crew-gpt: #4f9a7c;
@@ -662,6 +664,7 @@ body {
   --yap-crew-haiku-accent: #7cc257;
   --yap-crew-sonnet: #f09a42;
   --yap-crew-opus: #de7f2e;
+  --yap-claude: #e0876a;
   --yap-crew-fable: #e8b65a;
   --yap-crew-fable-accent: #5fb8c6;
   --yap-crew-gpt: #6cbf9c;

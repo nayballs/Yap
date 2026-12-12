@@ -237,8 +237,13 @@ function addOutput(steps, call, output) {
 /** `pic` (an event's, `stepPicture`) on its step among `steps`: the newest that stands for its call, else the newest; once. Its caption is that step's line, as done. */
 function addPicture(steps, call, pic) {
   const at = (call && steps.findLast((x) => x.calls.includes(call))) || steps.at(-1);
-  if (at && !at.pictures.some((p) => p.id === pic.id)) at.pictures.push({ ...pic, caption: doneLine(at.step) });
+  // Captioned as Claude's own (12 Dec 2026: a crop Claude made of a recording and read was taken for
+  // part of the person's recording — the Yap Claude, asked through Yap's MCP: "a caption … 'read by Claude'").
+  if (at && !at.pictures.some((p) => p.id === pic.id)) at.pictures.push({ ...pic, caption: `${PICTURE_BY}${doneLine(at.step)}` });
 }
+
+/** What a step's picture's caption starts with: it's Claude's own (a file it read, a screenshot it took). */
+export const PICTURE_BY = 'Claude · ';
 
 /**
  * **An agent's timeline** from its log, oldest first: its steps (each line

@@ -984,7 +984,11 @@ MCP server offers AI apps three tools while the person lets them
   anything risky. The app's name is its MCP client's (`initialize`'s
   `clientInfo.name`, made readable: `app_name`, "claude-code" → "Claude
   Code"). In the thread it's a `LinkedMessage` block: "Message from Claude
-  Code · outside Yap", never the person's bubble.
+  Code · outside Yap", never the person's bubble; its own look (the
+  maintainer, seeing the first one: "more like stand outish with Anthropic
+  logo"): Claude's coral edge and tint (`--yap-claude`), Claude's logo for
+  an app named Claude, and never folded (no Show more: "the entire message
+  so I can read it").
 - **Its answer comes back**: the tool waits (`wait`, 600 s by default, at most
   1,800; 0: not at all), asking `/since` every 2 s, until the chat is idle
   with nothing waiting and its Claude has words after the outside message
@@ -3454,7 +3458,9 @@ picture of it, do we have that in Yap now too?").
   larger (at most 280 × 180). A click in a Code chat's thread opens the
   viewer, **paged across the whole turn's pictures** (2026-11-15, as the
   Claude app's Code tab: ‹ 2 of 4 › at its foot, ← and → too, the step's
-  name — "Read beds.png" — in its top corner, Esc or a click to close;
+  name as Claude's own — "Claude · Read beds.png" (`PICTURE_BY`, 12 Dec 2026:
+  a crop Claude made of a recording was taken for part of the person's) — in
+  its top corner, Esc or a click to close;
   `ShotViewer`'s `list`, AgentWork's `onpaged` over `core/agents.js`
   `turnPictures`, a helper's pictures after the row that sent it); in the
   Agent panel's row, the panel's picture tab, captioned with its step and

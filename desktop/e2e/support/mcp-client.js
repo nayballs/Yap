@@ -58,11 +58,12 @@ export function startMcp(exe, env = {}) {
       return stderr;
     },
     /** The 2025 handshake every client in use today does. */
-    async initialize(protocolVersion = '2025-06-18') {
+    /** `name`: the client's own name (an AI app's, as Yap shows it: "claude-code" → Claude Code). */
+    async initialize(protocolVersion = '2025-06-18', name = 'yap-e2e') {
       const r = await request('initialize', {
         protocolVersion,
         capabilities: {},
-        clientInfo: { name: 'yap-e2e', version: '1.0' },
+        clientInfo: { name, version: '1.0' },
       });
       send({ jsonrpc: '2.0', method: 'notifications/initialized' });
       return r;

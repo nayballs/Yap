@@ -643,8 +643,8 @@ test('core/agents.js: an agent’s turns from its log, their words, the pills a 
     ['work', [1]],
     ['said', 'And the screen.'],
   ]);
-  expect(groupPictures(looked[0])).toEqual([{ id: 'agent/ab12/img_0123456789abcdef', w: 320, h: 200, caption: 'Read beds.png' }]);
-  expect(groupPictures(looked[2]).map((p) => p.caption)).toEqual(['Used shots · take screenshot']);
+  expect(groupPictures(looked[0])).toEqual([{ id: 'agent/ab12/img_0123456789abcdef', w: 320, h: 200, caption: 'Claude · Read beds.png' }]);
+  expect(groupPictures(looked[2]).map((p) => p.caption)).toEqual(['Claude · Used shots · take screenshot']);
   expect(workSummary(looked[2])).toEqual([{ text: 'Used shots · take screenshot' }]);
   // Yap's own housekeeping alone isn't a line, unless a step of it came back with a picture.
   expect(workOf([{ id: 'ab12', step: 'Checking a command', call: 'toolu_d' }])).toEqual([]);
@@ -837,7 +837,7 @@ test('core/agents.js: an agent’s turns from its log, their words, the pills a 
     id: 'agent/ab12/img_0123456789abcdef',
     w: 320,
     h: 200,
-    caption: 'Read beds.png',
+    caption: 'Claude · Read beds.png',
     alt: '',
     imageUrl: '',
     page: { title: 'garden-planner', site: 'garden-planner', url: '' },
@@ -1417,7 +1417,7 @@ test('a step that read a picture ends its line with it: small on the line, large
   await expect(work.locator('.wtext')).toHaveText(['Ran a command, read a file']);
   const small = work.getByTestId('agent-step-picture');
   await expect(small).toHaveCount(1);
-  await expect(small).toHaveAttribute('title', 'Read beds.png: open the picture');
+  await expect(small).toHaveAttribute('title', 'Claude · Read beds.png: open the picture');
   const loaded = (img) => img.evaluate((el) => ({ w: el.naturalWidth, h: el.naturalHeight, done: el.complete, src: el.getAttribute('src') }));
   await expect.poll(async () => (await loaded(small.locator('img'))).w, { message: 'the small picture to load' }).toBeGreaterThan(0);
   const ratio = await main.evaluate(() => window.devicePixelRatio);
@@ -1470,7 +1470,7 @@ test('a step that read a picture ends its line with it: small on the line, large
   // A click on the one in its row's work opens the panel's picture tab, captioned with its step.
   await (await panelWork(main, 1)).getByTestId('agent-step-picture').click();
   await expect(main.getByTestId('chat-picture-stage')).toBeVisible();
-  await expect(main.getByTestId('chat-picture-caption')).toHaveText('Read beds.png');
+  await expect(main.getByTestId('chat-picture-caption')).toHaveText('Claude · Read beds.png');
   await expect(main.getByTestId('chat-picture-source')).toContainText('garden-planner');
   await shot(main, '25-in-the-picture-tab');
 });

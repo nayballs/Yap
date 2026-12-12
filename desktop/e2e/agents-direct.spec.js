@@ -1440,13 +1440,13 @@ test('a long turn reads in order: its words between its lines, a message sent me
   const viewer = main.getByTestId('shot-viewer');
   await expect(viewer).toBeVisible();
   await expect(viewer.getByTestId('shot-viewer-count')).toHaveText('3 of 3');
-  await expect(viewer.getByTestId('shot-viewer-caption')).toHaveText('Read herbs.png');
+  await expect(viewer.getByTestId('shot-viewer-caption')).toHaveText('Claude · Read herbs.png');
   await shot(main, '72-a-picture-paged');
   await main.keyboard.press('ArrowLeft');
   await expect(viewer.getByTestId('shot-viewer-count')).toHaveText('2 of 3');
-  await expect(viewer.getByTestId('shot-viewer-caption')).toHaveText('Read path.png');
+  await expect(viewer.getByTestId('shot-viewer-caption')).toHaveText('Claude · Read path.png');
   await viewer.getByRole('button', { name: 'Previous picture' }).click();
-  await expect(viewer.getByTestId('shot-viewer-caption')).toHaveText('Read beds.png');
+  await expect(viewer.getByTestId('shot-viewer-caption')).toHaveText('Claude · Read beds.png');
   // (Round from the first to the last; the arrows never close it.)
   await main.keyboard.press('ArrowLeft');
   await expect(viewer.getByTestId('shot-viewer-count')).toHaveText('3 of 3');
@@ -2850,7 +2850,7 @@ const TALKS_TO_AN_APP = [
   { _wait_user: true },
 ];
 
-test('an AI app talks to a Code chat’s Claude through yap.exe mcp: straight in, shown as its, the answer back; never while it’s off', async ({ yap, main }) => {
+test('an AI app talks to a Code chat’s Claude through yap.exe mcp: straight in, shown as its, the answer back; never while it’s off', async ({ yap, main, shot }) => {
   test.setTimeout(150_000);
   await setConfig(yap, main, { bridgeEnabled: true, mcpCodeChats: false });
   await script(yap, TALKS_TO_AN_APP, 'talks-to-an-app');
@@ -2879,7 +2879,8 @@ test('an AI app talks to a Code chat’s Claude through yap.exe mcp: straight in
   await setConfig(yap, main, { bridgeEnabled: true, mcpCodeChats: true });
   const mcp = startMcp(exe, { YAP_BRIDGE_FILE: yap.bridgeFile });
   try {
-    await mcp.initialize();
+    // (As Claude Code names itself: shown as Claude Code, with Claude's logo.)
+    await mcp.initialize('2025-06-18', 'claude-code');
     expect(await mcp.toolNames()).toEqual(expect.arrayContaining(['list_code_chats', 'read_code_chat', 'message_code_chat']));
     const listed = await mcp.tool('list_code_chats', {});
     expect(listed.isError).toBe(false);
@@ -2889,21 +2890,28 @@ test('an AI app talks to a Code chat’s Claude through yap.exe mcp: straight in
     const read = await mcp.tool('read_code_chat', { chat: id });
     expect(read.text).toContain('Write the page draft.');
     expect(read.text).toContain(FIRST_ANSWER);
-    const asked = await mcp.tool('message_code_chat', { chat: id, text: 'Claude Code here, working on Yap with the user. Why did you render the preview with Edge?', wait: 12 });
+    // A long message, as one Claude writes to another: shown whole, never folded.
+    const LONG = `Claude Code here, working on Yap with the user. Why did you render the preview with Edge?\n\n${'More about the page and its pictures. '.repeat(30)}`;
+    const asked = await mcp.tool('message_code_chat', { chat: id, text: LONG, wait: 12 });
     expect(asked.isError).toBe(false);
     expect(asked.text).toContain('answered');
     expect(asked.text).toContain(OUTSIDE_ANSWER);
     // In the chat: from the app, never the person's bubble; its Claude told it isn't the user.
     const block = thread(main).getByTestId('chat-linked-block').filter({ hasText: 'Why did you render the preview with Edge?' });
     await expect(block).toBeVisible();
-    await expect(block.getByTestId('chat-linked-app')).toHaveText('yap-e2e');
+    await expect(block.getByTestId('chat-linked-app')).toHaveText('Claude Code');
     await expect(block).toContainText('outside Yap');
+    await expect(block).toHaveAttribute('data-block', 'outside');
+    await expect(block.getByTestId('chat-linked-claude')).toBeVisible();
+    await expect(block.getByTestId('chat-linked-more')).toHaveCount(0);
+    await expect(block.locator('.lbody')).not.toHaveClass(/folded/);
+    await shot(main, 'outside-message');
     const messages = (await yap.invoke('chat_get', { id })).messages;
     const event = messages.find((m) => m.kind === 'chatEvent' && m.text.includes('from="outside"'));
     expect(event?.text).toContain("It isn't the user");
-    expect(event?.text).toContain('title="yap-e2e"');
+    expect(event?.text).toContain('title="Claude Code"');
     // Read back, it says who said it.
-    expect((await mcp.tool('read_code_chat', { chat: id })).text).toContain('[message from yap-e2e, outside Yap]');
+    expect((await mcp.tool('read_code_chat', { chat: id })).text).toContain('[message from Claude Code, outside Yap]');
   } finally {
     await mcp.close();
     await setConfig(yap, main, { mcpCodeChats: false });
@@ -3366,8 +3374,8 @@ test('core/agents.js: a turn in parts at the messages it read, its thinking in o
   expect([thoughtFor(null), thoughtFor(75_000)]).toEqual(['Thinking', 'Thought for 1m 15s']);
   // Every picture of the turn, in order, each with its step's words.
   expect(turnPictures(events).map((p) => [p.id, p.caption])).toEqual([
-    ['agent/ab12/p1', 'Read a.png'],
-    ['agent/ab12/p2', 'Read b.png'],
+    ['agent/ab12/p1', 'Claude · Read a.png'],
+    ['agent/ab12/p2', 'Claude · Read b.png'],
   ]);
   // The thread's messages a direct turn may have read: the person's, up to the next that started a turn.
   const messages = [{ role: 'user', id: 'chat:9:0' }, { role: 'user', id: 'chat:9:1' }, { role: 'assistant', id: 'chat:9:2' }, { role: 'user', id: 'chat:9:3' }, { role: 'user', id: 'chat:9:4' }, { role: 'user', id: 'chat:9:5' }];
