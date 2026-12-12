@@ -14,6 +14,7 @@
   import { openExternalLink } from '../../core/externalLinks.js';
   import { linkedBlocks } from '../../core/codeChats.js';
   import { markdownVisuals } from '../../ui/markdownVisuals.js';
+  import ProviderMark from './ProviderMark.svelte';
 
   /** `m`: the message (`kind` "chatBrief", "chatEvent" or "prEvent"); `onopen(chatId)`: opens the chat a block came from. */
   let { m, onopen } = $props();
@@ -23,7 +24,10 @@
   const LONG = 700;
   const LINES = 9;
   let open = $state({});
-  const long = (t) => t.length > LONG || t.split('\n').length > LINES;
+  // (Another Claude's message is never folded: the maintainer reads the two Claudes' talk whole.)
+  const long = (b) => b.kind !== 'outside' && (b.text.length > LONG || b.text.split('\n').length > LINES);
+  /** An AI app outside Yap that's a Claude (Claude Code, the Claude app): its logo. */
+  const isClaude = (b) => b.kind === 'outside' && /claude/i.test(b.title || '');
 
   function label(b) {
     if (b.github) return b.kind === 'checks' ? 'Checks failing on' : b.kind === 'conflict' ? 'Merge conflict on' : 'New on';
@@ -38,8 +42,12 @@
 
 <div class="linked" data-testid="chat-linked" data-kind={m.kind}>
   {#each blocks as b, i (i)}
-    <div class="lblock" data-testid="chat-linked-block" data-from={b.from} data-block={b.kind}>
+    <div class="lblock" class:outside={b.kind === 'outside'} data-testid="chat-linked-block" data-from={b.from} data-block={b.kind}>
       <div class="lhead">
+        {#if isClaude(b)}
+          <!-- (Claude's logo in its own colour, as the model chip draws it.) -->
+          <span class="lapp" data-testid="chat-linked-claude"><ProviderMark icon="claude" size={16} /></span>
+        {:else}
         <svg class="licon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           {#if b.github}
             <circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="19" r="2" /><path d="M6 7v10M18 17V9a3 3 0 0 0-3-3h-4M13 3.5 10.5 6 13 8.5" />
@@ -49,6 +57,7 @@
             <path d="M6 4v8a4 4 0 0 0 4 4h8" /><path d="m15 13 3 3-3 3" />
           {/if}
         </svg>
+        {/if}
         <span class="lwhat">{label(b)}</span>
         {#if b.github}
           <button type="button" class="lchat" title="Open this pull request in your browser" onclick={() => b.url && openExternalLink(b.url)} data-testid="chat-linked-pr">{b.title || 'the pull request'}</button>
@@ -66,8 +75,8 @@
         {/if}
       </div>
       <!-- eslint-disable-next-line svelte/no-at-html-tags — renderMarkdown sanitises its output -->
-      <div class="lbody" class:folded={long(b.text) && !open[i]} use:markdownVisuals>{@html renderMarkdown(b.text)}</div>
-      {#if long(b.text)}
+      <div class="lbody" class:folded={long(b) && !open[i]} use:markdownVisuals>{@html renderMarkdown(b.text)}</div>
+      {#if long(b)}
         <button type="button" class="lmore" onclick={() => (open = { ...open, [i]: !open[i] })} data-testid="chat-linked-more">{open[i] ? 'Show less' : 'Show more'}</button>
       {/if}
     </div>
@@ -104,6 +113,21 @@
     color: var(--yap-paper-muted);
     font-size: 12px;
   }
+  /* A message from an AI app outside Yap: its own look, Claude's coral, so the two Claudes' talk stands out. */
+  .lblock.outside {
+    padding: 10px 14px 11px;
+    border-color: color-mix(in srgb, var(--yap-claude) 32%, var(--yap-paper-rule));
+    border-left-color: var(--yap-claude);
+    background: color-mix(in srgb, var(--yap-claude) 7%, var(--yap-paper-s1));
+  }
+  .lblock.outside .lhead {
+    margin-bottom: 6px;
+    font-size: 12.5px;
+  }
+  .lapp {
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
   .licon {
     flex: 0 0 auto;
     width: 13px;
@@ -139,8 +163,8 @@
     flex: 0 0 auto;
     padding: 0 6px;
     border-radius: 999px;
-    background: var(--yap-paper-s2);
-    color: var(--yap-paper-muted);
+    background: color-mix(in srgb, var(--yap-claude) 14%, var(--yap-paper-s2));
+    color: var(--yap-claude);
     font-size: 11px;
     font-weight: 600;
   }
