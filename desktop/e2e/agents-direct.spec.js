@@ -2881,7 +2881,7 @@ test("a page script: its own scope, a promise awaited, its wait, a long value re
   await main.getByTestId('chat-doc').getByRole('button', { name: 'Close the panel' }).click();
 });
 
-test('its session looks at the screen when asked, as Chat’s own does: the screenshots with the message, the pictures to Claude Code', async ({ yap, main, shot }) => {
+test('its session looks at the screen when asked: the pictures to Claude Code, shown in its step and never with the message', async ({ yap, main, shot }) => {
   fs.rmSync(TOOLS, { force: true });
   // "Let Yap's AI see your screen" on, with cloud models too (the plan is one; until then the look is refused and
   // the alert asks once: plan-eyes.spec.js tests that for the same code).
@@ -2901,11 +2901,13 @@ test('its session looks at the screen when asked, as Chat’s own does: the scre
   expect(looked).toMatchObject({ tool: 'look_at_screen', isError: false });
   expect(JSON.parse(looked.content[0].text)).toMatchObject({ success: true, data: { monitors: 2 } });
   expect(looked.content.filter((b) => b.type === 'image')).toHaveLength(2);
-  // Kept with the person's message, and shown with it in the screenshot frame.
+  // Shown at the end of its step's line, never with the person's message too (12 Dec 2026: a computer-use run's
+  // screenshots were in a grid above the message as well as in Claude's steps).
   const messages = await messagesOf(yap, done.conversation, 3);
-  expect(messages[0].images?.filter((i) => i.source === 'screen')).toHaveLength(2);
+  expect(messages[0].images ?? []).toEqual([]);
   expect(messages[2].text).toBe(LOOKED);
-  await expect(thread(main).getByRole('group', { name: 'Screenshots' }).first().getByRole('button', { name: /^Screenshot,/ })).toHaveCount(2);
+  await expect(thread(main).getByRole('group', { name: 'Screenshots' })).toHaveCount(0);
+  await expect(thread(main).getByTestId('agent-step-pictures').first()).toHaveAttribute('data-count', '2');
   // Its work says it in words.
   const log = (await yap.invoke('agent_get', { id: agent.id })).log;
   expect(log.some((e) => e.step === 'Looking at your screen')).toBe(true);

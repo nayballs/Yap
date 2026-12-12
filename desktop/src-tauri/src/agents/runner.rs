@@ -4139,7 +4139,7 @@ mod tests {
         // What isn't a picture is left out, the step as it was.
         follow.on_pictures("toolu_read_1", &[crate::ai::claude_code::events::Picture { media_type: "image/png".into(), data: "bm90IGEgcGljdHVyZQ==".into() }]);
         assert_eq!(store::log_read(&id).iter().filter(|e| e.get("picture").is_some()).count(), 1);
-        // No more than a turn's share.
+        // No more than a turn's share (the whole store: a computer-use turn's screenshots).
         let many: Vec<_> = (0..pictures::PER_TURN + 3).map(|_| picture(8, 8)).collect();
         follow.on_pictures("toolu_shots", &many);
         assert_eq!(store::log_read(&id).iter().filter(|e| e.get("picture").is_some()).count(), pictures::PER_TURN);

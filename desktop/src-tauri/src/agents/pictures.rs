@@ -16,9 +16,12 @@
 //!   sweeps what no conversation names there after a day.
 //! - **Gone with the agent's log**: the folder's sweep 7 days after it ended
 //!   (`store::sweep`), Delete some of your data → Agents (`store::reset`).
-//! - **How many**: [`PER_TURN`] a turn (the runner counts), [`PER_AGENT`] an
-//!   agent; past them a step keeps its line and no picture. Never in a
-//!   model evaluation (as the log).
+//! - **How many**: the newest [`PER_AGENT`] an agent ([`make_room`]: the
+//!   oldest give way, and an older step whose picture went shows its line
+//!   alone), one turn able to fill them ([`PER_TURN`]: computer use takes
+//!   many, and a Code chat's own session shows its screenshots only here,
+//!   never with the person's message — 12 Dec 2026). Never in a model
+//!   evaluation (as the log).
 //! - **Shown** through the `yapsnip` scheme by ids only, `agent/<agent
 //!   id>/<img id>` ([`address`], [`parse`]: `snip::serve`; Copy image and
 //!   Save image as… take the same address).
@@ -36,8 +39,9 @@ use crate::snip::{attach, images, thumbs};
 
 /// The folder under an agent's.
 pub const FOLDER: &str = "pictures";
-/// Pictures one turn keeps, at most.
-pub const PER_TURN: usize = 24;
+/// Pictures one turn keeps, at most: the whole store (a computer-use turn
+/// takes a screenshot a step; its steps are the only place they show).
+pub const PER_TURN: usize = PER_AGENT;
 /// Pictures one agent keeps, at most.
 pub const PER_AGENT: usize = 120;
 /// A kept picture's long side, at most (a bigger one is made smaller).
@@ -61,7 +65,8 @@ pub fn dir(agent: &str) -> Option<PathBuf> {
     store::dir(agent).map(|d| d.join(FOLDER))
 }
 
-/// How many pictures `dir` keeps (its thumbnails aside).
+/// How many pictures `dir` keeps (its thumbnails aside). The tests'.
+#[cfg(test)]
 pub fn kept_in(dir: &Path) -> usize {
     std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".png")).count()
 }
@@ -81,14 +86,36 @@ pub fn fitted(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
     Ok((images::encode_png(&rgba, fw, fh, true)?, fw, fh))
 }
 
-/// Keep `picture` in `dir` (an agent's `pictures/`), unless it has
-/// [`PER_AGENT`] already.
-pub fn keep_in(dir: &Path, picture: &Picture) -> Result<StepPicture, String> {
-    if kept_in(dir) >= PER_AGENT {
-        return Err("this agent keeps no more pictures".into());
+/// **Room for one more picture in `dir`**: at [`PER_AGENT`], the oldest
+/// (and their thumbnails) give way, so the newest steps always show theirs.
+fn make_room(dir: &Path) {
+    let mut kept: Vec<(std::time::SystemTime, String)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let id = e.file_name().to_string_lossy().strip_suffix(".png")?.to_string();
+            Some((e.metadata().and_then(|m| m.modified()).ok()?, id))
+        })
+        .collect();
+    if kept.len() < PER_AGENT {
+        return;
     }
+    kept.sort();
+    let over = kept.len() + 1 - PER_AGENT;
+    for (_, id) in kept.into_iter().take(over) {
+        let _ = std::fs::remove_file(dir.join(format!("{id}.png")));
+        thumbs::remove_in(dir, &id);
+    }
+    tracing::debug!(over, "Agents: the oldest step pictures gave way");
+}
+
+/// Keep `picture` in `dir` (an agent's `pictures/`), the oldest giving way
+/// at [`PER_AGENT`] ([`make_room`]).
+pub fn keep_in(dir: &Path, picture: &Picture) -> Result<StepPicture, String> {
     let bytes = base64::engine::general_purpose::STANDARD.decode(picture.data.trim()).map_err(|_| "not base64".to_string())?;
     let (png, w, h) = fitted(&bytes)?;
+    make_room(dir);
     let saved = images::save_in(dir, &png, w, h)?;
     tracing::debug!(w, h, bytes = saved.bytes, from = bytes.len(), "Agents: a step's picture kept");
     Ok(StepPicture { id: saved.id, w, h })
@@ -181,12 +208,17 @@ mod tests {
         assert!(keep_in(&dir, &as_base64(b"\x89PNG\r\n\x1a\nrubbish")).is_err());
         assert_eq!(fitted(&vec![0u8; MAX_BYTES + 1]), Err("too big".into()));
         assert_eq!(kept_in(&dir), 0);
-        // An agent with its share already keeps no more.
+        // An agent with its share already: the oldest gives way, the newest is kept (12 Dec 2026).
         std::fs::create_dir_all(&dir).unwrap();
         for i in 0..PER_AGENT {
             std::fs::write(dir.join(format!("p{i}.png")), b"x").unwrap();
         }
-        assert_eq!(keep_in(&dir, &handed(8, 8)), Err("this agent keeps no more pictures".into()));
+        let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(dir.join("p7.png")).unwrap().set_modified(hour_ago).unwrap();
+        let newest = keep_in(&dir, &handed(8, 8)).expect("kept");
+        assert_eq!(kept_in(&dir), PER_AGENT);
+        assert!(!dir.join("p7.png").exists(), "the oldest gave way");
+        assert!(dir.join(format!("{}.png", newest.id)).exists() && dir.join("p0.png").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

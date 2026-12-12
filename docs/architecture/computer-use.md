@@ -303,7 +303,10 @@ None on that display: the note says so and names the other displays.
 **What's kept:**
 - **The picture**, kept as Chat's screenshots are (`chat-images/`, source
   `"screen"`) and shown with the question, as `look_at_screen`'s are: the
-  person sees exactly what the model saw.
+  person sees exactly what the model saw. **A Code chat's own session:**
+  only at the end of its step's line (`agents/pictures.rs`), never with the
+  person's message too (`claude_live::eyes::shots_with_question`, 12 Dec
+  2026: every screenshot showed twice).
 - **The masked capture** of the display at its own resolution, in the session
   (`grants::Last`), for `zoom`.
 
@@ -487,7 +490,8 @@ apps too (phase 3).
 
 **Each call** runs `computer::execute` for the chat turn it belongs to:
 - the card goes through the turn's stream;
-- each screenshot is shown with the question;
+- each screenshot is shown with the question (a plan chat's; a Code
+  chat's in its steps only, `eyes::shots_with_question`);
 - a look marks the turn's web content (the safety rule).
 
 **What Claude is told:**
