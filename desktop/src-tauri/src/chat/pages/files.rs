@@ -32,14 +32,21 @@
 //! files, as a page from a dev server reads its project's. What a read, a
 //! find or a shot of it brings in counts as web content, as any page's.
 //!
-//! After Yap restarts, a tab still on such an address shows that the preview
-//! ended ([`ENDED`]): open the file again.
+//! **Kept across restarts** (12 Dec 2026: the maintainer restarted Yap - Dev
+//! and the page's tab said the preview had ended, where an artifact in the
+//! Claude app stays put): each folder's token is kept in
+//! `page_folders.json` ([`Kept`]), so a tab still on its address after a
+//! restart loads again. A folder unused for [`KEEP_DAYS`] days goes, the
+//! [`KEEP_MOST`] most recently opened stay; an address whose folder isn't
+//! kept gets [`ENDED`]: open the file again. Reset (agents) empties it.
 //!
 //! **Privacy**: the log has counts and statuses, never a path or a name.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+#[cfg(not(test))]
 use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
 
 /// The addresses' host ends with this: `<token>.files.yap.invalid`.
 pub const HOST_END: &str = ".files.yap.invalid";
@@ -50,12 +57,102 @@ pub const MAX_BYTES: u64 = 32 * 1024 * 1024;
 /// The files that open as a page.
 const PAGE_ENDINGS: &[&str] = &["html", "htm", "xhtml", "svg"];
 
-/// The folders served this launch: token → the folder (as the file system
-/// resolves it).
-static FOLDERS: Mutex<Option<HashMap<String, PathBuf>>> = Mutex::new(None);
+/// Folders kept at most, the most recently opened.
+pub const KEEP_MOST: usize = 100;
+/// A folder unopened for this long goes (days).
+pub const KEEP_DAYS: u64 = 30;
+
+/// A folder served, and its token.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Kept {
+    pub token: String,
+    /// The folder, as the file system resolved it when it was opened.
+    pub folder: String,
+    /// When a page in it was last opened (Unix seconds).
+    pub opened: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Store {
+    folders: Vec<Kept>,
+}
+
+/// page_folders.json's saves.
+pub static SAVER: crate::shell::saving::Saver = crate::shell::saving::Saver::quiet("page_folders", "the folders of pages opened beside Code chats", save_now);
+
+fn save_now() -> Result<(), crate::shell::saving::SaveError> {
+    with_store(|s| save(s));
+    SAVER.check()
+}
+
+#[cfg(not(test))]
+static STATE: Mutex<Option<Store>> = Mutex::new(None);
+
+#[cfg(not(test))]
+fn path() -> PathBuf {
+    crate::config::data_dir().join("page_folders.json")
+}
+
+#[cfg(not(test))]
+fn save(s: &Store) {
+    if crate::ai::eval::active() {
+        return;
+    }
+    let _ = SAVER.write_json(&path(), s, false);
+}
+
+#[cfg(not(test))]
+fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
+    let mut guard = STATE.lock().unwrap_or_else(|p| p.into_inner());
+    let store = guard.get_or_insert_with(|| SAVER.load(&path()));
+    if SAVER.any_unread() && SAVER.refresh(&path(), store) {
+        save(store);
+    }
+    f(store)
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_STORE: std::cell::RefCell<Store> = std::cell::RefCell::new(Store::default());
+}
+
+#[cfg(test)]
+fn save(_: &Store) {}
+
+#[cfg(test)]
+fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
+    TEST_STORE.with(|s| f(&mut s.borrow_mut()))
+}
+
+pub fn saved() -> Result<(), crate::shell::saving::SaveError> {
+    SAVER.check()
+}
+
+/// Reset (`privacy/reset.rs`, with the agents): every folder goes.
+pub fn reset() {
+    with_store(|s| {
+        *s = Store::default();
+        save(s);
+    });
+}
+
+/// **Which folders stay** at `now` (Unix seconds): none unopened for
+/// [`KEEP_DAYS`], at most [`KEEP_MOST`], the most recently opened first. Pure.
+pub fn pruned(mut folders: Vec<Kept>, now: u64) -> Vec<Kept> {
+    folders.retain(|k| now.saturating_sub(k.opened) <= KEEP_DAYS * 86_400);
+    folders.sort_by_key(|k| std::cmp::Reverse(k.opened));
+    folders.truncate(KEEP_MOST);
+    folders
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
 
 /// The page an address whose folder Yap no longer serves gets.
-pub const ENDED: &str = "<!doctype html><meta charset=utf-8><title>Preview ended</title><body style=\"font:15px system-ui;margin:3em;color:#555\"><p>This preview ended when Yap closed. Ask Claude to open the file again.</p>";
+pub const ENDED: &str = "<!doctype html><meta charset=utf-8><title>Preview ended</title><body style=\"font:15px system-ui;margin:3em;color:#555\"><p>Yap no longer serves this preview's folder (it wasn't opened for a month, or Yap's data was reset). Ask Claude to open the file again.</p>";
 
 /// **What was asked names an HTML file on this PC**: a `file:` address, or a
 /// full path, ending in a page's ending. Pure.
@@ -125,7 +222,7 @@ pub fn place(folder: &Path, workspace: &Path, added: &[PathBuf], bypass: bool) -
 /// system and the folders served.
 pub fn serve(uri: &str) -> Option<Served> {
     let token = host_token(uri)?;
-    let Some(folder) = FOLDERS.lock().unwrap_or_else(|p| p.into_inner()).as_ref().and_then(|m| m.get(&token).cloned()) else {
+    let Some(folder) = with_store(|s| s.folders.iter().find(|k| k.token == token).map(|k| PathBuf::from(&k.folder))) else {
         return Some(Served::page(404, ENDED));
     };
     let Ok(u) = reqwest::Url::parse(uri.trim()) else { return Some(Served::not_found()) };
@@ -228,22 +325,33 @@ fn address(token: &str, rel: &Path) -> String {
 /// What a path segment's characters are written as in an address.
 const SEGMENT: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS.add(b' ').add(b'"').add(b'#').add(b'%').add(b'<').add(b'>').add(b'?').add(b'`').add(b'{').add(b'}').add(b'/').add(b'\\');
 
-/// The token `folder` is served under this launch (a new one the first time).
+/// The token `folder` is served under (kept: a new one the first time), now
+/// opened again.
 fn token_for(folder: &Path) -> String {
-    let mut g = FOLDERS.lock().unwrap_or_else(|p| p.into_inner());
-    let map = g.get_or_insert_with(HashMap::new);
-    if let Some((t, _)) = map.iter().find(|(_, f)| f.as_path() == folder) {
-        return t.clone();
-    }
-    let mut bytes = [0u8; 16];
-    if getrandom::fill(&mut bytes).is_err() {
-        // Never a guessable one: the time and the folder's count at worst.
-        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0) ^ map.len() as u128;
-        bytes.copy_from_slice(&n.to_le_bytes());
-    }
-    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    map.insert(token.clone(), folder.to_path_buf());
-    token
+    let shown = folder.to_string_lossy().into_owned();
+    let now = now_secs();
+    with_store(|s| {
+        let token = match s.folders.iter_mut().find(|k| k.folder == shown) {
+            Some(k) => {
+                k.opened = now;
+                k.token.clone()
+            }
+            None => {
+                let mut bytes = [0u8; 16];
+                if getrandom::fill(&mut bytes).is_err() {
+                    // Never a guessable one: the time and the folders' count at worst.
+                    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0) ^ s.folders.len() as u128;
+                    bytes.copy_from_slice(&n.to_le_bytes());
+                }
+                let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+                s.folders.push(Kept { token: token.clone(), folder: shown, opened: now });
+                token
+            }
+        };
+        s.folders = pruned(std::mem::take(&mut s.folders), now);
+        save(s);
+        token
+    })
 }
 
 /// A `file:` address's path, or a full path as given. Pure.
@@ -401,6 +509,28 @@ mod tests {
             let e = place(Path::new(&home), &ws, &[], true).unwrap_err();
             assert!(e.contains("home folder itself") || e.contains("Yap's own data"), "{e}");
         }
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn folders_are_kept_a_month_the_hundred_most_recent() {
+        let day = 86_400;
+        let now = 100 * day;
+        let k = |t: &str, opened: u64| Kept { token: t.into(), folder: format!("C:\\p\\{t}"), opened };
+        // A month unopened goes; the rest, newest first.
+        let kept = pruned(vec![k("a", now - 31 * day), k("b", now - day), k("c", now)], now);
+        assert_eq!(kept.iter().map(|x| x.token.as_str()).collect::<Vec<_>>(), ["c", "b"]);
+        // At most a hundred.
+        let many: Vec<Kept> = (0..150).map(|i| k(&format!("t{i}"), now - i)).collect();
+        let kept = pruned(many, now);
+        assert_eq!(kept.len(), KEEP_MOST);
+        assert_eq!(kept[0].token, "t0");
+        // A folder opened again keeps its token (its address still works).
+        let ws = folder("ws4");
+        std::fs::write(ws.join("p.html"), "x").unwrap();
+        let first = open(&ws.join("p.html").to_string_lossy(), &ws, &[], false).unwrap();
+        let again = open(&ws.join("p.html").to_string_lossy(), &ws, &[], false).unwrap();
+        assert_eq!(first, again);
         let _ = std::fs::remove_dir_all(&ws);
     }
 

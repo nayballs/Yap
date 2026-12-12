@@ -181,7 +181,7 @@ pub const KINDS: &[About] = &[
         group: CHAT,
         label: "Chats",
         says: "Every chat, archived ones too, with its screenshots and the files attached to it. Documents Chat wrote stay in Notes",
-        files: &["(chats.json)", "(chat_files.json)", "(chat_attachments.json)", "(chat_branches.json)", "(chat_feedback.json)", "chat-images/", "code-shots/", "chat-files/", "chat-made/", "claude_sessions.json", "connector_chats.json", "(chat_styles.json)", "(projects.json)", "(routines.json)", "(memory.json)", "(search-index/)"],
+        files: &["(chats.json)", "(chat_files.json)", "(chat_attachments.json)", "(chat_branches.json)", "(chat_feedback.json)", "chat-images/", "code-shots/", "chat-videos/", "chat-files/", "chat-made/", "claude_sessions.json", "connector_chats.json", "(chat_styles.json)", "(projects.json)", "(routines.json)", "(memory.json)", "(search-index/)"],
         stores: &["chats", "claudeSessions", "memory"],
     },
     About {
@@ -226,7 +226,7 @@ pub const KINDS: &[About] = &[
         group: CHAT,
         label: crate::agents::FEATURE,
         says: "Every agent Chat sent, with its log and the backups Undo uses, each chat's Mode and your workspaces. The files the agents changed stay as they are",
-        files: &["agents.json", "agents/", "workspaces.json", "code_menu.json", "code_links.json", "code_worktrees.json", "pr_watch.json", "(remote_control.json)"],
+        files: &["agents.json", "agents/", "workspaces.json", "code_menu.json", "code_links.json", "code_worktrees.json", "pr_watch.json", "page_folders.json", "(remote_control.json)"],
         stores: &["agents", "workspaces", "code_menu", "code_links", "code_worktrees", "pr_watch"],
     },
     About {
@@ -582,6 +582,8 @@ const STORES: &[(&str, Rule)] = &[
     ("chat-images/", Choice::chat_images),
     // (A Code chat's screenshots as files for its Claude: copies of chat-images/'s, agents/shots.rs.)
     ("code-shots/", Choice::chat_images),
+    // (Screen recordings: their videos go with the screenshots that are their frames, snip.rs → recording::delete_all.)
+    ("chat-videos/", Choice::chat_images),
     // (Files attached to Chat's questions: Chat's alone, as its screenshots are.)
     ("chat-files/", Choice::chat_images),
     // What chats made (chat/made.rs): every visual is a chat's (Ask threads make none).
@@ -604,6 +606,7 @@ const STORES: &[(&str, Rule)] = &[
     ("code_links.json", Choice::agents),
     ("code_worktrees.json", Choice::agents),
     ("pr_watch.json", Choice::agents),
+    ("page_folders.json", Choice::agents),
     ("remote_control.json", Choice::remote_control),
     ("ai_usage.json", Choice::ai_usage),
     ("groq_usage.json", Choice::ai_usage),
@@ -827,7 +830,7 @@ fn measure(pages: Option<&Path>) -> Vec<Line> {
                 Kind::Agents => {
                     let n = crate::agents::store::list().len();
                     let folders = crate::agents::workspaces::list().len();
-                    let bytes = crate::agents::store::disk_bytes() + file_bytes(&data.join("agents.json")) + file_bytes(&data.join("workspaces.json")) + file_bytes(&data.join("code_menu.json")) + file_bytes(&data.join("code_links.json")) + file_bytes(&data.join("code_worktrees.json")) + file_bytes(&data.join("pr_watch.json"));
+                    let bytes = crate::agents::store::disk_bytes() + file_bytes(&data.join("agents.json")) + file_bytes(&data.join("workspaces.json")) + file_bytes(&data.join("code_menu.json")) + file_bytes(&data.join("code_links.json")) + file_bytes(&data.join("code_worktrees.json")) + file_bytes(&data.join("pr_watch.json")) + file_bytes(&data.join("page_folders.json"));
                     (counts([count(n, "agent", "agents"), count(folders, "workspace", "workspaces")]), bytes, n == 0 && folders == 0 && bytes == 0)
                 }
                 Kind::Suggestions => {
@@ -1086,6 +1089,8 @@ fn clear_files(app: &AppHandle, c: &Choice, done: &mut Done) -> Result<(), Strin
         crate::agents::linked::reset();
         crate::agents::worktrees::reset();
         crate::agents::prs::watch::reset();
+        // (And the folders of pages opened beside Code chats: chat/pages/files.rs.)
+        crate::chat::pages::files::reset();
     }
     // Remote Control's turns and its trail go with them; its ticks and
     // workspace switches stay, as the pairing does (agents/remote.rs).
@@ -1190,6 +1195,7 @@ fn run(app: &AppHandle, c: &Choice, signed: crate::integrations::connectors::pri
         crate::agents::linked::saved()?;
         crate::agents::worktrees::saved()?;
         crate::agents::prs::watch::saved()?;
+        crate::chat::pages::files::saved()?;
     }
     if c.remote_control() != Cut::Keep {
         crate::agents::remote::saved()?;
