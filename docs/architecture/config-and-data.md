@@ -771,9 +771,12 @@
 - Screen recordings: `%APPDATA%/yap/chat-videos/` — `rec_<16 hex>.mp4` (H.264, no
   sound) and `rec_<16 hex>.json` (its length, size, kind and frames) for each
   (2026-12-12, `recording.rs`); its frames are chat screenshots below, naming it.
-  Kept while any of its frames is, and a day regardless; deleted with every
-  chat screenshot. `record_hotkey` (Settings → Shortcuts, default Win+Alt+V
-  `kb:alt+win+86`; an older Yap drops it and it comes back as the default).
+  Kept by "Keep recordings" (below), frames and video together; deleted with
+  every chat screenshot too. `record_hotkey` (Settings → Shortcuts, default Win+Alt+V
+  `kb:alt+win+86`; an older Yap drops it and it comes back as the default),
+  `recording_days` ("Keep recordings", 7 / 30 default / 90 / 0 = forever) and
+  `recording_dir` ("Where recordings go", "" = this folder; a video made
+  elsewhere is named in its `.json`).
 - Chat screenshots: `%APPDATA%/yap/chat-images/` — `img_<16 hex>.png` for each
   screenshot a question carries (Snip to Chat, `snip/images.rs`); `chats.json`
   keeps only its id, size, bytes and source. Deleted with its conversation, after

@@ -168,7 +168,7 @@ pub async fn workspaces_pick(app: tauri::AppHandle, window: tauri::WebviewWindow
 
 /// The folder the person picked (a test run: the one it named), the dialog
 /// titled `title` (a Code chat's Add folder too: `menu.rs`).
-pub(super) async fn pick_folder(app: &tauri::AppHandle, window: tauri::WebviewWindow, title: &str) -> Result<Option<std::path::PathBuf>, String> {
+pub(crate) async fn pick_folder(app: &tauri::AppHandle, window: tauri::WebviewWindow, title: &str) -> Result<Option<std::path::PathBuf>, String> {
     #[cfg(debug_assertions)]
     if crate::shell::e2e::active() {
         let _ = (app, window);

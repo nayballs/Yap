@@ -253,13 +253,20 @@ pub fn sweep_verdict(referenced: bool, age_secs: u64, keep_days: u32) -> bool {
 /// temp files too, and the thumbnails of every image gone
 /// ([`super::thumbs::sweep_in`]). `now` in unix seconds; a file's age is
 /// from when it was written. Returns how many images (and temp files) went.
+#[cfg(test)]
 pub fn sweep_in(dir: &Path, referenced: &HashSet<String>, keep_days: u32, now: u64) -> usize {
+    sweep_in_except(dir, referenced, &HashSet::new(), keep_days, now)
+}
+
+/// [`sweep_in`], never touching `kept` (a screen recording's frames: they
+/// go with their recording, by "Keep recordings": `recording::sweep`).
+pub fn sweep_in_except(dir: &Path, referenced: &HashSet<String>, kept: &HashSet<String>, keep_days: u32, now: u64) -> usize {
     let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
     let mut gone = 0;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         let Some((id, ext)) = name.rsplit_once('.') else { continue };
-        if !is_id(id) || !(ext == "png" || ext == "tmp") {
+        if !is_id(id) || !(ext == "png" || ext == "tmp") || kept.contains(id) {
             continue;
         }
         let written = entry
@@ -305,14 +312,15 @@ pub fn sweep(keep_days: u32) -> usize {
     let mut referenced = crate::chat::chats::image_ids();
     referenced.extend(super::waiting::now().images.into_iter().map(|i| i.id));
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let gone = sweep_in(&dir(), &referenced, keep_days, now);
+    // Screen recordings first, by "Keep recordings": their frames are theirs
+    // (kept with them, gone with them), never this sweep's (recording.rs).
+    let recording_frames = crate::recording::sweep(&referenced);
+    let gone = sweep_in_except(&dir(), &referenced, &recording_frames, keep_days, now);
     if gone > 0 {
         tracing::info!(images = gone, keep_days, "snip: old chat screenshots removed");
     }
-    // A Code chat's copies of them as files go with them (agents/shots.rs),
-    // and a screen recording once none of its frames is left (recording.rs).
+    // A Code chat's copies of them as files go with them (agents/shots.rs).
     crate::agents::shots::sweep();
-    crate::recording::sweep();
     gone
 }
 

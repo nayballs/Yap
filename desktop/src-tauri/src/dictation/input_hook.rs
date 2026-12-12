@@ -453,6 +453,15 @@ pub fn bound_keys() -> Vec<u32> {
     keys
 }
 
+/// **The record shortcut is down** (any of its keys: `recording.rs`). Its
+/// stop waits for the release before Chat comes up: once one of Yap's own
+/// windows has the focus the hook hears no key, and a release missed there
+/// leaves the key held for the next shortcut (12 Dec 2026: the assistant's
+/// tap after it went unheard, as a chord).
+pub fn record_key_down() -> bool {
+    FIXED[RECORD].active.load(Ordering::Relaxed) || MORE_BINDINGS[RECORD].iter().any(|b| b.active.load(Ordering::Relaxed))
+}
+
 pub fn is_held(vk: u32) -> bool {
     vk < 256 && HELD[(vk / 64) as usize].load(Ordering::Relaxed) & (1u64 << (vk % 64)) != 0
 }

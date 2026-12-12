@@ -417,6 +417,14 @@ pub struct YapConfig {
     /// shortcuts (`input_hook::clashes`).
     #[serde(default = "default_record_hotkey")]
     pub record_hotkey: String,
+    /// "Keep recordings" (Settings → Privacy & data, `recording.rs`): 7 /
+    /// 30 (default) / 90 days, 0 = forever; a recording's frames go with it.
+    #[serde(default = "default_recording_days")]
+    pub recording_days: u32,
+    /// Where new recordings' videos go ("" = Yap's own `chat-videos`
+    /// folder); one made before a change stays where it was made.
+    #[serde(default)]
+    pub recording_dir: String,
     /// "Say 'snip' to take a screenshot": a dictation or Voice Assistant
     /// question that's only "snip" ("snip it", "take a screenshot"…) takes
     /// one instead of being pasted or asked (`snip::is_snip_phrase`). On by
@@ -1582,6 +1590,9 @@ fn default_snip_hotkey() -> String {
     // Win+Alt+S (VK 'S' = 83): "S for snip", beside Win+Alt+M.
     "kb:alt+win+83".into()
 }
+fn default_recording_days() -> u32 {
+    crate::snip::images::KEEP_DEFAULT
+}
 fn default_record_hotkey() -> String {
     // Win+Alt+V (VK 'V' = 86): "V for video", beside Win+Alt+S.
     "kb:alt+win+86".into()
@@ -1680,6 +1691,8 @@ impl Default for YapConfig {
             as_said_offer: false,
             snip_hotkey: default_snip_hotkey(),
             record_hotkey: default_record_hotkey(),
+            recording_days: default_recording_days(),
+            recording_dir: String::new(),
             snip_voice: true,
             snip_listen: true,
             snip_copy: true,

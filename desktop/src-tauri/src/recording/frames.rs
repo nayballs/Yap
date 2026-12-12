@@ -10,8 +10,8 @@
 //!   counter changing is a change ([`BLOCK_DIFF`] in any block), the
 //!   cursor alone moving a few pixels isn't.
 //! - **The size**: a frame is kept at most [`MAX_EDGE`] on its long side
-//!   (what Claude reads at full detail; a bigger one is shrunk by the API
-//!   anyway).
+//!   (text and layout read well; small enough that a question's frames
+//!   go without being made smaller again).
 //! - **To a model whose request holds only so many pictures**
 //!   ([`pick_for_model`]): spread evenly over the recording, always the
 //!   first and the last.
@@ -20,8 +20,10 @@ use serde::{Deserialize, Serialize};
 
 /// How often the picture is looked at while recording.
 pub const SAMPLE_MS: u64 = 500;
-/// A kept frame's longest side, in pixels.
-pub const MAX_EDGE: u32 = 1568;
+/// A kept frame's longest side, in pixels: plenty for text and layout, and
+/// a frame stays well under a request's share (a 1506 × 1078 game frame
+/// was ~1 MB as PNG, 12 Dec 2026).
+pub const MAX_EDGE: u32 = 1280;
 /// The signature's size: a 16:9 picture's blocks come out square.
 pub const SIG_W: usize = 96;
 pub const SIG_H: usize = 54;
@@ -294,9 +296,9 @@ mod tests {
     #[test]
     fn frames_keep_their_shape_under_the_long_edge() {
         assert_eq!(kept_size(1280, 720), (1280, 720));
-        assert_eq!(kept_size(1920, 1080), (1568, 882));
-        assert_eq!(kept_size(1080, 1920), (882, 1568));
-        assert_eq!(kept_size(3840, 400), (1568, 163));
+        assert_eq!(kept_size(1920, 1080), (1280, 720));
+        assert_eq!(kept_size(1080, 1920), (720, 1280));
+        assert_eq!(kept_size(3840, 400), (1280, 133));
     }
 
     #[test]

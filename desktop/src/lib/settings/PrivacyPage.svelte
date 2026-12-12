@@ -127,6 +127,57 @@
       shots = null;
     }
   }
+  // Screen recordings (recording.rs): { folder, custom, count, bytes }.
+  let recs = $state(null);
+  async function loadRecs() {
+    try {
+      recs = await invoke('recordings_usage');
+    } catch {
+      recs = null;
+    }
+  }
+  const recsDesc = $derived(
+    !recs ? 'Each recording is kept with its chat, on this PC' : recs.count ? `${recs.count} ${recs.count === 1 ? 'recording' : 'recordings'} · ${sizeText(recs.bytes)}` : 'None kept right now'
+  );
+  async function chooseRecsFolder() {
+    try {
+      const picked = await invoke('recordings_choose_folder');
+      if (picked) {
+        cfg.recordingDir = picked;
+        await loadRecs();
+      }
+    } catch (err) {
+      toast({ title: "Couldn't use that folder", description: String(err), variant: 'destructive' });
+    }
+  }
+  async function defaultRecsFolder() {
+    try {
+      await invoke('recordings_default_folder');
+      cfg.recordingDir = '';
+      await loadRecs();
+    } catch (err) {
+      toast({ title: "Couldn't change the folder", description: String(err), variant: 'destructive' });
+    }
+  }
+  function deleteRecs(e) {
+    const btn = e?.currentTarget;
+    askConfirm({
+      title: 'Delete all screen recordings?',
+      body: 'Every recording goes from this PC, its video and its frames. Your chats stay; their recordings show as removed.',
+      confirmLabel: 'Delete recordings',
+      busyLabel: 'Deleting…',
+      returnFocus: btn,
+      run: async () => {
+        try {
+          await invoke('recordings_delete_all');
+          await loadRecs();
+        } catch (err) {
+          toast({ title: "Couldn't delete the recordings", description: String(err), variant: 'destructive' });
+          return false;
+        }
+      },
+    });
+  }
   // Files attached to Chat's questions (chat/attachments.rs): { count, bytes, folder }.
   let chatFiles = $state(null);
   async function loadChatFiles() {
@@ -201,6 +252,7 @@
       .catch(() => {});
     loadCount();
     loadShots();
+    loadRecs();
     loadChatFiles();
     loadNet();
     const unNet = listen('yap-connections', loadNet);
@@ -613,6 +665,34 @@
   </Row>
 </Group>
 
+<Group title="Screen recordings" id="settings-recordings">
+  <Row
+    label="Keep recordings"
+    desc={recsDesc}
+    hint="Record the screen (Win+Alt+V, or Chat's +) keeps each recording with its chat: the video, and the stills Claude sees of it. After this long both are removed, and the chat says so. A recording you never sent goes after a day."
+    setting="recordings-keep"
+  >
+    <Select bind:value={cfg.recordingDays} options={KEEP_SHOTS} ariaLabel="Keep recordings" onchange={() => setTimeout(loadRecs, 1500)} />
+  </Row>
+  <Row
+    label="Where recordings go"
+    desc={recs?.folder || "In Yap's own folder on this PC"}
+    hint="New recordings' videos go here; ones made before a change stay where they were made. Their details and stills stay in Yap's own folder."
+    setting="recordings-folder"
+  >
+    <div class="recbtns">
+      <Button variant="secondary" size="sm" onclick={() => invoke('recordings_open_folder').catch(() => {})}>Open folder</Button>
+      <Button variant="secondary" size="sm" onclick={chooseRecsFolder}>Change…</Button>
+      {#if recs?.custom}
+        <Button variant="ghost" size="sm" onclick={defaultRecsFolder}>Use Yap's folder</Button>
+      {/if}
+    </div>
+  </Row>
+  <Row label="Delete all recordings" desc={recsDesc} setting="recordings-delete">
+    <Button variant="secondary" size="sm" disabled={!recs?.count} onclick={deleteRecs}>Delete all…</Button>
+  </Row>
+</Group>
+
 <Group title="Chat files" id="settings-chat-files">
   <Row
     label="Keep chat files"
@@ -730,5 +810,12 @@
     background: var(--yap-raised-soft);
     border: 1px solid var(--yap-border-subtle);
     color: var(--yap-fg-80);
+  }
+  /* Screen recordings' folder: its buttons side by side. */
+  .recbtns {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
   }
 </style>
