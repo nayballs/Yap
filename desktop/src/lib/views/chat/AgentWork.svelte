@@ -269,8 +269,9 @@
     {/if}
     {#if lead && working && !stepUp}
       <!-- The lead, writing or between steps: on a line of its own at the foot, as Claude Code's working line.
-           Under its words it's where the answer's row will be, at its height (`underwords`). -->
-      <div class="wlead" class:underwords={!!saying} data-testid="chat-lead-line">
+           Under its words — being written, or just written and now thinking — it's where the answer's row will be,
+           at its height (`underwords`). -->
+      <div class="wlead" class:underwords={!!saying || items.at(-1)?.kind === 'said'} data-testid="chat-lead-line">
         <CrewAvatar character={leadName} prop="lead" pose="working" size={0.5} label="Claude is working" testid="chat-lead" />
         <span class="wtext">{saying ? 'Writing' : line || 'Thinking'}</span>
         {#if clock}<span class="wclock" data-testid="chat-lead-clock">{clock}</span>{/if}

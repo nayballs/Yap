@@ -2816,7 +2816,13 @@ characters are Yap's own.
   (`holding`), so the line and the row swap once. The card's ground and edge
   fade in round the words (`.cbubble.assistant.fresh`, 280 ms); new words fade
   up from dim as they arrive (`ui/freshWords.js`, 420 ms, carried on across
-  pieces; off with reduced motion). A Code chat's report marker whose turn
+  pieces; off with reduced motion). Its words being written go in the same
+  change that puts their whole line in the log (`agentLogs` `gather`): let go
+  at once, they were gone for the 60 ms the line waited to join, and the
+  reply blinked out for two frames as "Writing" became "Thinking", the
+  thread jumping 180 px (12 Dec 2026, the maintainer's second recording). The
+  working line keeps the answer row's slot under words whether it's writing
+  or, the words just written, thinking. A Code chat's report marker whose turn
   Yap's agents don't know yet (it can come a moment before the agent's
   record) is drawn as nothing until they do (`ChatThread` `pendingReport`,
   for a minute after it came), so the chat's own Claude's turn never flashes

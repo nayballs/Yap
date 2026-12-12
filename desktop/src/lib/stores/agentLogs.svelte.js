@@ -10,7 +10,11 @@
 // agent is writing now, so far (`yap-agent-saying`, agents/runner.rs: many
 // times a second, to the page only, never a line of its log). Let go once
 // the message is whole (its `said` line, its final words), it moves on to a
-// step, or it's over (core/agentNow.js `sayingOver`).
+// step, or it's over (core/agentNow.js `sayingOver`) — in the same change that
+// puts that line in its log (`gather`), never before it: let go at once, the
+// words were gone for the 60 ms the line waited to join, and the reply blinked
+// out for two frames, the thread jumping 180 px (12 Dec 2026, the
+// maintainer's recording). An agent whose log isn't kept here lets go at once.
 //
 // **A long chat stays quick** (6 Dec 2026; the maintainer's Code chat of 778
 // messages and ~37 MB of logs lagged, and the working line never showed until
@@ -56,7 +60,9 @@ export function watchSaying() {
   }).catch(() => {});
   listen('yap-agent', (e) => {
     const ev = e.payload;
-    if (ev?.id && saying[ev.id] && sayingOver(ev)) delete saying[ev.id];
+    // (A watched agent's: when that line joins its log, `gather`.)
+    const w = ev?.id ? watched.get(ev.id) : null;
+    if (ev?.id && saying[ev.id] && sayingOver(ev) && (!w || w.loading)) delete saying[ev.id];
   }).catch(() => {});
 }
 
@@ -85,9 +91,15 @@ function gather() {
   gatherTimer = null;
   if (!pending.size) return;
   const next = { ...logs };
-  for (const [id, evs] of pending) next[id] = [...(next[id] || []), ...evs];
+  const over = [];
+  for (const [id, evs] of pending) {
+    next[id] = [...(next[id] || []), ...evs];
+    if (saying[id] && evs.some(sayingOver)) over.push(id);
+  }
   pending.clear();
   logs = next;
+  // Its words as they were written go with the line that has them whole, in this one change.
+  for (const id of over) delete saying[id];
 }
 
 function onAgent(ev) {

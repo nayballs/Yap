@@ -28,12 +28,30 @@
 //! The debug-only `capture_affinity` command reads each window's affinity
 //! back (`GetWindowDisplayAffinity`) for the e2e suite.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Listener, Manager, WebviewWindow};
 
 /// The windows that show a meeting, by label.
 pub const MEETING_WINDOWS: [&str; 3] = ["overlay", "notepad", "split-preview"];
+
+/// **A screen recording runs** ([`for_recording`]): the bar stays out of captures whatever else comes and goes —
+/// a snip in the middle of one put every window back as the meeting setting wanted, and the bar's "● Recording 0:49"
+/// was in the rest of the video (12 Dec 2026, the maintainer's recording).
+static RECORDING: AtomicBool = AtomicBool::new(false);
+
+/// Whether window `label` should be out of captures now: a meeting's while it records (with the setting on), and the
+/// bar while a screen recording runs.
+fn wanted_for(label: &str) -> bool {
+    keep_out(label, wanted(), RECORDING.load(Ordering::SeqCst))
+}
+
+/// [`wanted_for`]'s rule, given whether a meeting's windows are to be hidden (`meeting`) and a screen recording runs
+/// (`recording`). Pure.
+fn keep_out(label: &str, meeting: bool, recording: bool) -> bool {
+    (meeting && MEETING_WINDOWS.contains(&label)) || (recording && label == "overlay")
+}
 
 /// `SetWindowDisplayAffinity` values.
 const WDA_NONE: u32 = 0x00;
@@ -111,10 +129,9 @@ fn set(_window: &WebviewWindow, _hide: bool) {}
 
 /// Apply the wanted state to every meeting window that exists (main thread).
 fn apply(app: &AppHandle) {
-    let hide = wanted();
     for label in MEETING_WINDOWS {
         if let Some(window) = app.get_webview_window(label) {
-            set(&window, hide);
+            set(&window, wanted_for(label));
         }
     }
 }
@@ -136,7 +153,7 @@ pub fn sync_window(window: &WebviewWindow) {
         return;
     }
     let w = window.clone();
-    if let Err(e) = window.run_on_main_thread(move || set(&w, wanted())) {
+    if let Err(e) = window.run_on_main_thread(move || set(&w, wanted_for(w.label()))) {
         tracing::warn!("capture: couldn't reach the main thread ({e})");
     }
 }
@@ -151,10 +168,10 @@ pub fn for_snip(app: &AppHandle, hide: bool) {
     let (tx, rx) = std::sync::mpsc::channel();
     let handle = app.clone();
     let ran = app.run_on_main_thread(move || {
-        let meeting = wanted();
         let mut changed = 0;
         for (label, window) in handle.webview_windows() {
-            let keep = meeting && MEETING_WINDOWS.contains(&label.as_str());
+            // (Back as the meeting setting wants — and the bar out still while a screen recording runs.)
+            let keep = wanted_for(&label);
             if hide {
                 if window.is_visible().unwrap_or(false) && read(&window) == Some(WDA_NONE) {
                     set_quietly(&window, true);
@@ -184,14 +201,11 @@ pub fn for_snip(app: &AppHandle, hide: bool) {
 /// then back to what the meeting setting wants. Yap's other windows stay in
 /// it: recording Yap itself is a recording of Yap. Safe from any thread.
 pub fn for_recording(app: &AppHandle, hide: bool) {
+    RECORDING.store(hide, Ordering::SeqCst);
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(bar) = handle.get_webview_window("overlay") {
-            if hide {
-                set_quietly(&bar, true);
-            } else {
-                set_quietly(&bar, wanted());
-            }
+            set_quietly(&bar, wanted_for("overlay"));
         }
     });
 }
@@ -264,6 +278,19 @@ pub fn capture_affinity(app: AppHandle) -> Result<serde_json::Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bar_stays_out_while_a_recording_runs_whatever_the_meeting_wants() {
+        // A screen recording: the bar out, a meeting or not; the main window and the rest in.
+        assert!(keep_out("overlay", false, true));
+        assert!(keep_out("overlay", true, true));
+        assert!(!keep_out("settings", false, true));
+        assert!(!keep_out("notepad", false, true));
+        // A meeting with hiding on: its windows out, the bar among them.
+        assert!(keep_out("notepad", true, false) && keep_out("split-preview", true, false) && keep_out("overlay", true, false));
+        // Neither: everything back in (after a snip too).
+        assert!(MEETING_WINDOWS.iter().all(|w| !keep_out(w, false, false)));
+    }
 
     #[test]
     fn affinity_values_match_windows() {

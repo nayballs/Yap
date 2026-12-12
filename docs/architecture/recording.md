@@ -45,7 +45,12 @@ recording::begin ─ the box on the monitor holding its middle, cut to it
         ├── the red border round the box, just outside it, never captured
         │   (computer/indicator.rs's border); the Yap bar out of the capture
         │   while it records (calls/capture.rs `for_recording`: Yap's other
-        │   windows stay in, so recording Yap records Yap)
+        │   windows stay in, so recording Yap records Yap) — whatever else
+        │   comes and goes: a snip mid-recording used to put every window
+        │   back as the meeting setting wanted, and "● Recording 0:49" was in
+        │   the rest of the video (12 Dec 2026; `RECORDING`, `keep_out`); the
+        │   snip picker's own windows never in any capture (snip/overlay.rs:
+        │   a snip mid-recording put black frames and a crosshair in it)
         └── "● Recording 0:12 · Win+Alt+V to stop · ■" on the Yap bar
             (bar::set_recording, bar on or off), "Stop recording" in the tray
         ▼
