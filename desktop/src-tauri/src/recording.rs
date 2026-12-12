@@ -137,6 +137,8 @@ struct Active {
     conversation: Option<u64>,
     origin: crate::snip::Origin,
     kind: Kind,
+    /// Claude's, for this chat (`computer/record.rs`).
+    claude: Option<Option<u64>>,
 }
 
 enum Phase {
@@ -220,9 +222,6 @@ pub fn on_monitor(rect: &Rect, monitors: &[crate::snip::capture::Monitor]) -> Op
 /// **What to record was chosen** (`snip.rs`, letting go on the overlay):
 /// the recording starts.
 pub fn begin(app: &AppHandle, rect: Rect, kind: Kind, monitors: Vec<crate::snip::capture::Monitor>, conversation: Option<u64>, origin: crate::snip::Origin) {
-    if !matches!(*phase(), Phase::Idle) {
-        return;
-    }
     let Some((i, x, y, width, height)) = on_monitor(&rect, &monitors) else {
         crate::notices::alert::recording_failed(app, "That isn't on a screen Yap can record");
         return;
@@ -230,18 +229,46 @@ pub fn begin(app: &AppHandle, rect: Rect, kind: Kind, monitors: Vec<crate::snip:
     let m = &monitors[i];
     let target = capture::Target::Monitor { handle: m.handle, x, y, width, height, hdr: m.hdr, white_nits: m.white_nits };
     let screen_rect = Rect::new(m.x + x as i32, m.y + y as i32, width as i32, height as i32);
-    let id = new_id();
-    if let Err(e) = std::fs::create_dir_all(dir()) {
-        crate::notices::alert::recording_failed(app, &format!("Yap couldn't make its recordings folder ({e})"));
-        return;
+    let how = How { conversation, origin, kind, claude: None, border: Some(screen_rect) };
+    if let Err(e) = run_recording(app, target, how) {
+        crate::notices::alert::recording_failed(app, &e);
     }
-    let Some(video) = video_path(&id) else { return };
+}
+
+/// **Claude records an allowed app's window** (`computer/record.rs`,
+/// `start_recording`): the window by its handle, wherever it goes, for chat
+/// `conversation`; stopped by `stop_recording` (or the person's ■, or the
+/// limit), its frames for Claude ([`stop_for_claude`]), never into the box.
+pub fn begin_for_claude(app: &AppHandle, hwnd: isize, hdr: bool, white_nits: f32, conversation: Option<u64>) -> Result<String, String> {
+    let how = How { conversation, origin: crate::snip::Origin::Chat, kind: Kind::Window, claude: Some(conversation), border: None };
+    run_recording(app, capture::Target::Window { hwnd, hdr, white_nits }, how)
+}
+
+/// How a recording was started, and what it's for.
+struct How {
+    conversation: Option<u64>,
+    origin: crate::snip::Origin,
+    kind: Kind,
+    /// Claude's (`computer/record.rs`), for its chat: its frames go back to
+    /// Claude, never into the box.
+    claude: Option<Option<u64>>,
+    /// The border round what's recorded (the person's box).
+    border: Option<Rect>,
+}
+
+fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<String, String> {
+    if !matches!(*phase(), Phase::Idle) {
+        return Err("A recording is under way already".into());
+    }
+    let id = new_id();
+    std::fs::create_dir_all(dir()).map_err(|e| format!("Yap couldn't make its recordings folder ({e})"))?;
+    let video = video_path(&id).ok_or("no id")?;
     let (tx, rx) = mpsc::channel::<capture::Sample>();
     let frames_for = id.clone();
-    let collector = std::thread::Builder::new().name("record-frames".into()).spawn(move || collect(&frames_for, rx));
-    let Ok(collector) = collector else { return };
+    let collector = std::thread::Builder::new().name("record-frames".into()).spawn(move || collect(&frames_for, rx)).map_err(|e| e.to_string())?;
     #[cfg(debug_assertions)]
     let started = if crate::snip::faking() {
+        let _ = &target;
         Ok(capture::start_fake(video.clone(), FIXTURE, 1_000, tx))
     } else {
         capture::start(target, video.clone(), LIMIT, tx)
@@ -254,24 +281,34 @@ pub fn begin(app: &AppHandle, rect: Rect, kind: Kind, monitors: Vec<crate::snip:
             tracing::warn!("recording: couldn't start ({e})");
             let _ = collector.join().map(|frames| crate::snip::images::delete(&frames.iter().map(|f| f.id.clone()).collect::<Vec<_>>()));
             let _ = std::fs::remove_file(&video);
-            crate::notices::alert::recording_failed(app, &e);
-            return;
+            return Err(e);
         }
     };
     let since = unix_ms();
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-    *phase() = Phase::Recording(Box::new(Active { id, generation, running, collector, since, conversation, origin, kind }));
+    let kind = how.kind;
+    *phase() = Phase::Recording(Box::new(Active {
+        id: id.clone(),
+        generation,
+        running,
+        collector,
+        since,
+        conversation: how.conversation,
+        origin: how.origin,
+        kind,
+        claude: how.claude,
+    }));
     // The border round what's recorded, just outside it (it's never in the video).
-    if !crate::snip::faking() {
+    if let Some(r) = how.border.filter(|_| !crate::snip::faking()) {
         let w = crate::computer::indicator::border::WIDTH;
-        crate::computer::indicator::border::show(Rect::new(screen_rect.x - w, screen_rect.y - w, screen_rect.w + 2 * w, screen_rect.h + 2 * w));
+        crate::computer::indicator::border::show(Rect::new(r.x - w, r.y - w, r.w + 2 * w, r.h + 2 * w));
     }
     let hotkey = crate::config::load().record_hotkey;
     // The bar's line is never in the video (Yap's other windows are, as you see them).
     crate::calls::capture::for_recording(app, true);
     crate::bar::set_recording(app, Some(crate::bar::RecordingLine { since, hotkey }));
     tell(app);
-    tracing::info!(w = width, h = height, kind = ?kind, "recording: recording");
+    tracing::info!(kind = ?kind, claude = how.claude.is_some(), "recording: recording");
     // Ended by itself (the limit, the capture failing): stopped as if asked.
     let watch = app.clone();
     let _ = std::thread::Builder::new().name("record-watch".into()).spawn(move || loop {
@@ -285,6 +322,37 @@ pub fn begin(app: &AppHandle, rect: Rect, kind: Kind, monitors: Vec<crate::snip:
             return;
         }
     });
+    Ok(id)
+}
+
+/// A recording Claude started, finished: its details and frames, waiting
+/// for its `stop_recording` (it may have been stopped by the person's ■ or
+/// the limit first).
+#[derive(Debug, Clone)]
+pub struct Done {
+    pub meta: Meta,
+    pub frames: Vec<ChatImage>,
+    pub conversation: Option<u64>,
+}
+
+static PARKED: Mutex<Option<Done>> = Mutex::new(None);
+
+/// **Claude's `stop_recording`**: its recording stopped (if it's still
+/// going) and handed back — or why there's none.
+pub fn stop_for_claude(app: &AppHandle, conversation: Option<u64>) -> Result<Done, String> {
+    let running = matches!(&*phase(), Phase::Recording(a) if a.claude == Some(conversation));
+    if running {
+        stop(app);
+    }
+    let mut parked = PARKED.lock().unwrap_or_else(|p| p.into_inner());
+    match parked.take() {
+        Some(d) if d.conversation == conversation => Ok(d),
+        Some(other) => {
+            *parked = Some(other);
+            Err("No recording of yours is under way in this chat: call start_recording first".into())
+        }
+        None => Err("No recording is under way: call start_recording first".into()),
+    }
 }
 
 /// The frames a model sees: each picture that changed kept as a chat
@@ -502,6 +570,11 @@ pub fn stop(app: &AppHandle) {
     *phase() = Phase::Idle;
     tell(app);
     match result {
+        Ok(meta) if active.claude.is_some() => {
+            // Claude's: back to it with its stop_recording, never into the box.
+            tracing::info!(ms = meta.duration_ms, frames = meta.frames.len(), bytes = meta.bytes, "recording: Claude's, kept for it");
+            *PARKED.lock().unwrap_or_else(|p| p.into_inner()) = Some(Done { meta, frames: images, conversation: active.claude.flatten() });
+        }
         Ok(meta) => {
             tracing::info!(ms = meta.duration_ms, frames = meta.frames.len(), bytes = meta.bytes, "recording: into Chat");
             crate::snip::hand_to_chat(app, images, active.conversation, active.origin, None);

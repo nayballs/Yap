@@ -42,6 +42,9 @@ The plan and its phases are in the private repo
 - Built: `read_window`, `click_element`, `set_value`, `toggle_element`,
   `select_element` ([below](#elements-instead-of-pixels)).
 
+**Phase 6, recording a window (2026-12-12, beyond the desktop app)**:
+- Built: `start_recording`, `stop_recording` ([below](#recording-a-window)).
+
 ## Modules (`desktop/src-tauri/src/`)
 
 - `computer.rs` — the area:
@@ -103,6 +106,9 @@ The plan and its phases are in the private repo
   with the turn.
 - `computer/teach/tooltip.rs` — the tooltip: a native, never-focused window
   beside the anchor with a ring on the spot, kept out of every capture.
+- `computer/record.rs` — `start_recording` / `stop_recording`: an allowed
+  app's window recorded while Claude acts, its stills back as the next step's
+  pictures (recording.rs's capture and frames).
 - `computer/elements.rs` — elements instead of pixels: `read_window`'s lines
   and refs (kept in the chat's session until the next read), and an element
   acted on through the same checks.
@@ -459,6 +465,27 @@ so screenshots and clicks stay the way there.
     so read it again.
   - The bar's line says what it does, as for any action; one chat at a
     time.
+
+## Recording a window
+
+The maintainer (12 Dec 2026), after Claude built a WoW addon's welcome flow in a
+Code chat and could only see it a screenshot at a time: "a tool for Claude to do
+this itself". `start_recording {app?}` records an allowed app's own window by its
+handle (`recording::begin_for_claude`, `capture::Target::Window`: wherever it
+goes, nothing over it, no other app) at any tier, since it's seeing as a screenshot
+is: the app named (`open::which`), else the allowed one in front, else the only one
+allowed; the window found on computer use's own desktop (`shot::desk`, a test
+run's stand-in). Claude acts with the other tools meanwhile; `stop_recording`
+stops it and hands back up to 12 stills spread over it (the first and the last)
+as the next step's pictures, each captioned with its moment, and an index of every
+frame kept with its file (a Code chat's own `code-shots/` folder) and the MP4's
+path (`recording::code_line`). The frames are chat screenshots naming the
+recording (`Run.images`): shown with the question in a plain chat, where the page
+draws them as the video, in a Code chat's steps (`claude_live/eyes.rs`). The person
+sees "● Recording 0:12 ■" on the Yap bar, as for their own; their ■ or shortcut
+stops it and Claude's `stop_recording` still gets what was recorded (`recording::
+Done`, parked). One recording at a time, theirs or Claude's; 15 minutes at most.
+[recording.md](./recording.md) has the capture, the encoder and the frames.
 
 ## From any app: the Voice Assistant
 

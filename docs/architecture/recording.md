@@ -6,8 +6,11 @@ stills of it — one each time the picture changed, named by when it was
 (2026-12-12). The maintainer asked for it while building a WoW addon in a
 Code chat: "be able to record so it can see the whole tutorial layout", by
 a shortcut or Chat's + menu, "the same concept as snip", and "a tool for
-Claude to do this itself and for me to do this". This page is the person's
-recording; Claude's own recording tool is its own change.
+Claude to do this itself and for me to do this". The person's recording is
+below; Claude's own (`start_recording` / `stop_recording`, an allowed app's
+window) is in [computer-use.md](./computer-use.md#recording-a-window) and
+shares this capture, encoder and frames (`recording::begin_for_claude`,
+`stop_for_claude`: its frames back to Claude, never into the box).
 
 Snip to Chat, whose overlay and capture this reuses, is [snip.md](./snip.md);
 Chat is [chat-and-assistant.md](./chat-and-assistant.md); a Code chat's
