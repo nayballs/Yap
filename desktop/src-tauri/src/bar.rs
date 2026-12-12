@@ -1415,6 +1415,8 @@ pub fn set_snips(app: &AppHandle, n: usize) {
 pub struct RecordingLine {
     pub since: u64,
     pub hotkey: String,
+    /// What's said is being transcribed too (🎙).
+    pub voice: bool,
 }
 
 /// **The screen is being recorded** (`Some`) or not (`recording.rs`):

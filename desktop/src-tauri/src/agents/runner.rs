@@ -543,7 +543,8 @@ fn shots_for(conversation: Option<u64>, ids: &[String]) -> Shots {
         let meta = crate::recording::meta(rec);
         let duration = meta.as_ref().map(|m| m.duration_ms).unwrap_or_else(|| frames.last().map(|k| k.t_ms).unwrap_or(0));
         let video = crate::recording::video_path(rec).filter(|p| p.exists());
-        lines.push(crate::recording::code_line(duration, video.as_deref(), &timed, pictured));
+        let said = meta.map(|m| m.said).unwrap_or_default();
+        lines.push(crate::recording::code_line(duration, video.as_deref(), &timed, pictured, &said));
     }
     let line = (!lines.is_empty()).then(|| lines.join("\n\n"));
     Shots { pictures: made.into_iter().map(|(_, i)| i).collect(), lost, files: line }

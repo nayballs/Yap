@@ -462,6 +462,13 @@ pub fn record_key_down() -> bool {
     FIXED[RECORD].active.load(Ordering::Relaxed) || MORE_BINDINGS[RECORD].iter().any(|b| b.active.load(Ordering::Relaxed))
 }
 
+/// **The Voice Assistant's shortcut is down** (its press stopped a
+/// recording to ask about it: `recording.rs`, the same wait as
+/// [`record_key_down`]).
+pub fn assistant_key_down() -> bool {
+    FIXED[ASSISTANT].active.load(Ordering::Relaxed) || MORE_BINDINGS[ASSISTANT].iter().any(|b| b.active.load(Ordering::Relaxed))
+}
+
 pub fn is_held(vk: u32) -> bool {
     vk < 256 && HELD[(vk / 64) as usize].load(Ordering::Relaxed) & (1u64 << (vk % 64)) != 0
 }

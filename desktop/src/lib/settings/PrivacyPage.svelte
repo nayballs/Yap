@@ -674,6 +674,14 @@
   >
     <Select bind:value={cfg.recordingDays} options={KEEP_SHOTS} ariaLabel="Keep recordings" onchange={() => setTimeout(loadRecs, 1500)} />
   </Row>
+  <Row setting="recordings-voice">
+    <Toggle
+      bind:checked={cfg.recordingVoice}
+      label="Transcribe what I say while recording"
+      desc="Your words go with the recording, each at its moment, so Claude knows what you meant"
+      hint="The microphone listens while the screen records (🎙 on the Yap bar) and Yap transcribes it on this PC. Only the words are kept, never the audio. While you dictate or ask the Voice Assistant, it doesn't listen."
+    />
+  </Row>
   <Row
     label="Where recordings go"
     desc={recs?.folder || "In Yap's own folder on this PC"}

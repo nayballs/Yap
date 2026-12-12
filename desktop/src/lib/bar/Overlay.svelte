@@ -502,6 +502,10 @@
       <!-- The screen being recorded (recording.rs): its clock, the shortcut that stops it, ■. -->
       <div class="computerline recordline" data-region="recording" data-testid="bar-recording" role="status" transition:fade={{ duration: motionMs(140) }}>
         <span class="cdot" aria-hidden="true"></span><strong>Recording</strong><span class="rclock" data-testid="bar-recording-clock">{recordClock}</span>
+        {#if bar.recording.voice}
+          <!-- What's said is transcribed too (recording/voice.rs). -->
+          <span class="rmic" title="What you say is transcribed with it" data-testid="bar-recording-voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg></span>
+        {/if}
         {#if keys(bar.recording.hotkey)}<span class="cesc">{keys(bar.recording.hotkey)} to stop</span>{/if}
         <button type="button" class="rstop" aria-label="Stop recording" title="Stop recording" data-testid="bar-record-stop" onclick={stopRecording}><span aria-hidden="true"></span></button>
       </div>
@@ -866,6 +870,15 @@
   .rclock {
     font-variant-numeric: tabular-nums;
     color: var(--bar-text-soft);
+  }
+  .rmic {
+    display: inline-grid;
+    place-items: center;
+    color: var(--bar-text-soft);
+  }
+  .rmic svg {
+    width: 13px;
+    height: 13px;
   }
   .rstop {
     display: inline-grid;

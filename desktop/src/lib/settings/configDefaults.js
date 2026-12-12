@@ -74,6 +74,7 @@ export const FIELD_DEFAULTS = {
   recordHotkey: 'kb:alt+win+86',
   recordingDays: 30,
   recordingDir: '',
+  recordingVoice: true,
   snipVoice: true,
   // …then listen for the question; every snip to Chat on the clipboard too.
   snipListen: true,

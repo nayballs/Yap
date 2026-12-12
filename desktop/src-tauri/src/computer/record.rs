@@ -152,7 +152,7 @@ pub async fn stop(_args: &Value, ctx: &Ctx<'_>) -> Run {
         return failed("Yap couldn't read the recording's frames.", "Couldn't read the recording").into();
     };
     let video = crate::recording::video_path(&meta.id).filter(|p| p.exists());
-    let index = crate::recording::code_line(meta.duration_ms, video.as_deref(), &timed, looks.len());
+    let index = crate::recording::code_line(meta.duration_ms, video.as_deref(), &timed, looks.len(), &meta.said);
     let result = json!({
         "success": true,
         "data": {

@@ -33,6 +33,7 @@ pub mod capture;
 pub mod dump;
 pub mod encode;
 pub mod frames;
+pub mod voice;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -146,6 +147,9 @@ pub struct Meta {
     /// The video's own file, when it went to a folder Settings named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video: Option<String>,
+    /// What the person said while recording, on the frames' clock.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub said: Vec<voice::Said>,
 }
 
 /// Recording `id`'s details, if it's kept.
@@ -172,6 +176,8 @@ struct Active {
     kind: Kind,
     /// Claude's, for this chat (`computer/record.rs`).
     claude: Option<Option<u64>>,
+    /// What you say while recording (`recording/voice.rs`), the person's only.
+    voice: Option<voice::Narration>,
 }
 
 enum Phase {
@@ -228,6 +234,34 @@ pub fn start(app: &AppHandle, origin: crate::snip::Origin) {
     }
     // (The overlay up already: Snip's own toggle cancels it.)
     crate::snip::start_for(app, origin, true);
+}
+
+/// The assistant's press that stopped a recording: its release is ours too.
+static ASK_PRESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// **The Voice Assistant's shortcut while you record** (the hook's, or a
+/// Yap window's in-page one): its press stops the recording and, once it's
+/// in Chat's box, a question about it is listened for straight away
+/// (`pipeline::listen_after_snip`: the next press of the key sends it) — the
+/// recording and the question as one message. `true`: taken here (its
+/// release too), so the assistant doesn't start a question of its own.
+/// Claude's recording never takes it.
+pub fn assistant_key(app: &AppHandle, pressed: bool) -> bool {
+    if !pressed {
+        return ASK_PRESS.swap(false, Ordering::SeqCst);
+    }
+    let yours = matches!(&*phase(), Phase::Recording(a) if a.claude.is_none());
+    if !yours {
+        return false;
+    }
+    ASK_PRESS.store(true, Ordering::SeqCst);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        stop(&app);
+        let listening = crate::dictation::pipeline::listen_after_snip(&app);
+        tracing::info!(listening, "recording: stopped by the assistant's shortcut; its question listened for");
+    });
+    true
 }
 
 /// The video's box on its monitor: the monitor holding the middle of `rect`
@@ -322,6 +356,9 @@ fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<S
     let since = unix_ms();
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let kind = how.kind;
+    // What the person says while recording, on the frames' clock (never Claude's recording).
+    let narration = if how.claude.is_none() { voice::start(app, std::time::Instant::now()) } else { None };
+    let listening = narration.as_ref().is_some_and(|n| n.listening);
     *phase() = Phase::Recording(Box::new(Active {
         id: id.clone(),
         generation,
@@ -332,6 +369,7 @@ fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<S
         origin: how.origin,
         kind,
         claude: how.claude,
+        voice: narration,
     }));
     // The border round what's recorded, just outside it (it's never in the video).
     if let Some(r) = how.border.filter(|_| !crate::snip::faking()) {
@@ -341,9 +379,9 @@ fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<S
     let hotkey = crate::config::load().record_hotkey;
     // The bar's line is never in the video (Yap's other windows are, as you see them).
     crate::calls::capture::for_recording(app, true);
-    crate::bar::set_recording(app, Some(crate::bar::RecordingLine { since, hotkey }));
+    crate::bar::set_recording(app, Some(crate::bar::RecordingLine { since, hotkey, voice: listening }));
     tell(app);
-    tracing::info!(kind = ?kind, claude = how.claude.is_some(), "recording: recording");
+    tracing::info!(kind = ?kind, claude = how.claude.is_some(), voice = listening, "recording: recording");
     // Ended by itself (the limit, the capture failing): stopped as if asked.
     let watch = app.clone();
     let _ = std::thread::Builder::new().name("record-watch".into()).spawn(move || loop {
@@ -426,10 +464,12 @@ fn collect(id: &str, rx: mpsc::Receiver<capture::Sample>) -> Vec<ChatImage> {
     kept
 }
 
-/// Wait (a moment at most) until the record shortcut's keys are up.
+/// Wait (a moment at most) until the record shortcut's keys — and the
+/// assistant's, when its press stopped the recording — are up.
 fn wait_for_release() {
     let deadline = std::time::Instant::now() + Duration::from_millis(1_500);
-    while crate::dictation::input_hook::record_key_down() && std::time::Instant::now() < deadline {
+    let down = || crate::dictation::input_hook::record_key_down() || crate::dictation::input_hook::assistant_key_down();
+    while down() && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(15));
     }
 }
@@ -525,6 +565,12 @@ pub fn model_note(duration_ms: u64, picked: &[frames::Kept], kept: usize) -> Str
     )
 }
 
+/// What a model is told the person said while recording. Pure.
+pub fn said_note(said: &[voice::Said]) -> String {
+    let lines: Vec<String> = said.iter().map(|s| format!("{} \u{201c}{}\u{201d}", frames::stamp(s.t_ms), s.text)).collect();
+    format!("While recording, the user said (on the frames' clock): {}.", lines.join("; "))
+}
+
 /// **A question's screenshots for a plain chat's model**: each recording's
 /// frames cut to [`MODEL_FRAMES`] (and to what's left of `room`, the
 /// provider's pictures a request), and the line telling it what they are.
@@ -539,8 +585,12 @@ pub fn for_model(ids: &[String], room: usize) -> (Vec<String>, Option<String>) {
     let mut notes = Vec::new();
     for (rec, list) in &recs {
         let picked = frames::pick_for_model(list, each);
-        let duration = meta(rec).map(|m| m.duration_ms).unwrap_or_else(|| list.last().map(|k| k.t_ms).unwrap_or(0));
+        let m = meta(rec);
+        let duration = m.as_ref().map(|m| m.duration_ms).unwrap_or_else(|| list.last().map(|k| k.t_ms).unwrap_or(0));
         notes.push(model_note(duration, &picked, list.len()));
+        if let Some(said) = m.map(|m| m.said).filter(|s| !s.is_empty()) {
+            notes.push(said_note(&said));
+        }
         out.extend(picked.into_iter().map(|k| k.file));
     }
     (out, Some(notes.join(" ")))
@@ -549,14 +599,18 @@ pub fn for_model(ids: &[String], room: usize) -> (Vec<String>, Option<String>) {
 /// **What a Code chat's Claude Code is told of a recording** (its frames
 /// as files `files`, in order, with their moments): the video's own file,
 /// and an index of the frames — which ones came as pictures too. Pure.
-pub fn code_line(duration_ms: u64, video: Option<&std::path::Path>, files: &[(std::path::PathBuf, u64)], pictured: usize) -> String {
+pub fn code_line(duration_ms: u64, video: Option<&std::path::Path>, files: &[(std::path::PathBuf, u64)], pictured: usize, said: &[voice::Said]) -> String {
     let kept: Vec<frames::Kept> = files.iter().map(|(p, t)| frames::Kept { t_ms: *t, file: p.display().to_string(), width: 0, height: 0 }).collect();
     let video = video.map(|v| v.display().to_string()).unwrap_or_else(|| "(not on this PC any more)".into());
     let mut out = frames::index_text(&kept, duration_ms, &video);
     if pictured > 0 {
         out.push_str(&format!(
-            "{pictured} of these frames came with this message as pictures, spread over the recording; read any other by its file, or the video with a tool such as ffmpeg."
+            "{pictured} of these frames came with this message as pictures, spread over the recording; read any other by its file, or the video with a tool such as ffmpeg.\n"
         ));
+    }
+    if !said.is_empty() {
+        out.push_str("What the user said while recording, on the same clock:\n");
+        out.push_str(&voice::lines_text(said));
     }
     format!("({})", out.trim_end())
 }
@@ -580,6 +634,8 @@ pub fn stop(app: &AppHandle) {
     tell(app);
     let finished = active.running.stop();
     crate::calls::capture::for_recording(app, false);
+    // What was said: the last stretch transcribed now.
+    let said = active.voice.map(voice::Narration::finish).unwrap_or_default();
     let images = active.collector.join().unwrap_or_default();
     let ids: Vec<String> = images.iter().map(|i| i.id.clone()).collect();
     let result = finished.and_then(|f| {
@@ -603,6 +659,7 @@ pub fn stop(app: &AppHandle) {
             frames: images.iter().map(|i| FrameRef { image: i.id.clone(), t_ms: i.at_ms.unwrap_or(0) }).collect(),
             created_ms: unix_ms(),
             video: (f.video.parent() != Some(dir().as_path())).then(|| f.video.display().to_string()),
+            said,
         };
         let path = meta_path(&active.id).ok_or("no id")?;
         let text = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
@@ -833,6 +890,17 @@ pub fn recording_meta(id: String) -> Option<Meta> {
     meta(&id)
 }
 
+/// Test mode only: what the next recording "hears" said (`voice.rs`).
+#[cfg(debug_assertions)]
+#[tauri::command]
+pub fn e2e_recording_said(lines: Vec<voice::Said>) -> Result<(), String> {
+    if !crate::shell::e2e::active() {
+        return Err("test mode only".into());
+    }
+    voice::stage(lines);
+    Ok(())
+}
+
 /// Settings' "Screen recordings": where new ones go (and whether it's a
 /// folder of the person's own), how many there are, their size.
 #[tauri::command]
@@ -982,11 +1050,15 @@ mod tests {
         );
         assert!(model_note(42_000, &picked, 30).contains("(2 of the 30 it kept, spread over it)"));
         let files = vec![(std::path::PathBuf::from("C:/x/shot-1.png"), 0), (std::path::PathBuf::from("C:/x/shot-2.png"), 3_500)];
-        let line = code_line(42_000, Some(std::path::Path::new("C:/v/rec.mp4")), &files, 2);
+        let line = code_line(42_000, Some(std::path::Path::new("C:/v/rec.mp4")), &files, 2, &[]);
         assert!(line.starts_with("(Screen recording, 0:42.0 long: 2 frames kept"));
         assert!(line.contains("0:03.5  C:/x/shot-2.png"));
         assert!(line.contains("Video (MP4): C:/v/rec.mp4"));
         assert!(line.ends_with("or the video with a tool such as ffmpeg.)"));
+        let said = vec![voice::Said { t_ms: 3_200, text: "the bag isn't coming in nicely".into() }];
+        let with = code_line(42_000, None, &files, 0, &said);
+        assert!(with.ends_with("What the user said while recording, on the same clock:\n0:03.2  the bag isn't coming in nicely)"), "{with}");
+        assert_eq!(said_note(&said), "While recording, the user said (on the frames' clock): 0:03.2 \u{201c}the bag isn't coming in nicely\u{201d}.");
     }
 
     #[test]
