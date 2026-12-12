@@ -71,6 +71,7 @@ export const FIELD_DEFAULTS = {
   tripleTapMeeting: false,
   // Snip to Chat (snip.rs): its shortcut, saying "snip", keeping screenshots.
   snipHotkey: 'kb:alt+win+83',
+  recordHotkey: 'kb:alt+win+86',
   snipVoice: true,
   // …then listen for the question; every snip to Chat on the clipboard too.
   snipListen: true,

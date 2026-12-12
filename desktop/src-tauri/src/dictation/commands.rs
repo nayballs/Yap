@@ -127,6 +127,13 @@ pub fn configure_snip_hotkey(spec: String) {
     let _ = crate::dictation::input_hook::configure_snip(&spec);
 }
 
+/// Live-apply the record shortcut (`recording.rs`; paused while Settings
+/// picks a key, as for the others).
+#[tauri::command]
+pub fn configure_record_hotkey(spec: String) {
+    let _ = crate::dictation::input_hook::configure_record(&spec);
+}
+
 /// Live-apply the Paste last transcript shortcut (`pasting/last.rs`; paused
 /// while Settings picks a key, as for the others).
 #[tauri::command]

@@ -410,6 +410,13 @@ pub struct YapConfig {
     /// shares a key with the other shortcuts (`input_hook::clashes`).
     #[serde(default = "default_snip_hotkey")]
     pub snip_hotkey: String,
+    /// **Record the screen into Chat** (Settings → Shortcuts,
+    /// `recording.rs`): choose a box, a window or a screen, record, press it
+    /// again to stop. Default Win+Alt+V ("V for video"; Win+Alt+R is the
+    /// Xbox Game Bar's); empty = unbound. Never shares a key with the other
+    /// shortcuts (`input_hook::clashes`).
+    #[serde(default = "default_record_hotkey")]
+    pub record_hotkey: String,
     /// "Say 'snip' to take a screenshot": a dictation or Voice Assistant
     /// question that's only "snip" ("snip it", "take a screenshot"…) takes
     /// one instead of being pasted or asked (`snip::is_snip_phrase`). On by
@@ -1575,6 +1582,10 @@ fn default_snip_hotkey() -> String {
     // Win+Alt+S (VK 'S' = 83): "S for snip", beside Win+Alt+M.
     "kb:alt+win+83".into()
 }
+fn default_record_hotkey() -> String {
+    // Win+Alt+V (VK 'V' = 86): "V for video", beside Win+Alt+S.
+    "kb:alt+win+86".into()
+}
 fn default_chat_image_days() -> u32 {
     crate::snip::images::KEEP_DEFAULT
 }
@@ -1668,6 +1679,7 @@ impl Default for YapConfig {
             triple_tap_meeting: false,
             as_said_offer: false,
             snip_hotkey: default_snip_hotkey(),
+            record_hotkey: default_record_hotkey(),
             snip_voice: true,
             snip_listen: true,
             snip_copy: true,

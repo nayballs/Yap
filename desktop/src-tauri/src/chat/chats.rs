@@ -265,6 +265,13 @@ pub struct ChatImage {
     /// model that can't read images: the picture itself never went.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub as_text: bool,
+    /// A frame of a screen recording (`recording.rs`): the recording's id
+    /// (`rec_<16 hex>`, its video in `chat-videos/`) — a page draws its
+    /// frames as the one video — and when in it the frame was (ms).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_ms: Option<u64>,
 }
 
 /// **The screen the model looked at** (`look_at_screen`), kept with the

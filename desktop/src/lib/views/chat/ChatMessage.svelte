@@ -29,6 +29,7 @@
   import { closePartial, settle } from '../../core/streaming.js';
   import { menuKey, openContextMenu } from '../../ui/contextMenu.svelte.js';
   import { removedLine, sizeLine, imageItems, splitScreenText, sentPlaced, shown } from './chatImages.js';
+  import { groupShots, videoSrc, clock as recClock, lengthOf } from './recordings.svelte.js';
   import { splitElements } from '../../core/selectedElements.js';
   import { copyText } from '../../core/itemMenus.js';
   import ElementChip from './ElementChip.svelte';
@@ -137,6 +138,8 @@
   // Their pictures, each in its chip's card (in order), never a screenshot of the question's own.
   const elPics = $derived((m.images || []).filter((i) => i.source === 'element'));
   const shotList = $derived((m.images || []).filter((i) => i.source !== 'element'));
+  // A screen recording's frames as its one video (recording.rs), the rest as screenshots.
+  const shotItems = $derived(groupShots(shotList));
   const said = $derived(m.role === 'user' ? splitScreenText(picks.text) : { question: m.text, screenText: null });
 
   // A question's own words, a quoted passage or the text read from its
@@ -264,11 +267,29 @@
            screenshot frame (chatImages.js `sentPlaced`); one past "Keep chat
            screenshots" says so in its place. -->
       <div class="shots" role="group" aria-label="Screenshots">
-        {#each shotList as img (img.id)}
+        {#each shotItems as item (item.kind + item.id)}
+          {#if item.kind === 'recording'}
+            <!-- A screen recording (recording.rs): it plays here, its first frame the poster; its length and
+                 how many frames the model had under it. Every frame gone: said in its place. -->
+            {@const live = item.frames.filter((f) => !f.gone)}
+            {#if !live.length}
+              <span class="shot gone" data-testid="chat-shot-gone">{removedLine(keepDays)}</span>
+            {:else}
+              {@const p = sentPlaced(live[0], screenPixels.ratio, room, false)}
+              <figure class="recording" data-testid="chat-recording">
+                <div class="shotframe recframe" style:width="{p.frame.w}px" style:aspect-ratio="{p.frame.w} / {p.frame.h}">
+                  <!-- svelte-ignore a11y_media_has_caption -->
+                  <video src={videoSrc(item.id)} poster={p.src} controls preload="metadata" playsinline data-testid="chat-recording-video"></video>
+                </div>
+                <figcaption class="reccap">Screen recording · {recClock(lengthOf(item.id, item.frames))} · {live.length} {live.length === 1 ? 'frame' : 'frames'}</figcaption>
+              </figure>
+            {/if}
+          {:else}
+          {@const img = item.img}
           {#if img.gone}
             <span class="shot gone" data-testid="chat-shot-gone">{removedLine(keepDays)}</span>
           {:else}
-            {@const p = sentPlaced(img, screenPixels.ratio, room, shotList.length > 1)}
+            {@const p = sentPlaced(img, screenPixels.ratio, room, shotItems.length > 1)}
             <div class="shotframe" class:astext={img.asText} style:width="{p.frame.w}px" style:aspect-ratio="{p.frame.w} / {p.frame.h}">
               <button
                 type="button"
@@ -292,6 +313,7 @@
               </button>
               {#if img.asText}<span class="astextnote">Sent as text</span>{/if}
             </div>
+          {/if}
           {/if}
         {/each}
       </div>
@@ -1095,6 +1117,26 @@
     align-items: flex-end;
     gap: 6px;
     max-width: 100%;
+  }
+  /* A screen recording: its player in the screenshot frame, a quiet line under it. */
+  .recording {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    margin: 0;
+  }
+  .recframe video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: #000;
+  }
+  .reccap {
+    color: var(--yap-muted);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
   }
   /* The picture's button fills its frame (app.css .shotframe). */
   .shot {

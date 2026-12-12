@@ -454,6 +454,8 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
   let viewing = $state(null);
   // The snip shortcut, for the + menu's "Take a screenshot".
   let snipHotkey = $state('');
+  // The record shortcut (recording.rs), for the + menu's row.
+  let recordHotkey = $state('');
   // Files are being dragged over the window (a drop lands in the box).
   let dragging = $state(false);
   // The box's tiles: its screenshots, not a picked element's picture (its chip shows it: pickedElements).
@@ -969,6 +971,7 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
       const c = await invoke('get_config');
       if (Number.isFinite(c?.chatImageDays)) keepDays = c.chatImageDays;
       snipHotkey = c?.snipHotkey || '';
+      recordHotkey = c?.recordHotkey || '';
       speakReplies = !!c?.speakReplies;
       voiceVolume = Number.isFinite(Number(c?.ttsVolume)) ? Number(c.ttsVolume) : 0.5;
       speakWhen = c?.speakWhen || 'voice';
@@ -2769,6 +2772,7 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
     get viewing() { return viewing; },
     set viewing(v) { viewing = v; },
     get snipHotkey() { return snipHotkey; },
+    get recordHotkey() { return recordHotkey; },
     get dragging() { return dragging; },
     get files() { return files; },
     get readingFiles() { return reading; },

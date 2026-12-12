@@ -200,6 +200,20 @@ pub fn stored(id: &str) -> Option<crate::chat::chats::ChatImage> {
     use std::io::Read;
     std::fs::File::open(&p).ok()?.read_exact(&mut head).ok()?;
     let (w, h) = png_size(&head)?;
+    // A screen recording's frame says so, and which recording and when
+    // (recording.rs), wherever it's read back from.
+    if let Some((video, at_ms)) = crate::recording::frame_of(id) {
+        return Some(crate::chat::chats::ChatImage {
+            id: id.to_string(),
+            w,
+            h,
+            bytes,
+            source: "recording".into(),
+            video: Some(video),
+            at_ms: Some(at_ms),
+            ..Default::default()
+        });
+    }
     Some(crate::chat::chats::ChatImage { id: id.to_string(), w, h, bytes, source: "snip".into(), ..Default::default() })
 }
 
@@ -295,8 +309,10 @@ pub fn sweep(keep_days: u32) -> usize {
     if gone > 0 {
         tracing::info!(images = gone, keep_days, "snip: old chat screenshots removed");
     }
-    // A Code chat's copies of them as files go with them (agents/shots.rs).
+    // A Code chat's copies of them as files go with them (agents/shots.rs),
+    // and a screen recording once none of its frames is left (recording.rs).
     crate::agents::shots::sweep();
+    crate::recording::sweep();
     gone
 }
 

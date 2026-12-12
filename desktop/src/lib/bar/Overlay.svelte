@@ -100,6 +100,8 @@
     overYap: false,
     // Computer use driving the PC (computer/indicator.rs): its latest action's summary, or null.
     computer: null,
+    // The screen being recorded (recording.rs): { since (unix ms), hotkey }, or null.
+    recording: null,
     // The snips waiting to go to Chat (snip/tray.rs): [{ id, w, h }] in order.
     snips: [],
   });
@@ -310,6 +312,20 @@
     }
   }
   const dictate = () => act('dictate');
+  // "● Recording 0:12 ■" (recording.rs): its clock, ticking only while it shows.
+  let clockNow = $state(Date.now());
+  $effect(() => {
+    if (!bar.recording) return;
+    clockNow = Date.now();
+    const t = setInterval(() => (clockNow = Date.now()), 500);
+    return () => clearInterval(t);
+  });
+  const recordClock = $derived.by(() => {
+    if (!bar.recording) return '';
+    const secs = Math.max(0, Math.floor((clockNow - bar.recording.since) / 1000));
+    return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  });
+  const stopRecording = () => act('record-stop');
   // "1 agent working" (Yap Code): Chat on the newest one's chat and its tab. "Claude is working": a Code chat
   // at work on the person's own words — the chat's own session, never called an agent (core/working.js).
   const openAgents = () => act('agents');
@@ -480,6 +496,14 @@
            Esc, or the person's own mouse or keys, stop it (computer/watch.rs). -->
       <div class="computerline" data-testid="bar-computer" role="status" aria-live="polite" transition:fade={{ duration: motionMs(140) }}>
         <span class="cdot" aria-hidden="true"></span><strong>Yap is using your PC</strong><span class="cdoing">{bar.computer}</span><span class="cesc">Esc to stop</span>
+      </div>
+    {/if}
+    {#if bar.recording}
+      <!-- The screen being recorded (recording.rs): its clock, the shortcut that stops it, ■. -->
+      <div class="computerline recordline" data-region="recording" data-testid="bar-recording" role="status" transition:fade={{ duration: motionMs(140) }}>
+        <span class="cdot" aria-hidden="true"></span><strong>Recording</strong><span class="rclock" data-testid="bar-recording-clock">{recordClock}</span>
+        {#if keys(bar.recording.hotkey)}<span class="cesc">{keys(bar.recording.hotkey)} to stop</span>{/if}
+        <button type="button" class="rstop" aria-label="Stop recording" title="Stop recording" data-testid="bar-record-stop" onclick={stopRecording}><span aria-hidden="true"></span></button>
       </div>
     {/if}
     {#if agentsLine}
@@ -834,6 +858,34 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
+    background: var(--bar-recording);
+  }
+  .recordline {
+    padding-right: 4px;
+  }
+  .rclock {
+    font-variant-numeric: tabular-nums;
+    color: var(--bar-text-soft);
+  }
+  .rstop {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .rstop:hover {
+    background: var(--bar-hover);
+  }
+  .rstop span {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
     background: var(--bar-recording);
   }
   .agentsline {

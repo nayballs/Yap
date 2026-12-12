@@ -1,0 +1,738 @@
+//! **Record the screen into Chat** (docs/architecture/recording.md): a
+//! box, a window or a whole screen recorded as a video that plays in Chat,
+//! with the frames a model sees of it.
+//!
+//! **How it starts**: the record shortcut (Win+Alt+V by default, "V for
+//! video": Win+Alt+R is the Xbox Game Bar's; Settings → Shortcuts), Chat's +
+//! menu ("Record the screen") or the tray. Snip's own overlay comes up to
+//! choose what (`snip::start_for(…, record)`: drag a box, click for the
+//! whole screen, Space for a window), and letting go starts the recording
+//! ([`begin`]) — the app you were in back in front, a red border round what's
+//! recorded (kept out of the video), "● Recording 0:12 ■" on the Yap bar.
+//! The shortcut again, ■ on the bar or the tray's "Stop recording" stops it
+//! ([`stop`]); so do [`LIMIT`], or the capture ending by itself.
+//!
+//! **What's kept**: the video (`<data>/chat-videos/<id>.mp4`, H.264 by
+//! Windows' own encoder, `recording/encode.rs`), and the frames a model sees
+//! (`recording/frames.rs`): a still each time the picture changed, looked at
+//! every half second, each kept as an ordinary chat screenshot
+//! (`chat-images/`, source "recording") that names its recording
+//! (`ChatImage::video`) and its moment (`ChatImage::at_ms`). So everything a
+//! screenshot does, a recording's frames do — the message box, the send, a
+//! plain chat's model, a Code chat's Claude Code session (pictures and
+//! files), the sweep, a conversation's delete — and the page draws them as
+//! the one video ([`Meta`], `video/<id>` on the `yapsnip` scheme,
+//! [`serve_video`]). An older Yap reading the chats sees the frames as
+//! screenshots.
+//!
+//! A test run records nothing real: made-up pages and a fixture video
+//! (`capture::start_fake`). Logs: sizes, counts and timings only.
+
+pub mod capture;
+#[cfg(debug_assertions)]
+pub mod dump;
+pub mod encode;
+pub mod frames;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Mutex};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter};
+
+use crate::chat::chats::ChatImage;
+use crate::snip::geom::Rect;
+use crate::snip::overlay::Kind;
+
+/// The recordings' folder in Yap's data.
+pub const FOLDER: &str = "chat-videos";
+/// The longest recording: it stops by itself then and goes into Chat.
+pub const LIMIT: Duration = Duration::from_secs(15 * 60);
+/// The most frames a recording keeps: past it, every other one goes and
+/// the rest come half as often (an even spread over the whole recording,
+/// the first and the last kept).
+pub const MAX_FRAMES: usize = 60;
+/// The most frames of one recording a plain chat's model gets with the
+/// question (spread over it: `frames::pick_for_model`).
+pub const MODEL_FRAMES: usize = 24;
+/// The most frames of one recording a Code chat's Claude Code gets as
+/// pictures; every frame is a file it can read as well.
+pub const CODE_PICTURES: usize = 12;
+/// The pages' event: where a recording is (`{ phase, since }`).
+pub const EVENT: &str = "yap-recording";
+/// The made-up video a test run's recording keeps (pages turning, nothing
+/// of anyone's screen).
+#[cfg(debug_assertions)]
+const FIXTURE: &[u8] = include_bytes!("recording/fixtures/pages.mp4");
+
+/// A recording's id: `rec_` + 16 lowercase hex digits.
+pub fn is_id(id: &str) -> bool {
+    id.len() == 20 && id.starts_with("rec_") && id[4..].bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+fn new_id() -> String {
+    format!("rec_{}", &crate::snip::images::new_id()[4..])
+}
+
+pub fn dir() -> PathBuf {
+    crate::config::data_dir().join(FOLDER)
+}
+
+/// Recording `id`'s video (`None`: not an id).
+pub fn video_path(id: &str) -> Option<PathBuf> {
+    is_id(id).then(|| dir().join(format!("{id}.mp4")))
+}
+
+fn meta_path(id: &str) -> Option<PathBuf> {
+    is_id(id).then(|| dir().join(format!("{id}.json")))
+}
+
+/// One of a recording's frames: its chat screenshot and its moment.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameRef {
+    pub image: String,
+    pub t_ms: u64,
+}
+
+/// A recording, beside its video (`<id>.json`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Meta {
+    pub id: String,
+    pub duration_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub bytes: u64,
+    /// "box" | "monitor" | "window": what was chosen.
+    #[serde(default)]
+    pub kind: String,
+    pub frames: Vec<FrameRef>,
+    #[serde(default)]
+    pub created_ms: u64,
+}
+
+/// Recording `id`'s details, if it's kept.
+pub fn meta(id: &str) -> Option<Meta> {
+    let text = std::fs::read_to_string(meta_path(id)?).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+// ---- where a recording is --------------------------------------------------------------
+
+/// A recording under way.
+struct Active {
+    id: String,
+    generation: u64,
+    running: capture::Running,
+    collector: std::thread::JoinHandle<Vec<ChatImage>>,
+    since: u64,
+    conversation: Option<u64>,
+    origin: crate::snip::Origin,
+    kind: Kind,
+}
+
+enum Phase {
+    Idle,
+    Recording(Box<Active>),
+    /// Stopped, the video being finished and handed to Chat.
+    Saving,
+}
+
+static PHASE: Mutex<Phase> = Mutex::new(Phase::Idle);
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+fn phase() -> std::sync::MutexGuard<'static, Phase> {
+    PHASE.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Is the screen being recorded (the tray's item, the shortcut)?
+pub fn recording() -> bool {
+    matches!(*phase(), Phase::Recording(_))
+}
+
+/// Where a recording is, for the pages and the tests: `{ phase: "idle" |
+/// "choosing" | "recording" | "saving", since }`.
+pub fn state() -> serde_json::Value {
+    let (name, since, id) = match &*phase() {
+        Phase::Idle if crate::snip::overlay::is_open() && crate::snip::choosing_to_record() => ("choosing", None, None),
+        Phase::Idle => ("idle", None, None),
+        Phase::Recording(a) => ("recording", Some(a.since), Some(a.id.clone())),
+        Phase::Saving => ("saving", None, None),
+    };
+    serde_json::json!({ "phase": name, "since": since, "id": id })
+}
+
+fn tell(app: &AppHandle) {
+    let _ = app.emit(EVENT, state());
+    crate::shell::tray::refresh(app);
+}
+
+/// **The record shortcut, Chat's +, the tray**: choose what to record —
+/// or, recording, stop; choosing, cancel. Returns at once.
+pub fn start(app: &AppHandle, origin: crate::snip::Origin) {
+    if recording() {
+        stop(app);
+        return;
+    }
+    if matches!(*phase(), Phase::Saving) {
+        return;
+    }
+    if crate::dictation::pipeline::dictation_state().1 {
+        crate::notices::alert::recording_failed(app, "Finish the dictation first");
+        return;
+    }
+    // (The overlay up already: Snip's own toggle cancels it.)
+    crate::snip::start_for(app, origin, true);
+}
+
+/// The video's box on its monitor: the monitor holding the middle of `rect`
+/// and `rect` cut to it, in that monitor's own pixels. Pure.
+pub fn on_monitor(rect: &Rect, monitors: &[crate::snip::capture::Monitor]) -> Option<(usize, u32, u32, u32, u32)> {
+    let (cx, cy) = (rect.x + rect.w / 2, rect.y + rect.h / 2);
+    let i = monitors.iter().position(|m| cx >= m.x && cy >= m.y && cx < m.x + m.width as i32 && cy < m.y + m.height as i32).or_else(|| {
+        // The middle off every monitor (a box across a gap): the one holding most of it.
+        let area = |m: &crate::snip::capture::Monitor| {
+            let r = rect.intersect(&Rect::new(m.x, m.y, m.width as i32, m.height as i32));
+            if r.is_empty() {
+                0i64
+            } else {
+                i64::from(r.w) * i64::from(r.h)
+            }
+        };
+        (0..monitors.len()).max_by_key(|&i| area(&monitors[i])).filter(|&i| area(&monitors[i]) > 0)
+    })?;
+    let m = &monitors[i];
+    let cut = rect.intersect(&Rect::new(m.x, m.y, m.width as i32, m.height as i32));
+    if cut.w < 2 || cut.h < 2 {
+        return None;
+    }
+    Some((i, (cut.x - m.x) as u32, (cut.y - m.y) as u32, cut.w as u32, cut.h as u32))
+}
+
+/// **What to record was chosen** (`snip.rs`, letting go on the overlay):
+/// the recording starts.
+pub fn begin(app: &AppHandle, rect: Rect, kind: Kind, monitors: Vec<crate::snip::capture::Monitor>, conversation: Option<u64>, origin: crate::snip::Origin) {
+    if !matches!(*phase(), Phase::Idle) {
+        return;
+    }
+    let Some((i, x, y, width, height)) = on_monitor(&rect, &monitors) else {
+        crate::notices::alert::recording_failed(app, "That isn't on a screen Yap can record");
+        return;
+    };
+    let m = &monitors[i];
+    let target = capture::Target::Monitor { handle: m.handle, x, y, width, height, hdr: m.hdr, white_nits: m.white_nits };
+    let screen_rect = Rect::new(m.x + x as i32, m.y + y as i32, width as i32, height as i32);
+    let id = new_id();
+    if let Err(e) = std::fs::create_dir_all(dir()) {
+        crate::notices::alert::recording_failed(app, &format!("Yap couldn't make its recordings folder ({e})"));
+        return;
+    }
+    let Some(video) = video_path(&id) else { return };
+    let (tx, rx) = mpsc::channel::<capture::Sample>();
+    let frames_for = id.clone();
+    let collector = std::thread::Builder::new().name("record-frames".into()).spawn(move || collect(&frames_for, rx));
+    let Ok(collector) = collector else { return };
+    #[cfg(debug_assertions)]
+    let started = if crate::snip::faking() {
+        Ok(capture::start_fake(video.clone(), FIXTURE, 1_000, tx))
+    } else {
+        capture::start(target, video.clone(), LIMIT, tx)
+    };
+    #[cfg(not(debug_assertions))]
+    let started = capture::start(target, video.clone(), LIMIT, tx);
+    let running = match started {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!("recording: couldn't start ({e})");
+            let _ = collector.join().map(|frames| crate::snip::images::delete(&frames.iter().map(|f| f.id.clone()).collect::<Vec<_>>()));
+            let _ = std::fs::remove_file(&video);
+            crate::notices::alert::recording_failed(app, &e);
+            return;
+        }
+    };
+    let since = unix_ms();
+    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    *phase() = Phase::Recording(Box::new(Active { id, generation, running, collector, since, conversation, origin, kind }));
+    // The border round what's recorded, just outside it (it's never in the video).
+    if !crate::snip::faking() {
+        let w = crate::computer::indicator::border::WIDTH;
+        crate::computer::indicator::border::show(Rect::new(screen_rect.x - w, screen_rect.y - w, screen_rect.w + 2 * w, screen_rect.h + 2 * w));
+    }
+    let hotkey = crate::config::load().record_hotkey;
+    // The bar's line is never in the video (Yap's other windows are, as you see them).
+    crate::calls::capture::for_recording(app, true);
+    crate::bar::set_recording(app, Some(crate::bar::RecordingLine { since, hotkey }));
+    tell(app);
+    tracing::info!(w = width, h = height, kind = ?kind, "recording: recording");
+    // Ended by itself (the limit, the capture failing): stopped as if asked.
+    let watch = app.clone();
+    let _ = std::thread::Builder::new().name("record-watch".into()).spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(300));
+        let ended = match &*phase() {
+            Phase::Recording(a) if a.generation == generation => a.running.ended(),
+            _ => return,
+        };
+        if ended {
+            stop(&watch);
+            return;
+        }
+    });
+}
+
+/// The frames a model sees: each picture that changed kept as a chat
+/// screenshot naming the recording and its moment; past [`MAX_FRAMES`],
+/// thinned evenly (every other one gone, the next ones half as often).
+fn collect(id: &str, rx: mpsc::Receiver<capture::Sample>) -> Vec<ChatImage> {
+    let mut keeper = frames::Keeper::default();
+    let mut kept: Vec<ChatImage> = Vec::new();
+    // The least time between two kept frames (doubled at each thinning).
+    let mut gap_ms = 0u64;
+    while let Ok(s) = rx.recv() {
+        if kept.last().and_then(|k| k.at_ms).is_some_and(|last| s.t_ms < last + gap_ms) {
+            continue;
+        }
+        if !keeper.offer(&s.bgra, s.width as usize, s.height as usize) {
+            continue;
+        }
+        if kept.len() >= MAX_FRAMES {
+            let (stay, go) = thin(std::mem::take(&mut kept));
+            crate::snip::images::delete(&go.iter().map(|i| i.id.clone()).collect::<Vec<_>>());
+            kept = stay;
+            gap_ms = (gap_ms * 2).max(frames::SAMPLE_MS * 2);
+        }
+        let (kw, kh) = frames::kept_size(s.width, s.height);
+        let rgba = frames::to_rgba(frames::shrink(&s.bgra, s.width, s.height, kw, kh));
+        match crate::snip::keep_as(&rgba, kw, kh, "recording") {
+            Ok((mut image, _png)) => {
+                image.video = Some(id.to_string());
+                image.at_ms = Some(s.t_ms);
+                remember(&image.id, id, s.t_ms);
+                kept.push(image);
+            }
+            Err(e) => tracing::info!("recording: a frame wasn't kept ({e})"),
+        }
+    }
+    kept
+}
+
+/// Every other frame (the first and the last always stay): `(stay, go)`.
+/// Pure.
+pub fn thin<T>(frames: Vec<T>) -> (Vec<T>, Vec<T>) {
+    let n = frames.len();
+    let (mut stay, mut go) = (Vec::new(), Vec::new());
+    for (i, f) in frames.into_iter().enumerate() {
+        if i == 0 || i + 1 == n || i % 2 == 0 {
+            stay.push(f);
+        } else {
+            go.push(f);
+        }
+    }
+    (stay, go)
+}
+
+// ---- a recording's frames, to a model ---------------------------------------------------
+
+/// Which recording each frame is from, and when: filled as frames are kept,
+/// and from the recordings' files for older ones.
+static FRAMES: Mutex<Option<std::collections::HashMap<String, (String, u64)>>> = Mutex::new(None);
+
+fn remember(image: &str, recording: &str, t_ms: u64) {
+    FRAMES.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(Default::default).insert(image.to_string(), (recording.to_string(), t_ms));
+}
+
+/// Screenshot `image`, if it's a recording's frame: the recording and its
+/// moment.
+pub fn frame_of(image: &str) -> Option<(String, u64)> {
+    if let Some(hit) = FRAMES.lock().unwrap_or_else(|p| p.into_inner()).as_ref().and_then(|m| m.get(image).cloned()) {
+        return Some(hit);
+    }
+    // Not seen yet (Yap started since): every recording's frames read once.
+    let mut map = std::collections::HashMap::new();
+    if let Ok(entries) = std::fs::read_dir(dir()) {
+        for e in entries.flatten() {
+            let path = e.path();
+            let Some(id) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+            if path.extension().and_then(|x| x.to_str()) != Some("json") || !is_id(id) {
+                continue;
+            }
+            if let Some(m) = meta(id) {
+                for f in m.frames {
+                    map.insert(f.image, (m.id.clone(), f.t_ms));
+                }
+            }
+        }
+    }
+    let hit = map.get(image).cloned();
+    let mut cache = FRAMES.lock().unwrap_or_else(|p| p.into_inner());
+    cache.get_or_insert_with(Default::default).extend(map);
+    hit
+}
+
+/// A question's screenshots split: the plain ones, in order, and each
+/// recording's frames (in order of their moment), recordings in the order
+/// they came.
+pub fn split(ids: &[String]) -> (Vec<String>, Vec<(String, Vec<frames::Kept>)>) {
+    let mut plain = Vec::new();
+    let mut recs: Vec<(String, Vec<frames::Kept>)> = Vec::new();
+    for id in ids {
+        match frame_of(id) {
+            Some((rec, t_ms)) => {
+                let k = frames::Kept { t_ms, file: id.clone(), width: 0, height: 0 };
+                match recs.iter_mut().find(|(r, _)| *r == rec) {
+                    Some((_, list)) => list.push(k),
+                    None => recs.push((rec, vec![k])),
+                }
+            }
+            None => plain.push(id.clone()),
+        }
+    }
+    for (_, list) in &mut recs {
+        list.sort_by_key(|k| k.t_ms);
+    }
+    (plain, recs)
+}
+
+/// What a model is told of a recording's frames that came with the
+/// question: how long it is, that these are stills of it in order, when.
+/// Pure.
+pub fn model_note(duration_ms: u64, picked: &[frames::Kept], kept: usize) -> String {
+    let times: Vec<String> = picked.iter().map(|k| frames::stamp(k.t_ms)).collect();
+    let of = if picked.len() < kept { format!(" ({} of the {kept} it kept, spread over it)", picked.len()) } else { String::new() };
+    format!(
+        "A screen recording came with this question, {} long. The {} pictures from it{of} are its frames in order, each a still from when the picture changed, at {}.",
+        frames::stamp(duration_ms),
+        picked.len(),
+        times.join(", ")
+    )
+}
+
+/// **A question's screenshots for a plain chat's model**: each recording's
+/// frames cut to [`MODEL_FRAMES`] (and to what's left of `room`, the
+/// provider's pictures a request), and the line telling it what they are.
+pub fn for_model(ids: &[String], room: usize) -> (Vec<String>, Option<String>) {
+    let (plain, recs) = split(ids);
+    if recs.is_empty() {
+        return (ids.to_vec(), None);
+    }
+    let left = room.saturating_sub(plain.len());
+    let each = (left / recs.len()).clamp(1, MODEL_FRAMES);
+    let mut out = plain;
+    let mut notes = Vec::new();
+    for (rec, list) in &recs {
+        let picked = frames::pick_for_model(list, each);
+        let duration = meta(rec).map(|m| m.duration_ms).unwrap_or_else(|| list.last().map(|k| k.t_ms).unwrap_or(0));
+        notes.push(model_note(duration, &picked, list.len()));
+        out.extend(picked.into_iter().map(|k| k.file));
+    }
+    (out, Some(notes.join(" ")))
+}
+
+/// **What a Code chat's Claude Code is told of a recording** (its frames
+/// as files `files`, in order, with their moments): the video's own file,
+/// and an index of the frames — which ones came as pictures too. Pure.
+pub fn code_line(duration_ms: u64, video: Option<&std::path::Path>, files: &[(std::path::PathBuf, u64)], pictured: usize) -> String {
+    let kept: Vec<frames::Kept> = files.iter().map(|(p, t)| frames::Kept { t_ms: *t, file: p.display().to_string(), width: 0, height: 0 }).collect();
+    let video = video.map(|v| v.display().to_string()).unwrap_or_else(|| "(not on this PC any more)".into());
+    let mut out = frames::index_text(&kept, duration_ms, &video);
+    if pictured > 0 {
+        out.push_str(&format!(
+            "{pictured} of these frames came with this message as pictures, spread over the recording; read any other by its file, or the video with a tool such as ffmpeg."
+        ));
+    }
+    format!("({})", out.trim_end())
+}
+
+/// **Stop recording** (the shortcut again, ■ on the bar, the tray, the
+/// limit): the video is finished and goes into Chat's message box with its
+/// frames, as a screenshot does — never sent by itself.
+pub fn stop(app: &AppHandle) {
+    let active = {
+        let mut p = phase();
+        match std::mem::replace(&mut *p, Phase::Saving) {
+            Phase::Recording(a) => *a,
+            other => {
+                *p = other;
+                return;
+            }
+        }
+    };
+    crate::computer::indicator::border::hide();
+    crate::bar::set_recording(app, None);
+    tell(app);
+    let finished = active.running.stop();
+    crate::calls::capture::for_recording(app, false);
+    let images = active.collector.join().unwrap_or_default();
+    let ids: Vec<String> = images.iter().map(|i| i.id.clone()).collect();
+    let result = finished.and_then(|f| {
+        if images.is_empty() {
+            return Err("Nothing was recorded".to_string());
+        }
+        let bytes = std::fs::metadata(&f.video).map(|m| m.len()).unwrap_or(0);
+        tracing::info!(seen = f.frames_seen, written = f.frames_written, "recording: frames from Windows, frames in the video");
+        let meta = Meta {
+            id: active.id.clone(),
+            duration_ms: f.duration_ms,
+            width: f.width,
+            height: f.height,
+            bytes,
+            kind: match active.kind {
+                Kind::Box => "box",
+                Kind::Monitor => "monitor",
+                Kind::Window => "window",
+            }
+            .into(),
+            frames: images.iter().map(|i| FrameRef { image: i.id.clone(), t_ms: i.at_ms.unwrap_or(0) }).collect(),
+            created_ms: unix_ms(),
+        };
+        let path = meta_path(&active.id).ok_or("no id")?;
+        let text = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
+        // Written whole or not at all (a temp file, renamed).
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, text.as_bytes()).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| e.to_string())?;
+        Ok(meta)
+    });
+    *phase() = Phase::Idle;
+    tell(app);
+    match result {
+        Ok(meta) => {
+            tracing::info!(ms = meta.duration_ms, frames = meta.frames.len(), bytes = meta.bytes, "recording: into Chat");
+            crate::snip::hand_to_chat(app, images, active.conversation, active.origin, None);
+        }
+        Err(e) => {
+            tracing::warn!("recording: couldn't keep it ({e})");
+            crate::snip::images::delete(&ids);
+            if let Some(v) = video_path(&active.id) {
+                let _ = std::fs::remove_file(v);
+            }
+            crate::notices::alert::recording_failed(app, &e);
+        }
+    }
+}
+
+// ---- the video, served ------------------------------------------------------------------
+
+/// The most of a video one answer carries (a player asks again for the rest).
+const CHUNK: u64 = 4 * 1024 * 1024;
+
+/// `bytes=a-b` / `bytes=a-` of a `len`-byte file → the range to send
+/// (`a..=b`, at most [`CHUNK`]). Pure.
+pub fn range_of(header: Option<&str>, len: u64) -> Option<(u64, u64)> {
+    if len == 0 {
+        return None;
+    }
+    let Some(spec) = header.and_then(|h| h.trim().strip_prefix("bytes=")) else {
+        return Some((0, (CHUNK - 1).min(len - 1)));
+    };
+    let (a, b) = spec.split(',').next()?.split_once('-')?;
+    let (a, b) = (a.trim(), b.trim());
+    let (start, end) = if a.is_empty() {
+        // The last `b` bytes.
+        let n: u64 = b.parse().ok()?;
+        (len.saturating_sub(n), len - 1)
+    } else {
+        let start: u64 = a.parse().ok()?;
+        let end = if b.is_empty() { len - 1 } else { b.parse::<u64>().ok()?.min(len - 1) };
+        (start, end)
+    };
+    if start > end || start >= len {
+        return None;
+    }
+    Some((start, end.min(start + CHUNK - 1)))
+}
+
+/// **A recording's video for the page** (`yapsnip` scheme, `video/<id>`):
+/// the part a player asks for (`Range`), 206, so it plays and seeks.
+pub fn serve_video(id: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let builder = tauri::http::Response::builder()
+        .header("Access-Control-Allow-Origin", "*")
+        // (The page is another origin: its player reads these.)
+        .header("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length")
+        .header("Cache-Control", "no-store");
+    let not_found = || {
+        tauri::http::Response::builder()
+            .status(404)
+            .header("Content-Type", "text/plain")
+            .body(b"not found".to_vec())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+    };
+    let Some(path) = video_path(id) else { return not_found() };
+    let Ok(mut file) = std::fs::File::open(&path) else { return not_found() };
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let Some((start, end)) = range_of(range, len) else {
+        return builder
+            .status(416)
+            .header("Content-Range", format!("bytes */{len}"))
+            .body(Vec::new())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
+    };
+    let mut body = vec![0u8; (end - start + 1) as usize];
+    if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut body).is_err() {
+        return not_found();
+    }
+    builder
+        .status(206)
+        .header("Content-Type", "video/mp4")
+        .header("Accept-Ranges", "bytes")
+        .header("Content-Range", format!("bytes {start}-{end}/{len}"))
+        .header("Content-Length", body.len().to_string())
+        .body(body)
+        .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+}
+
+// ---- keeping ----------------------------------------------------------------------------
+
+/// A recording is kept while any of its frames is (they go with "Keep chat
+/// screenshots", a deleted chat, Delete all); a new one a day regardless
+/// (it may be waiting in the box). Run after the screenshots' sweep and
+/// their deletes.
+pub fn sweep() -> usize {
+    let Ok(entries) = std::fs::read_dir(dir()) else { return 0 };
+    let mut gone = 0;
+    for e in entries.flatten() {
+        let path = e.path();
+        let Some(id) = path.file_stem().and_then(|s| s.to_str()).map(str::to_string) else { continue };
+        if !is_id(&id) || path.extension().and_then(|x| x.to_str()) != Some("mp4") {
+            continue;
+        }
+        let young = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d < Duration::from_secs(24 * 3600));
+        let keeps = meta(&id).is_some_and(|m| m.frames.iter().any(|f| crate::snip::images::exists(&f.image)));
+        if !keeps && !young {
+            let _ = std::fs::remove_file(&path);
+            if let Some(p) = meta_path(&id) {
+                let _ = std::fs::remove_file(p);
+            }
+            gone += 1;
+        }
+    }
+    if gone > 0 {
+        tracing::info!(gone, "recording: old recordings swept");
+    }
+    gone
+}
+
+/// Every recording deleted (Settings → Privacy's "Delete all").
+pub fn delete_all() -> usize {
+    let Ok(entries) = std::fs::read_dir(dir()) else { return 0 };
+    let mut n = 0;
+    for e in entries.flatten() {
+        let path = e.path();
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        if is_id(stem) && std::fs::remove_file(&path).is_ok() && path.extension().and_then(|x| x.to_str()) == Some("mp4") {
+            n += 1;
+        }
+    }
+    n
+}
+
+// ---- the page's way in ------------------------------------------------------------------
+
+/// Chat's + menu ("Record the screen"), the in-page shortcut fallback, the
+/// tray (`origin`: "chat" | "shortcut" | "tray" | "bar").
+#[tauri::command]
+pub fn record_start(app: AppHandle, origin: Option<String>) {
+    start(&app, crate::snip::Origin::parse(origin.as_deref()));
+}
+
+/// Stop the recording under way (■).
+#[tauri::command]
+pub fn record_stop(app: AppHandle) {
+    std::thread::spawn(move || stop(&app));
+}
+
+/// Where a recording is (`{ phase, since, id }`).
+#[tauri::command]
+pub fn record_state() -> serde_json::Value {
+    state()
+}
+
+/// A recording's details for its player (`None`: gone).
+#[tauri::command]
+pub fn recording_meta(id: String) -> Option<Meta> {
+    meta(&id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::snip::capture::Monitor;
+
+    fn monitor(x: i32, y: i32, w: u32, h: u32) -> Monitor {
+        Monitor { handle: 1, device: String::new(), x, y, width: w, height: h, scale: 1.0, primary: false, hdr: false, white_nits: 80.0 }
+    }
+
+    #[test]
+    fn ids_are_rec_and_sixteen_hex() {
+        let id = new_id();
+        assert!(is_id(&id), "{id}");
+        for bad in ["", "rec_", "img_0123456789abcdef", "rec_0123456789ABCDEF", "rec_0123456789abcdef/../x", "../config.json"] {
+            assert!(!is_id(bad), "{bad}");
+        }
+        assert!(video_path("rec_0123456789abcdef").unwrap().ends_with("rec_0123456789abcdef.mp4"));
+        assert!(video_path("../x").is_none());
+    }
+
+    #[test]
+    fn a_box_records_on_the_monitor_holding_its_middle_cut_to_it() {
+        let monitors = [monitor(0, 0, 2560, 1440), monitor(2560, 0, 1920, 1080)];
+        // On the second monitor.
+        assert_eq!(on_monitor(&Rect::new(2660, 100, 800, 600), &monitors), Some((1, 100, 100, 800, 600)));
+        // Across both, its middle on the first: cut to the first.
+        assert_eq!(on_monitor(&Rect::new(2000, 100, 1000, 400), &monitors), Some((0, 2000, 100, 560, 400)));
+        // A whole monitor.
+        assert_eq!(on_monitor(&Rect::new(0, 0, 2560, 1440), &monitors), Some((0, 0, 0, 2560, 1440)));
+        // Off every screen.
+        assert_eq!(on_monitor(&Rect::new(9000, 9000, 50, 50), &monitors), None);
+    }
+
+    #[test]
+    fn thinning_keeps_the_first_the_last_and_every_other() {
+        let (stay, go) = thin((0..7).collect::<Vec<_>>());
+        assert_eq!(stay, vec![0, 2, 4, 6]);
+        assert_eq!(go, vec![1, 3, 5]);
+        let (stay, go) = thin((0..6).collect::<Vec<_>>());
+        assert_eq!(stay, vec![0, 2, 4, 5]);
+        assert_eq!(go, vec![1, 3]);
+    }
+
+    #[test]
+    fn a_model_is_told_what_the_frames_are_and_when() {
+        let picked = vec![
+            frames::Kept { t_ms: 0, file: "a".into(), width: 0, height: 0 },
+            frames::Kept { t_ms: 3_500, file: "b".into(), width: 0, height: 0 },
+        ];
+        assert_eq!(
+            model_note(42_000, &picked, 2),
+            "A screen recording came with this question, 0:42.0 long. The 2 pictures from it are its frames in order, each a still from when the picture changed, at 0:00.0, 0:03.5."
+        );
+        assert!(model_note(42_000, &picked, 30).contains("(2 of the 30 it kept, spread over it)"));
+        let files = vec![(std::path::PathBuf::from("C:/x/shot-1.png"), 0), (std::path::PathBuf::from("C:/x/shot-2.png"), 3_500)];
+        let line = code_line(42_000, Some(std::path::Path::new("C:/v/rec.mp4")), &files, 2);
+        assert!(line.starts_with("(Screen recording, 0:42.0 long: 2 frames kept"));
+        assert!(line.contains("0:03.5  C:/x/shot-2.png"));
+        assert!(line.contains("Video (MP4): C:/v/rec.mp4"));
+        assert!(line.ends_with("or the video with a tool such as ffmpeg.)"));
+    }
+
+    #[test]
+    fn a_player_gets_the_part_it_asks_for_in_chunks() {
+        assert_eq!(range_of(Some("bytes=0-"), 100), Some((0, 99)));
+        assert_eq!(range_of(Some("bytes=10-19"), 100), Some((10, 19)));
+        assert_eq!(range_of(Some("bytes=-10"), 100), Some((90, 99)));
+        assert_eq!(range_of(Some("bytes=90-500"), 100), Some((90, 99)));
+        assert_eq!(range_of(Some("bytes=100-"), 100), None);
+        assert_eq!(range_of(None, 100), Some((0, 99)));
+        let big = 10 * CHUNK;
+        assert_eq!(range_of(Some("bytes=0-"), big), Some((0, CHUNK - 1)));
+        assert_eq!(range_of(Some("bytes=5-"), big), Some((5, CHUNK + 4)));
+        assert_eq!(range_of(Some("bytes=0-"), 0), None);
+    }
+}

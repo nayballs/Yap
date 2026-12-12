@@ -160,6 +160,14 @@
       </p>
     </Row>
   {/if}
+  <Row
+    label="Record the screen"
+    desc="Choose a box, a window or a screen and record it: press again to stop, and the video goes into Chat"
+    hint="Claude sees a still each time the picture changes, named by when it was. ■ on the Yap bar and the tray's Stop recording stop it too. Video only, no sound; at most 15 minutes."
+    setting="shortcut-record"
+  >
+    <SettingsHotkey {cfg} target="recordHotkey" clearable more />
+  </Row>
   <!-- Every snip to Chat on the clipboard too, as Windows' Snipping Tool
        does (snip.rs; out of Win+V history). -->
   <Row setting="snip-copy">

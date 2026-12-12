@@ -67,6 +67,13 @@ export function followHotkeyFallback(getCfg) {
       invoke('snip_start', { origin: 'shortcut' }).catch(() => {});
       return;
     }
+    // Record the screen (recording.rs): choose what, or stop the one under way.
+    if (downOn(e, cfg, 'recordHotkey')) {
+      e.preventDefault();
+      e.stopPropagation();
+      invoke('record_start', { origin: 'shortcut' }).catch(() => {});
+      return;
+    }
     // Copy last transcript (pasting/last.rs): onto the clipboard here too.
     // (Paste last has no fallback: it pastes into another app, as "Use
     // what I said" and the transforms do.)

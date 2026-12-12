@@ -16,8 +16,12 @@
   import { openContextMenu } from '../../ui/contextMenu.svelte.js';
   import { imageItems, openPlaced, shown } from './chatImages.js';
   import { screenPixels } from './chatShots.svelte.js';
+  import { videoSrc } from './recordings.svelte.js';
 
-  /** `img`: { id, w, h, caption?, list?, at? } (`list`: the pictures to page through, `at`: which one); `onclose()`. */
+  // **A screen recording** (`img.video`, recording.rs): its video plays here,
+  // its first frame the poster and the size; a click on it is the player's.
+
+  /** `img`: { id, w, h, caption?, list?, at?, video? } (`list`: the pictures to page through, `at`: which one; `video`: a recording's id); `onclose()`. */
   let { img, onclose } = $props();
 
   // Room for it: the window less the padding all round, settled a moment
@@ -91,6 +95,21 @@
   {/if}
   {#if p}
     <div class="shotframe big" style:width="{p.frame.w}px" style:aspect-ratio="{p.frame.w} / {p.frame.h}">
+      {#if current.video}
+        <!-- svelte-ignore a11y_media_has_caption -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <video
+          class="recvideo"
+          src={videoSrc(current.video)}
+          poster={p.src}
+          controls
+          autoplay
+          playsinline
+          data-testid="recording-player"
+          onclick={(e) => e.stopPropagation()}
+        ></video>
+      {:else}
       <img
         src={p.src}
         alt={current?.caption || 'Screenshot'}
@@ -103,6 +122,7 @@
         style:height={p.pic.h}
         oncontextmenu={(e) => openContextMenu(e, imageItems(current), { label: current?.caption ? 'Picture' : 'Screenshot' })}
       />
+      {/if}
     </div>
   {/if}
   {#if paged}
@@ -139,6 +159,14 @@
   /* Its own clip (no button round it here). */
   .shotframe.big img {
     border-radius: inherit;
+  }
+  .recvideo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: #000;
+    cursor: default;
   }
   /* The step's name, in the top corner, clear of the title bar (light on the scrim, in either theme). */
   .vcaption {

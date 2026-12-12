@@ -120,6 +120,9 @@ pub struct Options {
     /// Shots already waiting on the Yap bar (`snip/tray.rs`): the hint and
     /// the label say how many, and this snip is Chat's.
     pub waiting: usize,
+    /// Choosing what to record (`recording.rs`), not a snip: the hint and
+    /// the label say so, and letting go starts the recording.
+    pub record: bool,
 }
 
 /// Ctrl held: copy; else Chat (Shift puts it on the bar for more:
@@ -184,6 +187,8 @@ pub struct Select {
     pub shift: bool,
     /// Shots already waiting on the Yap bar ([`Options::waiting`]).
     pub waiting: usize,
+    /// Choosing what to record ([`Options::record`]).
+    pub record: bool,
     drag: Option<(i32, i32)>,
     pointer: Option<(i32, i32)>,
     target: Option<(Rect, Kind)>,
@@ -385,6 +390,21 @@ pub fn hint_text(picking_windows: bool) -> &'static str {
     }
 }
 
+/// [`hint_text`], or what to record ([`Options::record`]). Pure.
+pub fn hint_for(picking_windows: bool, record: bool) -> &'static str {
+    match (record, picking_windows) {
+        (true, true) => RECORD_WINDOW_HINT,
+        (true, false) => RECORD_HINT,
+        (false, p) => hint_text(p),
+    }
+}
+
+/// The lit box's label while choosing what to record: its size, and that
+/// letting go starts the recording. Pure.
+pub fn record_label(r: &Rect) -> String {
+    format!("{}  \u{b7}  Let go to record", size_text(r))
+}
+
 /// **The hint with shots waiting on the bar**: how many, and what letting go
 /// does — "2 waiting  ·  Drag to snip the next  ·  Shift for more  ·  Esc to
 /// cancel". Pure.
@@ -430,6 +450,9 @@ pub const DIM: u16 = 150;
 pub const HINT: &str = "Drag to snip  ·  Click for the whole screen  ·  Space for a window  ·  Esc to cancel";
 /// …while picking windows (Space, or Alt held).
 pub const WINDOW_HINT: &str = "Click a window  ·  Space to drag a box  ·  Esc to cancel";
+/// The hints while choosing what to record (`recording.rs`).
+pub const RECORD_HINT: &str = "Drag to choose what to record  ·  Click for the whole screen  ·  Space for a window  ·  Esc to cancel";
+pub const RECORD_WINDOW_HINT: &str = "Click a window to record it  ·  Space to drag a box  ·  Esc to cancel";
 /// How long the hint stays before it fades.
 pub const HINT_MS: u32 = 2_500;
 
@@ -928,7 +951,14 @@ mod win {
         });
         let mut select = Select::new(screens.iter().map(place_of).collect(), opts.windows.clone(), focus);
         select.waiting = opts.waiting;
-        let first_hint = if opts.waiting > 0 { waiting_hint(opts.waiting) } else { HINT.to_string() };
+        select.record = opts.record;
+        let first_hint = if opts.record {
+            RECORD_HINT.to_string()
+        } else if opts.waiting > 0 {
+            waiting_hint(opts.waiting)
+        } else {
+            HINT.to_string()
+        };
         if opts.interactive && !opts.hidden {
             if let Some(at) = cursor() {
                 select.place_pointer(at);
@@ -939,7 +969,7 @@ mod win {
         SESSION.with(|s| *s.borrow_mut() = Some(Session { opts, done: Some(done), started: t0, select }));
         OPEN.store(true, Ordering::SeqCst);
         show_hint(focus, &first_hint);
-        let opts = Options { focus, interactive, hidden, windows: Vec::new(), waiting: 0 };
+        let opts = Options { focus, interactive, hidden, windows: Vec::new(), waiting: 0, record: false };
         // Placed, styled and painted while cloaked.
         for (hwnd, s) in hwnds.iter().zip(&screens) {
             let m = &s.monitor;
@@ -1224,14 +1254,15 @@ mod win {
     /// The selection changed: every screen's part of the lit box, the
     /// label on the screen holding most of it, what to repaint.
     fn redraw_all() {
-        let Some((target, ctrl, shift, waiting)) = SESSION.with(|s| s.borrow().as_ref().map(|s| (s.select.target(), s.select.ctrl, s.select.shift, s.select.waiting)))
+        let Some((target, ctrl, shift, waiting, record)) =
+            SESSION.with(|s| s.borrow().as_ref().map(|s| (s.select.target(), s.select.ctrl, s.select.shift, s.select.waiting, s.select.record)))
         else {
             return;
         };
         let rect = target.map(|(r, _)| r);
         let places: Vec<Rect> = WINDOWS.with(|w| w.borrow().iter().map(|x| x.screen.as_ref().map(place_of).unwrap_or_default()).collect());
         let label_on = rect.and_then(|r| super::super::geom::main_monitor(&r, &places));
-        let text = rect.map(|r| label_text(&r, ctrl, shift, waiting));
+        let text = rect.map(|r| if record { record_label(&r) } else { label_text(&r, ctrl, shift, waiting) });
         let dirty_rects: Vec<(HWND, Rect, Rect)> = WINDOWS.with(|w| {
             let mut wins = w.borrow_mut();
             let mut out = Vec::new();
@@ -1332,7 +1363,7 @@ mod win {
                     s.borrow().as_ref().map(|s| {
                         let at = s.select.pointer();
                         let screen = super::super::geom::monitor_at(&s.select.places, at.0, at.1).unwrap_or(0);
-                        (screen, hint_text(s.select.picking_windows()))
+                        (screen, hint_for(s.select.picking_windows(), s.select.record))
                     })
                 });
                 if let Some((screen, text)) = hint {
@@ -1530,6 +1561,10 @@ mod tests {
         assert_eq!(label_text(&r, false, true, MAX_KEPT - 1), format!("812 × 430  ·  {MAX_KEPT} to Chat"), "the last one allowed");
         assert_eq!(hint_text(false), HINT);
         assert_eq!(hint_text(true), WINDOW_HINT);
+        assert_eq!(hint_for(false, true), RECORD_HINT);
+        assert_eq!(hint_for(true, true), RECORD_WINDOW_HINT);
+        assert_eq!(hint_for(true, false), WINDOW_HINT);
+        assert_eq!(record_label(&r), "812 × 430  ·  Let go to record");
         assert_eq!(waiting_hint(1), "1 waiting  ·  Drag to snip the next  ·  Shift for more  ·  Esc to cancel");
         assert_eq!(waiting_hint(MAX_KEPT - 1), format!("{} waiting  ·  Snip the last one  ·  Esc to cancel", MAX_KEPT - 1));
     }

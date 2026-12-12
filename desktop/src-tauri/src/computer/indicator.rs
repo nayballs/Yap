@@ -76,7 +76,7 @@ pub fn off() {
 }
 
 /// **The border round the driven display.**
-mod border {
+pub(crate) mod border {
     use crate::snip::geom::Rect;
 
     /// Its width in physical pixels.

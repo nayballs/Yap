@@ -179,6 +179,23 @@ pub fn for_snip(app: &AppHandle, hide: bool) {
     tracing::debug!(hide, windows = changed, "capture: Yap's windows for a snip");
 }
 
+/// **Recording the screen** (`recording.rs`): the Yap bar — "● Recording
+/// 0:12 ■" sits on it — leaves the capture while a recording runs (`hide`),
+/// then back to what the meeting setting wants. Yap's other windows stay in
+/// it: recording Yap itself is a recording of Yap. Safe from any thread.
+pub fn for_recording(app: &AppHandle, hide: bool) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(bar) = handle.get_webview_window("overlay") {
+            if hide {
+                set_quietly(&bar, true);
+            } else {
+                set_quietly(&bar, wanted());
+            }
+        }
+    });
+}
+
 /// [`set`] without its log lines (a snip toggles them every time).
 #[cfg(windows)]
 fn set_quietly(window: &WebviewWindow, hide: bool) {

@@ -42,7 +42,7 @@
 //! as neither saw another key in between.
 //!
 //! **Several shortcuts for one action** (2026-10-25, Wispr Flow's "Add
-//! another"): each of the twelve fixed actions has its first shortcut (the
+//! another"): each of the thirteen fixed actions has its first shortcut (the
 //! config's `hotkey`, `editHotkey`…, as ever) and up to [`MORE`] more
 //! (`moreHotkeys`, [`configure_more_from`]). They act as one key: the
 //! action's press goes out when the first of them goes down and its release
@@ -181,7 +181,7 @@ impl KeyBinding {
 
 // ---- Shared state ----
 
-/// The twelve fixed actions, in the order they give way to each other: each
+/// The thirteen fixed actions, in the order they give way to each other: each
 /// one's index into [`FIXED`], [`FIXED_KEYS`], [`FIXED_NAMES`] and
 /// [`FIXED_EVENTS`].
 pub(crate) const DICTATION: usize = 0;
@@ -214,8 +214,11 @@ pub(crate) const SEND: usize = 10;
 /// Assistant's, never replacing it. Unbound by default; press and release
 /// (push-to-talk holds it, as the assistant's).
 const ASK: usize = 11;
+/// Record the screen (`recording.rs`): choose what, record, press again to
+/// stop. Win+Alt+V by default; its press only.
+const RECORD: usize = 12;
 /// How many fixed actions there are.
-pub const FIXED_COUNT: usize = 12;
+pub const FIXED_COUNT: usize = 13;
 /// Each fixed action's config key — its first shortcut's field, as
 /// Settings and `moreHotkeys` name it.
 pub const FIXED_KEYS: [&str; FIXED_COUNT] = [
@@ -231,6 +234,7 @@ pub const FIXED_KEYS: [&str; FIXED_COUNT] = [
     "quickNoteHotkey",
     "sendHotkey",
     "askHotkey",
+    "recordHotkey",
 ];
 /// …its name in messages ("clashes with the dictation hotkey").
 pub const FIXED_NAMES: [&str; FIXED_COUNT] = [
@@ -246,6 +250,7 @@ pub const FIXED_NAMES: [&str; FIXED_COUNT] = [
     "Quick-note shortcut",
     "Send shortcut",
     "Ask-about-selection shortcut",
+    "record shortcut",
 ];
 /// …and its events (pressed, released).
 const FIXED_EVENTS: [(&str, &str); FIXED_COUNT] = [
@@ -261,6 +266,7 @@ const FIXED_EVENTS: [(&str, &str); FIXED_COUNT] = [
     ("quick-note-key-pressed", "quick-note-key-released"),
     ("send-key-pressed", "send-key-released"),
     ("ask-key-pressed", "ask-key-released"),
+    ("record-key-pressed", "record-key-released"),
 ];
 /// The actions a key is held for (push-to-talk; Quick note's hold dictates
 /// into the note): a chord or a stuck key matters to them.
@@ -278,7 +284,7 @@ fn group(i: usize) -> impl Iterator<Item = &'static KeyBinding> {
 }
 /// Saved transforms' shortcuts (`transforms.rs`): a slot each, in the
 /// list's order (`transforms::assign`); only the press is used. Beside the
-/// twelve fixed bindings, always giving way to them.
+/// thirteen fixed bindings, always giving way to them.
 static TRANSFORM_BINDINGS: [KeyBinding; crate::dictation::transforms::MAX] = [const { KeyBinding::new() }; crate::dictation::transforms::MAX];
 /// Which transform each slot runs (its id). Read by the forwarder thread,
 /// never the hook callback.
@@ -301,7 +307,7 @@ const TRANSFORM_EVENTS: [(&str, &str); crate::dictation::transforms::MAX] = [
 ];
 /// Language shortcuts' keys (`languages.rs`, My languages): a slot each, in
 /// the list's order (`languages::assign`); press and release, as the
-/// dictation key's (push-to-talk holds them). Beside the twelve fixed
+/// dictation key's (push-to-talk holds them). Beside the thirteen fixed
 /// bindings, always giving way to them; saved transforms give way to these.
 static LANGUAGE_BINDINGS: [KeyBinding; crate::dictation::languages::MAX_SHORTCUTS] =
     [const { KeyBinding::new() }; crate::dictation::languages::MAX_SHORTCUTS];
@@ -496,6 +502,7 @@ pub fn first_spec(cfg: &crate::config::YapConfig, i: usize) -> &str {
         QUICK_NOTE => &cfg.quick_note_hotkey,
         SEND => &cfg.send_hotkey,
         ASK => &cfg.ask_hotkey,
+        RECORD => &cfg.record_hotkey,
         _ => "",
     }
 }
@@ -515,6 +522,7 @@ pub(crate) fn set_first_spec(cfg: &mut crate::config::YapConfig, i: usize, spec:
         QUICK_NOTE => &mut cfg.quick_note_hotkey,
         SEND => &mut cfg.send_hotkey,
         ASK => &mut cfg.ask_hotkey,
+        RECORD => &mut cfg.record_hotkey,
         _ => return,
     };
     *field = spec;
@@ -522,7 +530,7 @@ pub(crate) fn set_first_spec(cfg: &mut crate::config::YapConfig, i: usize, spec:
 
 /// `moreHotkeys` tidied at load (idempotent, so not a one-time migration:
 /// the first shortcut never moved, and a config from before has none): only
-/// the twelve actions' keys, no blanks, no repeats of the action's own keys,
+/// the thirteen actions' keys, no blanks, no repeats of the action's own keys,
 /// at most [`MORE`] each — and an action whose first shortcut was taken away
 /// by hand gets its next one moved up into it.
 pub fn tidy_more(cfg: &mut crate::config::YapConfig) {
@@ -928,6 +936,22 @@ pub fn configure_ask_from(cfg: &crate::config::YapConfig) {
     let spec = unless_clash("Ask-about-selection shortcut", cfg.ask_hotkey.trim(), &older);
     if let Err(e) = configure_ask(spec) {
         tracing::warn!("Failed to apply the Ask-about-selection shortcut: {}", e);
+    }
+}
+
+/// Parse a key spec string and configure the **record** shortcut
+/// (`recording.rs`). An empty spec unbinds it.
+pub fn configure_record(key_spec: &str) -> Result<String, String> {
+    configure_fixed(RECORD, "Record", key_spec)
+}
+
+/// The record shortcut from config, unless it clashes with one of the
+/// twelve before it (it gives way to them all).
+pub fn configure_record_from(cfg: &crate::config::YapConfig) {
+    let older: Vec<(&str, &str)> = (0..RECORD).map(|i| (FIXED_NAMES[i], first_spec(cfg, i))).collect();
+    let spec = unless_clash("record shortcut", cfg.record_hotkey.trim(), &older);
+    if let Err(e) = configure_record(spec) {
+        tracing::warn!("Failed to apply the record shortcut: {}", e);
     }
 }
 
@@ -1800,7 +1824,7 @@ unsafe extern "system" fn low_level_keyboard_proc(
         }
 
         let mut suppress = false;
-        // The twelve fixed actions, each with its first and more shortcuts.
+        // The thirteen fixed actions, each with its first and more shortcuts.
         for (i, (pressed, released)) in FIXED_EVENTS.iter().enumerate() {
             for binding in group(i) {
                 suppress |= process_keyboard_event(binding, Some(i), pressed, released, vkey, is_keydown);

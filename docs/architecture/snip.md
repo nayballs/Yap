@@ -99,6 +99,11 @@ PNG → <data>/chat-images/ → waiting in the box (snip/waiting.rs,
 Pictures pasted into Chat's box or dropped on Chat join the same path at
 the PNG (`snip/attach.rs`).
 
+**Recording the screen** (2026-12-12) uses this overlay to choose what to
+record (`snip::start_for(…, record)`: its own hints, letting go starts the
+recording instead of cutting a picture) and keeps a recording's frames as
+chat screenshots: [recording.md](./recording.md).
+
 In a Code chat that works directly a sent screenshot goes to the chat's
 Claude Code session with the message, not to a model of Chat's
 ([yap-code.md](./yap-code.md#a-code-chat-that-works-directly), 2026-11-12).

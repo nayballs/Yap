@@ -197,6 +197,21 @@ pub fn snip_failed(app: &AppHandle, why: &str) {
     );
 }
 
+/// A screen recording couldn't start or be kept (`recording.rs`), and why.
+pub fn recording_failed(app: &AppHandle, why: &str) {
+    show_soon(
+        app,
+        Alert {
+            kind: "recordingFailed",
+            icon: "snip",
+            title: "Couldn't record the screen".into(),
+            body: format!("{why}."),
+            action: None,
+            timeout_ms: 8_000,
+        },
+    );
+}
+
 /// **Show in folder**: the screenshot Snip to Chat saved last
 /// (`snip::copy_save`).
 pub const SHOW_SNIP: &str = "showSnip";

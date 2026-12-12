@@ -27,6 +27,7 @@ mod notes;
 mod notices;
 mod pasting;
 mod privacy;
+mod recording;
 mod search;
 mod shell;
 mod snip;
@@ -171,6 +172,13 @@ pub fn run_call_dump() -> i32 {
 #[cfg(debug_assertions)]
 pub fn run_snip_dump() -> i32 {
     snip::dump::main(std::env::args().skip(2).collect())
+}
+
+/// `yap.exe record-dump …` (main.rs, debug builds): the recorder checked on
+/// a test window of its own (`recording/dump.rs`).
+#[cfg(debug_assertions)]
+pub fn run_record_dump() -> i32 {
+    recording::dump::main(std::env::args().skip(2).collect())
 }
 
 /// `yap.exe partials-dump …` (main.rs, debug builds): the live preview
@@ -411,6 +419,7 @@ pub fn run() {
             pasting::as_said::as_said_paste_entry,
             dictation::commands::configure_as_said_hotkey,
             dictation::commands::configure_snip_hotkey,
+            dictation::commands::configure_record_hotkey,
             dictation::commands::configure_paste_last_hotkey,
             dictation::commands::configure_copy_last_hotkey,
             dictation::commands::configure_quick_note_hotkey,
@@ -433,6 +442,10 @@ pub fn run() {
             dictation::languages::language_key,
             dictation::languages::nudge::language_nudge_respond,
             snip::snip_start,
+            recording::record_start,
+            recording::record_stop,
+            recording::record_state,
+            recording::recording_meta,
             snip::chat_images_usage,
             snip::chat_images_open_folder,
             snip::chat_images_delete_all,
@@ -1300,6 +1313,8 @@ pub fn run() {
             dictation::input_hook::configure_send_from(&cfg);
             // Ask about the selection (chat/assistant/selected.rs; unbound by default).
             dictation::input_hook::configure_ask_from(&cfg);
+            // Record the screen (recording.rs; Win+Alt+V by default, never a clash).
+            dictation::input_hook::configure_record_from(&cfg);
             // More shortcuts for each ("+ Add another"; giving way to all of these).
             dictation::input_hook::configure_more_from(&cfg);
             // Language shortcuts (My languages, languages.rs; none by
@@ -1528,6 +1543,11 @@ pub fn run() {
             // (snip.rs, on its own thread); again while it's up cancels.
             let snip_handle = handle.clone();
             handle.listen("snip-key-pressed", move |_| snip::start(&snip_handle, snip::Origin::Shortcut));
+
+            // Record the screen: choose what, record, the shortcut again
+            // stops it into Chat (recording.rs).
+            let record_handle = handle.clone();
+            handle.listen("record-key-pressed", move |_| recording::start(&record_handle, snip::Origin::Shortcut));
 
             // Paste last / Copy last transcript (pasting/last.rs), each on
             // its own thread once the shortcut's keys are up.

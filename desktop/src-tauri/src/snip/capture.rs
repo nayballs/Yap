@@ -122,6 +122,13 @@ pub struct Timings {
     pub borderless: Option<bool>,
 }
 
+/// Whether Windows lets Yap turn the yellow capture border off (asked
+/// once; a recording asks it too: `recording/capture.rs`).
+#[cfg(windows)]
+pub fn borderless() -> bool {
+    win::borderless_allowed()
+}
+
 /// The monitors now, in physical pixels, with their HDR state. Never fails:
 /// a DisplayConfig error leaves every monitor SDR.
 #[cfg(windows)]
@@ -402,7 +409,7 @@ pub(crate) mod win {
     /// "Let me turn the yellow border off": Windows asks nothing of an
     /// unpackaged app, but without the request it may ignore
     /// `IsBorderRequired(false)` (Kiri's note). Asked once.
-    fn borderless_allowed() -> bool {
+    pub(crate) fn borderless_allowed() -> bool {
         static ALLOWED: OnceLock<bool> = OnceLock::new();
         *ALLOWED.get_or_init(|| {
             let status = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)
