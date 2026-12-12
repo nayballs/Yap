@@ -425,6 +425,11 @@ pub struct YapConfig {
     /// folder); one made before a change stays where it was made.
     #[serde(default)]
     pub recording_dir: String,
+    /// "Transcribe what I say while recording" (`recording/voice.rs`): the
+    /// microphone heard while the screen records, the words (never the
+    /// audio) kept with the recording, on its clock. On.
+    #[serde(default = "default_true")]
+    pub recording_voice: bool,
     /// "Say 'snip' to take a screenshot": a dictation or Voice Assistant
     /// question that's only "snip" ("snip it", "take a screenshot"…) takes
     /// one instead of being pasted or asked (`snip::is_snip_phrase`). On by
@@ -1693,6 +1698,7 @@ impl Default for YapConfig {
             record_hotkey: default_record_hotkey(),
             recording_days: default_recording_days(),
             recording_dir: String::new(),
+            recording_voice: true,
             snip_voice: true,
             snip_listen: true,
             snip_copy: true,

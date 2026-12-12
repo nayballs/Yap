@@ -244,3 +244,63 @@ test('Settings → Privacy: where recordings go (open, change, back to Yap\'s), 
   await expect.poll(async () => (await waitingFrames(yap)).length).toBe(0);
   await closeSettings(main);
 });
+
+test('what you say while recording goes with it, each line at its moment, to the model and under the player', async ({ yap, main, fakeLlm, shot }) => {
+  // recording/voice.rs: a test run "hears" the lines it staged (never the microphone).
+  await yap.invoke('chat_waiting_clear');
+  await yap.invoke('e2e_recording_said', {
+    lines: [
+      { tMs: 1_200, text: "the bag isn't coming in nicely" },
+      { tMs: 2_600, text: 'and now it spins too fast' },
+    ],
+  });
+  await choose(yap);
+  await record(yap);
+  // 🎙 on the bar: what's said is transcribed too.
+  await expect(yap.overlay.getByTestId('bar-recording-voice')).toBeVisible();
+  await main.waitForTimeout(3_200);
+  await yap.invoke('record_stop');
+  await expect(main.getByTestId('chat-recording-tile')).toHaveCount(1);
+  const id = (await waitingFrames(yap))[0].video;
+  const meta = JSON.parse(fs.readFileSync(path.join(yap.dataDir, 'chat-videos', `${id}.json`), 'utf8'));
+  expect(meta.said).toEqual([
+    { tMs: 1_200, text: "the bag isn't coming in nicely" },
+    { tMs: 2_600, text: 'and now it spins too fast' },
+  ]);
+  const before = fakeLlm.requests.length;
+  fakeLlm.scriptChat([{ content: 'The bag fades in late.' }]);
+  await box(main).fill('What goes wrong?');
+  await box(main).press('Enter');
+  await expect(main.locator('.cbubble.assistant').last()).toContainText('The bag fades in late.');
+  const asked = fakeLlm.requests.slice(before).find((r) => r.images?.length);
+  const words = JSON.stringify(asked.messages);
+  expect(words).toContain("While recording, the user said (on the frames' clock): 0:01.2 \u201cthe bag isn't coming in nicely\u201d; 0:02.6 \u201cand now it spins too fast\u201d.");
+  // Under the player: what you said, each at its moment.
+  const said = main.getByTestId('chat-recording-said').last();
+  await said.locator('summary').click();
+  await expect(said.locator('li')).toHaveText(["0:01the bag isn't coming in nicely", '0:03and now it spins too fast']);
+  await shot(main, '04-what-you-said');
+});
+
+test('the assistant\'s shortcut while recording stops it and asks about it: the recording and the question as one message', async ({ yap, main, fakeLlm }) => {
+  await yap.invoke('chat_waiting_clear');
+  await choose(yap);
+  await record(yap);
+  await main.waitForTimeout(2_200);
+  // What the question will say (in the microphone's place), heard for a moment once it listens.
+  await yap.invoke('e2e_snip_question', { text: 'Why does the bag fade in late?', listenMs: 300 });
+  const before = fakeLlm.requests.length;
+  fakeLlm.scriptChat([{ content: 'Its animation waits for the window.' }]);
+  // The assistant's shortcut, pressed in Yap's own window (its in-page fallback's command).
+  await yap.invoke('assistant_key', { pressed: true });
+  await yap.invoke('assistant_key', { pressed: false });
+  await expect.poll(async () => (await state(yap)).phase, { timeout: 10_000 }).toBe('idle');
+  // One message: the question's words with the recording.
+  await expect.poll(() => fakeLlm.requests.slice(before).filter((r) => r.images?.length).length, { timeout: 15_000 }).toBe(1);
+  const asked = fakeLlm.requests.slice(before).find((r) => r.images?.length);
+  expect(asked.user).toContain('Why does the bag fade in late?');
+  expect(JSON.stringify(asked.messages)).toContain('A screen recording came with this question');
+  const bubble = main.locator('.cbubble.user', { hasText: 'Why does the bag fade in late?' });
+  await expect(bubble.getByTestId('chat-recording')).toBeVisible();
+  await expect(main.locator('.cbubble.assistant').last()).toContainText('Its animation waits for the window.');
+});

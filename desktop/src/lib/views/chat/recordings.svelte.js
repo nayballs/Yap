@@ -45,6 +45,12 @@ export function clock(ms) {
 const metas = $state({});
 const asked = new Set();
 
+/** What was said while recording `id` (`[{ tMs, text }]`), once its details are read. */
+export function saidOf(id) {
+  if (id && !asked.has(id)) lengthOf(id, []);
+  return metas[id]?.said ?? [];
+}
+
 /** Recording `id`'s length in ms: its file's, else its last frame's moment. */
 export function lengthOf(id, frames) {
   if (id && !asked.has(id)) {

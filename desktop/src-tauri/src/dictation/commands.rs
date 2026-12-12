@@ -302,7 +302,11 @@ pub fn e2e_target_window(on: bool) -> Result<(), String> {
 /// Yap webview has the focus). The hook's own path, so push-to-talk's hold
 /// and double-tap work there too.
 #[tauri::command]
-pub fn assistant_key(state: State<'_, AppState>, pressed: bool) {
+pub fn assistant_key(app: tauri::AppHandle, state: State<'_, AppState>, pressed: bool) {
+    // While you record the screen: it stops, and the question is about it (recording.rs).
+    if crate::recording::assistant_key(&app, pressed) {
+        return;
+    }
     // Off the slot's lock, as every key is (`pipeline::running`).
     if let Some(p) = crate::dictation::pipeline::out_of(&state.pipeline) {
         p.on_assistant_key(pressed, None);

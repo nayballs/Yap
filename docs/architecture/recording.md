@@ -164,6 +164,46 @@ frame by its file or the video with a tool such as ffmpeg.
 - **Delete all recordings**: every recording, its frames too and the box's;
   Delete all chat screenshots deletes them as well.
 
+## What you say while recording (`recording/voice.rs`, 12 Dec 2026)
+
+The maintainer: "record my own voice … when I'm recording a video, and then
+that gets sent", and Claude's own notes after reading his recordings: "people
+talk while they record … Claude currently has to guess which moment they mean".
+
+- **The microphone** while the screen records — the first in the person's order
+  that opens, as meeting notes' "You" (`mics::candidates`), a stream of its own
+  (WASAPI shares it with a dictation's) — "Transcribe what I say while recording"
+  (`recording_voice`, on; Settings → Privacy & data → Screen recordings). 🎙 on the
+  bar's line while it listens (`RecordingLine::voice`). Never Claude's recording.
+- **Stretches of speech** (`Segmenter`, pure, unit-tested): 30 ms frames against a
+  noise floor that follows the room (3× it, at least 0.012), a stretch ending after
+  700 ms of quiet or at 15 s, 200 ms of quiet kept before it, under 250 ms of speech
+  none (a click, a cough).
+- **Transcribed as each ends** by the warm speech engine, lent in turns
+  (`lease_engine`, as meeting notes' chunks are), the dictionary's corrections
+  applied; each line at its first word's moment (the engine's word times), else the
+  stretch's start, on the frames' clock (the recording's start). The last stretch at
+  the stop. Only the words are kept (`Meta::said`), never the audio.
+- **Not twice**: while a dictation or a Voice Assistant question records, the
+  narration hears silence (`dictation_state`).
+- **To a model**: a plain chat's question context gets "While recording, the user
+  said (on the frames' clock): 0:01.2 “the bag isn't coming in nicely”; …"
+  (`said_note`); a Code chat's index gets "What the user said while recording, on
+  the same clock:" and a line each (`code_line`). Under the thread's player, "What
+  you said", each line at its moment.
+- A test run hears the lines staged (`e2e_recording_said`), never the microphone.
+
+## The assistant's shortcut while you record
+
+Pressing the Voice Assistant's shortcut during your recording (the hook's, or a
+Yap window's in-page one) stops it and, once it's in Chat's box, listens for the
+question straight away (`recording::assistant_key` → `stop` →
+`pipeline::listen_after_snip`; the next press sends it): the recording, what you
+said during it, and the question go as one message. Its press and release are
+taken there, so the assistant never starts a question of its own; Claude's
+recording never takes it. After the recording, the shortcut asks as ever and
+takes the box.
+
 ## The record shortcut and the focus
 
 Stopping a recording brings Chat up, and once one of Yap's own windows has the

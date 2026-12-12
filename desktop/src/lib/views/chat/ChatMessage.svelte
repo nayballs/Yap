@@ -29,7 +29,7 @@
   import { closePartial, settle } from '../../core/streaming.js';
   import { menuKey, openContextMenu } from '../../ui/contextMenu.svelte.js';
   import { removedLine, sizeLine, imageItems, splitScreenText, sentPlaced, shown } from './chatImages.js';
-  import { groupShots, videoSrc, clock as recClock, lengthOf } from './recordings.svelte.js';
+  import { groupShots, videoSrc, clock as recClock, lengthOf, saidOf } from './recordings.svelte.js';
   import { splitElements } from '../../core/selectedElements.js';
   import { copyText } from '../../core/itemMenus.js';
   import ElementChip from './ElementChip.svelte';
@@ -282,6 +282,17 @@
                   <video src={videoSrc(item.id)} poster={p.src} controls preload="metadata" playsinline data-testid="chat-recording-video"></video>
                 </div>
                 <figcaption class="reccap">Screen recording · {recClock(lengthOf(item.id, item.frames))} · {live.length} {live.length === 1 ? 'frame' : 'frames'}</figcaption>
+                {#if saidOf(item.id).length}
+                  <!-- What was said while recording (recording/voice.rs), each at its moment. -->
+                  <details class="recsaid" data-testid="chat-recording-said">
+                    <summary>What you said</summary>
+                    <ol>
+                      {#each saidOf(item.id) as s, i (i)}
+                        <li><span class="saidat">{recClock(s.tMs)}</span>{s.text}</li>
+                      {/each}
+                    </ol>
+                  </details>
+                {/if}
               </figure>
             {/if}
           {:else}
@@ -1136,6 +1147,32 @@
   .reccap {
     color: var(--yap-muted);
     font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .recsaid {
+    max-width: 480px;
+    color: var(--yap-muted);
+    font-size: 12px;
+    text-align: left;
+  }
+  .recsaid summary {
+    cursor: pointer;
+    text-align: right;
+  }
+  .recsaid ol {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .recsaid li {
+    display: flex;
+    gap: 8px;
+    padding: 1px 0;
+    color: var(--yap-text);
+  }
+  .saidat {
+    flex: 0 0 auto;
+    color: var(--yap-muted);
     font-variant-numeric: tabular-nums;
   }
   /* The picture's button fills its frame (app.css .shotframe). */

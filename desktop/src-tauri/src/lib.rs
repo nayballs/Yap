@@ -1009,6 +1009,8 @@ pub fn run() {
             #[cfg(debug_assertions)]
             ai::claude_plan::spare::e2e_claude_spares,
             #[cfg(debug_assertions)]
+            recording::e2e_recording_said,
+            #[cfg(debug_assertions)]
             shell::e2e::e2e_snip,
             #[cfg(debug_assertions)]
             computer::sim::e2e_computer_scene,
@@ -1520,6 +1522,10 @@ pub fn run() {
             let assistant_press_handle = handle.clone();
             handle.listen("assistant-key-pressed", move |event| {
                 let at = event.payload().parse::<u64>().ok();
+                // While you record the screen: it stops, and the question is about it (recording.rs).
+                if recording::assistant_key(&assistant_press_handle, true) {
+                    return;
+                }
                 if let Some(p) = dictation::pipeline::running(&assistant_press_handle) {
                     p.on_assistant_key(true, at);
                 }
@@ -1527,6 +1533,9 @@ pub fn run() {
             let assistant_release_handle = handle.clone();
             handle.listen("assistant-key-released", move |event| {
                 let at = event.payload().parse::<u64>().ok();
+                if recording::assistant_key(&assistant_release_handle, false) {
+                    return;
+                }
                 if let Some(p) = dictation::pipeline::running(&assistant_release_handle) {
                     p.on_assistant_key(false, at);
                 }
