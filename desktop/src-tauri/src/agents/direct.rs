@@ -105,6 +105,17 @@ impl Sent {
     }
 }
 
+/// The words a message of pictures alone goes with: what came. Pure.
+pub fn alone_words(screenshots: usize, recordings: usize) -> String {
+    match (recordings, screenshots) {
+        (1, 0) => "Here's a screen recording.".into(),
+        (r, 0) if r > 1 => format!("Here are {r} screen recordings."),
+        (0, 1) => "Here's a screenshot.".into(),
+        (0, n) => format!("Here are {n} screenshots."),
+        (r, n) => format!("Here {} with {}.", if r == 1 { "is a screen recording".to_string() } else { format!("are {r} screen recordings") }, if n == 1 { "a screenshot".to_string() } else { format!("{n} screenshots") }),
+    }
+}
+
 /// **`text`, the person's message `message_id` in Code chat `conversation`,
 /// sent to its session in `folder`**: its next turn (handed over at once
 /// while it works: `runner::follow_up`), or — the chat's first there, or a
@@ -120,6 +131,15 @@ impl Sent {
 #[allow(clippy::too_many_arguments)]
 pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], message_id: String, by_voice: bool, phone: Option<String>, model: &str, effort: Option<&str>, cap: Option<modes::Mode>) -> Result<Sent, String> {
     use crate::chat::tools::agents as tools;
+    // Pictures sent with no words (a screenshot alone, a screen recording —
+    // what was said during it is in its index): words that say what came, so
+    // its session has a message (12 Dec 2026: a recording sent by itself was
+    // refused, "Say what to tell the agent").
+    let stand_in = (text.trim().is_empty() && !shots.is_empty()).then(|| {
+        let (plain, recordings) = crate::recording::split(shots);
+        alone_words(plain.len(), recordings.len())
+    });
+    let text = stand_in.as_deref().unwrap_or(text);
     let cfg = crate::config::load();
     let effort = effort.map(str::to_string).filter(|e| Effort::parse(e).is_some());
     let prev = tools::chats_agent_in(Some(conversation), folder).filter(|j| tools::cant_resume(j).is_none());
@@ -206,6 +226,16 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_alone_say_what_came() {
+        assert_eq!(alone_words(0, 1), "Here's a screen recording.");
+        assert_eq!(alone_words(0, 2), "Here are 2 screen recordings.");
+        assert_eq!(alone_words(1, 0), "Here's a screenshot.");
+        assert_eq!(alone_words(3, 0), "Here are 3 screenshots.");
+        assert_eq!(alone_words(1, 1), "Here is a screen recording with a screenshot.");
+        assert_eq!(alone_words(2, 2), "Here are 2 screen recordings with 2 screenshots.");
+    }
 
     #[test]
     fn a_typed_message_in_a_code_chat_on_the_plan_goes_straight_to_its_session() {

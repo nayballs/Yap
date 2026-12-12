@@ -231,8 +231,15 @@ talk while they record … Claude currently has to guess which moment they mean"
 - **To a model**: a plain chat's question context gets "While recording, the user
   said (on the frames' clock): 0:01.2 “the bag isn't coming in nicely”; …"
   (`said_note`); a Code chat's index gets "What the user said while recording, on
-  the same clock:" and a line each (`code_line`). Under the thread's player, "What
-  you said", each line at its moment.
+  the same clock:" and a line each (`code_line`). On the page, "What you said" is
+  a card (`SaidCard.svelte`: its first words, how many lines) beside the recording —
+  the tile's size in Chat's box, to read before sending, and beside the player in the
+  thread — that opens every line with its moment (`SaidViewer.svelte`, Copy); 12 Dec
+  2026, the maintainer: "it should be a card as well … just like the others".
+- **Sent with no words** (a Code chat that works directly): its session gets
+  "Here's a screen recording." as the message (`agents::direct::alone_words`; a
+  screenshot alone, "Here's a screenshot."), the recording's index — with what was
+  said — after it. Before, it was refused: "Say what to tell the agent".
 - A test run hears the lines staged (`e2e_recording_said`), never the microphone.
 
 ## The assistant's shortcut while you record
