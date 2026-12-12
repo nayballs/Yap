@@ -1,5 +1,5 @@
 ---
-pr: 262
+pr: 263
 date: 2026-12-12
 kind: improved
 title: Messages from another Claude stand out, and Claude's own pictures say so
