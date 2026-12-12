@@ -51,6 +51,7 @@
 // real Claude Code, account or files.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { test as base, expect, openView, setConfig, jsonLines } from './support/fixtures.js';
 import { fakeClaude, planConfig } from './support/claude-plan.js';
 import { RUNS } from './support/yap.js';
@@ -2745,6 +2746,84 @@ test('its session has the workspace’s dev servers, as the Claude Code app’s 
   const log = (await yap.invoke('agent_get', { id: agent.id })).log;
   expect(log.some((e) => e.step === 'Starting the dev server ‘garden’')).toBe(true);
   await main.getByTestId('chat-doc').getByRole('button', { name: 'Close the panel' }).click();
+});
+
+/** A tiny PNG (1×1, opaque). */
+const DOT_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+test('an HTML file in its workspace opens beside the chat: its folder served (its picture, its files), nothing outside it, never a folder the chat can’t use', async ({ yap, main }) => {
+  test.setTimeout(120_000);
+  fs.rmSync(TOOLS, { force: true });
+  // The page Claude wrote, in the workspace: a picture and a file of its folder, and a file above it it never reaches.
+  const page = path.join(GARDEN, 'page-preview');
+  const outside = path.join(os.tmpdir(), `yap-e2e-outside-${process.pid}`);
+  fs.rmSync(page, { recursive: true, force: true });
+  fs.mkdirSync(path.join(page, 'img'), { recursive: true });
+  fs.mkdirSync(outside, { recursive: true });
+  fs.writeFileSync(path.join(page, 'img', 'bed one.png'), DOT_PNG);
+  fs.writeFileSync(path.join(page, 'notes.txt'), 'water at dawn');
+  fs.writeFileSync(path.join(GARDEN, 'beds-secret.txt'), 'never for pages');
+  fs.writeFileSync(
+    path.join(page, 'index.html'),
+    `<!doctype html><title>Garden preview</title><h1>Three beds</h1>
+<p id="pic">picture: waiting</p><p id="notes">notes: waiting</p><p id="up">outside: waiting</p>
+<img src="img/bed%20one.png" onload="document.getElementById('pic').textContent='picture: loaded'" onerror="document.getElementById('pic').textContent='picture: failed'">
+<script>
+fetch('notes.txt').then(r => r.text()).then(t => document.getElementById('notes').textContent = 'notes: ' + t);
+fetch('../beds-secret.txt').then(r => document.getElementById('up').textContent = 'outside: ' + r.status, () => document.getElementById('up').textContent = 'outside: refused');
+</script>`
+  );
+  fs.writeFileSync(path.join(outside, 'page.html'), '<h1>Elsewhere</h1>');
+  await setConfig(yap, main, { webSearch: true });
+  try {
+    await script(
+      yap,
+      [
+        { _wait_user: true },
+        { _dump_args: ARGS },
+        init(),
+        { _mcp: { list: true, dump: TOOLS } },
+        ...call(41, 'browser_navigate', { url: '{{cwd}}\\page-preview\\index.html' }),
+        ...call(42, 'browser_wait', { seconds: 1 }),
+        ...call(43, 'browser_read', {}),
+        // A page outside the workspace, the chat not in Bypass permissions: refused, saying where pages open from.
+        ...call(44, 'browser_navigate', { url: path.join(outside, 'page.html') }),
+        said('l99', [{ type: 'text', text: 'The preview shows three beds.' }], 'end_turn'),
+        result('The preview shows three beds.', 0.01),
+        { _wait_user: true },
+      ],
+      'local-page'
+    );
+    const before = (await agents(yap)).length;
+    await codeChat(main);
+    await send(main, 'Open the preview page you wrote and tell me what it shows.');
+    const agent = await newAgent(yap, before);
+    await ended(yap, agent.id, 90_000);
+    const dumps = toolDumps();
+    const text = (d) => (d?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ');
+    const of = (tool, i = 0) => dumps.filter((d) => d.tool === tool)[i];
+    // Opened at an address of Yap's own, never a file: address.
+    expect(of('browser_navigate').isError).toBe(false);
+    expect(text(of('browser_navigate'))).toContain('Brought up index.html beside the chat');
+    // At an address of Yap's own (its file's name on the chip, never the token).
+    const views = await yap.invoke('e2e_page_views');
+    expect(views.some((v) => /^https:\/\/[0-9a-f]{32}\.files\.yap\.invalid\/index\.html$/.test(String(v.url || '')))).toBe(true);
+    // Its words, its picture and its folder's file; the file above its folder never.
+    const read = text(of('browser_read'));
+    expect(read).toContain('Three beds');
+    expect(read).toContain('picture: loaded');
+    expect(read).toContain('notes: water at dawn');
+    expect(read).toContain('outside: 404');
+    expect(read).not.toContain('never for pages');
+    // Outside the workspace: refused, saying where a page opens from.
+    expect(of('browser_navigate', 1).isError).toBe(true);
+    expect(text(of('browser_navigate', 1))).toContain("in this chat's workspace or a folder it added");
+    await main.getByTestId('chat-doc').getByRole('button', { name: 'Close the panel' }).click();
+  } finally {
+    fs.rmSync(page, { recursive: true, force: true });
+    fs.rmSync(path.join(GARDEN, 'beds-secret.txt'), { force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
 });
 
 /** The fake guide open beside a Code chat by its address bar (no Claude): its page's key. */

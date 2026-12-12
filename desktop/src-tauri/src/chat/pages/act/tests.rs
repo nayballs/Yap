@@ -58,7 +58,7 @@ use crate::chat::pictures::Gate;
 
 /// A browser tool as a model that may act runs it, watched by `log`.
 async fn run(t: &mut Turn, name: &str, args: Value, log: &Log) -> Value {
-    let ctx = Ctx { gate: Gate::Show, act: true, provider: "anthropic", base_url: "https://api.anthropic.com/v1", live: Some(Live { sink: log, beside: None }), outside: false, search: Some(crate::chat::pages::WEB_SEARCH) };
+    let ctx = Ctx { gate: Gate::Show, act: true, provider: "anthropic", base_url: "https://api.anthropic.com/v1", live: Some(Live { sink: log, beside: None }), outside: false, search: Some(crate::chat::pages::WEB_SEARCH), workspace: None, conversation: None };
     crate::chat::pages::execute(t, name, &args, &ctx).await.result
 }
 

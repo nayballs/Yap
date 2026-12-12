@@ -7646,6 +7646,7 @@ dependencies = [
  "once_cell",
  "ort",
  "pdf-extract",
+ "percent-encoding",
  "png",
  "process-wrap",
  "qrcode",

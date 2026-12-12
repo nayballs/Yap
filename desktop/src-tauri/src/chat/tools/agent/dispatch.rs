@@ -194,6 +194,8 @@ impl Loop<'_> {
                             live: self.live,
                             outside,
                             search: Some(crate::chat::pages::WEB_SEARCH),
+                            workspace: None,
+                            conversation: self.extra.conversation,
                         };
                         let run = crate::chat::pages::execute(turn, name, &args, &ctx).await;
                         let mut result = run.result;

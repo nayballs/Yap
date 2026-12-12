@@ -32,7 +32,7 @@ impl Log {
 
 /// A call as a model that reads images and may act makes it, watched by `log`.
 async fn call(t: &mut Turn, name: &str, args: Value, log: &Log) -> Run {
-    let ctx = Ctx { gate: Gate::Look, act: true, provider: "anthropic", base_url: "https://api.anthropic.com/v1", live: Some(Live { sink: log, beside: None }), outside: false, search: Some(crate::chat::pages::WEB_SEARCH) };
+    let ctx = Ctx { gate: Gate::Look, act: true, provider: "anthropic", base_url: "https://api.anthropic.com/v1", live: Some(Live { sink: log, beside: None }), outside: false, search: Some(crate::chat::pages::WEB_SEARCH), workspace: None, conversation: None };
     execute(t, name, &args, &ctx).await
 }
 

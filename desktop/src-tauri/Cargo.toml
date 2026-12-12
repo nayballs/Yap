@@ -101,6 +101,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 # the copy tauri-plugin-updater 2.14 builds on.
 base64 = "0.23"
 url = "2"
+# A page from a file in a Code chat (chat/pages/files.rs): its address's parts written and read.
+percent-encoding = "2"
 # Sign in with your phone (auth.rs): the QR code, made locally. The encoder
 # alone (no image/SVG renderers, no dependencies); the Account page draws it.
 qrcode = { version = "0.14", default-features = false }

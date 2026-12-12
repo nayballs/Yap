@@ -3252,7 +3252,10 @@ of sight. What they share is said once, in the line.
   `localhost`, `*.localhost`, `*.local`, one with no dot — gets a 403 (one
   exception since 14 Nov 2026: a Code chat's dev server running now, its
   own loopback origin and nothing else of this PC, `agents/servers.rs`
-  `running_origin`; yap-code.md, "Dev servers"). **Not
+  `running_origin`; yap-code.md, "Dev servers"; and since 12 Dec 2026 a
+  page from an HTML file in a Code chat, its folder answered by the hook
+  itself at `https://<token>.files.yap.invalid/`, never the network:
+  `chat/pages/files.rs`, yap-code.md, "A page from a file"). **Not
   caught**: a public name that resolves to such an address, DNS
   rebinding, and a WebSocket — WebView2 never shows Yap one's request;
   both checked in a test run, 2 Nov 2026 — so Yap's own helpers on this PC

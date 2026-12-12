@@ -57,7 +57,7 @@ pub fn definitions() -> Value {
 }
 
 /// What Claude is told of them, with them.
-pub const INSTRUCTIONS: &str = "preview_start runs this workspace's dev server from .claude/launch.json (write it first if it's missing) and opens its page beside the chat, where browser_* tools read, look at and act on it: after changing what a running server shows, look at it there to check it works (preview_logs for its errors).";
+pub const INSTRUCTIONS: &str = "preview_start runs this workspace's dev server from .claude/launch.json (write it first if it's missing) and opens its page beside the chat, where browser_* tools read, look at and act on it: after changing what a running server shows, look at it there to check it works (preview_logs for its errors). A page that's a file on this PC (an HTML file you wrote, say) needs no server: browser_navigate opens it by its full path, Yap serving its folder beside the chat (in the workspace or a folder the chat added; in Bypass permissions any of the user's folders) — never a picture of it from another browser.";
 
 /// **One call** of a dev-server tool, in `workspace` (`None`: no workspace,
 /// refused). `preview_start` opens its page through the browser's own

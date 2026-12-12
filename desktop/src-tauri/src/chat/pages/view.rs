@@ -303,8 +303,9 @@ impl PageQuote {
 /// (`standin`: `<standin>/host/path?query`; none: never the internet,
 /// `offline`). Pure.
 pub fn load_url(url: &str, standin: Option<&str>, offline: bool) -> Result<String, String> {
-    // A Code chat's dev server running now: its page, from this PC as it is (`agents/servers.rs`).
-    if crate::agents::servers::running_origin(url) {
+    // A Code chat's dev server running now: its page, from this PC as it is (`agents/servers.rs`);
+    // a page from a file in a Code chat, answered by Yap itself (`files.rs`).
+    if crate::agents::servers::running_origin(url) || crate::chat::pages::files::is_ours(url) {
         return Ok(url.trim().to_string());
     }
     let u = crate::web::check_url(url)?;
@@ -321,7 +322,7 @@ pub fn load_url(url: &str, standin: Option<&str>, offline: bool) -> Result<Strin
 /// **May a page go to `uri`** (a link, a redirect, a frame): a public
 /// http(s) address — in a test run, only the stand-in's. Pure.
 pub fn may_navigate(uri: &str, standin: Option<&str>, offline: bool) -> bool {
-    if crate::agents::servers::running_origin(uri) {
+    if crate::agents::servers::running_origin(uri) || crate::chat::pages::files::is_ours(uri) {
         return true;
     }
     match standin {
@@ -343,8 +344,9 @@ pub fn refused_request(uri: &str, standin: Option<&str>) -> bool {
     if standin.is_some_and(|base| uri.starts_with(&format!("{base}/"))) {
         return false;
     }
-    // A running dev server's own files, its live-reload socket too (`agents/servers.rs`).
-    if crate::agents::servers::running_origin(uri) {
+    // A running dev server's own files, its live-reload socket too (`agents/servers.rs`);
+    // a page from a file's folder, answered by Yap itself (`files.rs`).
+    if crate::agents::servers::running_origin(uri) || crate::chat::pages::files::is_ours(uri) {
         return false;
     }
     let Ok(u) = reqwest::Url::parse(uri.trim()) else { return false };
@@ -2054,6 +2056,14 @@ mod win {
                     let mut uri = PWSTR::null();
                     args.Request()?.Uri(&mut uri)?;
                     let uri = take_pwstr(uri);
+                    // A page from a file in a Code chat: its folder's files,
+                    // answered here, never from the network (`files.rs`).
+                    if let Some(served) = crate::chat::pages::files::serve(&uri) {
+                        let stream = windows::Win32::UI::Shell::SHCreateMemStream(Some(&served.body));
+                        let response = e.CreateWebResourceResponse(stream.as_ref(), served.status as i32, &HSTRING::from(served.reason()), &HSTRING::from(served.headers()))?;
+                        args.SetResponse(&response)?;
+                        return Ok(());
+                    }
                     if !refused_request(&uri, si.as_deref()) {
                         return Ok(());
                     }

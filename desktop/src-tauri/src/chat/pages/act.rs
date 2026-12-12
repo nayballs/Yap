@@ -1883,11 +1883,15 @@ pub(super) async fn go(turn: &mut crate::web::Turn, args: &Value, ctx: &super::C
     let live = ctx.live;
     let search = args["search"].as_str().map(str::trim).filter(|w| !w.is_empty()).map(|w| rules::clip(w, 200));
     let given = args["url"].as_str().unwrap_or("").trim().to_string();
-    let (url, link) = match (given.is_empty(), search) {
-        (true, None) => return failed("url or search is required.".into(), "Couldn't go anywhere: no address".into()),
-        (true, Some(words)) => (crate::web::BrowserSearch::new(&super::engine(), &words).url, None),
-        (false, _) => {
-            // A file on this PC is never a page here (chat/pictures/local.rs).
+    // An HTML file in a Code chat (`files.rs`): its folder served beside the chat.
+    let local = if given.is_empty() { None } else { super::local_page(&given, ctx, "go to") };
+    let (url, link) = match (given.is_empty(), search, local) {
+        (true, None, _) => return failed("url or search is required.".into(), "Couldn't go anywhere: no address".into()),
+        (true, Some(words), _) => (crate::web::BrowserSearch::new(&super::engine(), &words).url, None),
+        (false, _, Some(Ok(url))) => (url, None),
+        (false, _, Some(Err(refused))) => return refused,
+        (false, _, None) => {
+            // Any other file on this PC is never a page here (chat/pictures/local.rs).
             if let Some(e) = crate::chat::pictures::local::not_a_page(&given) {
                 return failed(e, format!("Didn't go to {}: a file on this PC", crate::chat::pictures::local::chip_name(&given)));
             }
