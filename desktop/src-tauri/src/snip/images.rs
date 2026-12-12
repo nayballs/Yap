@@ -202,17 +202,23 @@ pub fn stored(id: &str) -> Option<crate::chat::chats::ChatImage> {
     let (w, h) = png_size(&head)?;
     // A screen recording's frame says so, and which recording and when
     // (recording.rs), wherever it's read back from.
-    if let Some((video, at_ms)) = crate::recording::frame_of(id) {
-        return Some(crate::chat::chats::ChatImage {
-            id: id.to_string(),
-            w,
-            h,
-            bytes,
-            source: "recording".into(),
-            video: Some(video),
-            at_ms: Some(at_ms),
-            ..Default::default()
-        });
+    match crate::recording::part_of(id) {
+        Some(crate::recording::Part::Frame { rec, t_ms, .. }) => {
+            return Some(crate::chat::chats::ChatImage {
+                id: id.to_string(),
+                w,
+                h,
+                bytes,
+                source: "recording".into(),
+                video: Some(rec),
+                at_ms: Some(t_ms),
+                ..Default::default()
+            });
+        }
+        Some(crate::recording::Part::Sheet { rec }) => {
+            return Some(crate::chat::chats::ChatImage { id: id.to_string(), w, h, bytes, source: "recording-sheet".into(), video: Some(rec), ..Default::default() });
+        }
+        None => {}
     }
     Some(crate::chat::chats::ChatImage { id: id.to_string(), w, h, bytes, source: "snip".into(), ..Default::default() })
 }

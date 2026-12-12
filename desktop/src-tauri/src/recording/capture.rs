@@ -39,8 +39,9 @@ pub const MAX_EDGE: u32 = 1920;
 /// What's recorded.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
-    /// A box on one monitor, in that monitor's own physical pixels.
-    Monitor { handle: isize, x: u32, y: u32, width: u32, height: u32, hdr: bool, white_nits: f32 },
+    /// A box on one monitor, in that monitor's own physical pixels (the
+    /// monitor's top-left on the virtual desktop: `origin_x`, `origin_y`).
+    Monitor { handle: isize, origin_x: i32, origin_y: i32, x: u32, y: u32, width: u32, height: u32, hdr: bool, white_nits: f32 },
     /// A window, wherever it goes (its own pixels only: nothing over it):
     /// what Claude's own recording takes (`record-dump` checks it now).
     #[cfg_attr(not(debug_assertions), allow(dead_code))]
@@ -53,6 +54,32 @@ pub struct Sample {
     pub width: u32,
     pub height: u32,
     pub bgra: Vec<u8>,
+    /// Where the pointer was, in the frame's pixels (off it: `None`).
+    pub cursor: Option<(u32, u32)>,
+    /// Looked at in a burst ([`Pace`]): the picture was changing.
+    pub burst: bool,
+    /// Looked at just after a click there (the frame's pixels).
+    pub click: Option<(u32, u32)>,
+}
+
+/// **What the frames' pace follows**, shared with their keeper
+/// (`recording.rs`): after the picture changed, a look every
+/// [`frames::BURST_MS`] until `burst_until_ms` (the capture's clock), so a
+/// quick animation isn't missed between two half-second looks.
+#[derive(Debug, Default)]
+pub struct Pace {
+    pub burst_until_ms: std::sync::atomic::AtomicU64,
+}
+
+/// A point on the virtual desktop in a monitor box's frame pixels (the
+/// video's size `vw` × `vh`), if it's in the box. Pure.
+pub fn to_frame(target: &Target, (sx, sy): (i32, i32), vw: u32, vh: u32) -> Option<(u32, u32)> {
+    let Target::Monitor { origin_x, origin_y, x, y, width, height, .. } = target else { return None };
+    let (lx, ly) = (sx - origin_x - *x as i32, sy - origin_y - *y as i32);
+    if lx < 0 || ly < 0 || lx >= *width as i32 || ly >= *height as i32 {
+        return None;
+    }
+    Some(((lx as u64 * u64::from(vw) / u64::from(*width)) as u32, (ly as u64 * u64::from(vh) / u64::from(*height)) as u32))
 }
 
 /// How a recording ended.
@@ -120,13 +147,13 @@ impl Drop for Running {
 /// [`frames::SAMPLE_MS`] a picture goes to `samples`. Returns once the
 /// capture has started (or couldn't).
 #[cfg(windows)]
-pub fn start(target: Target, video: PathBuf, limit: Duration, samples: mpsc::Sender<Sample>) -> Result<Running, String> {
+pub fn start(target: Target, video: PathBuf, limit: Duration, samples: mpsc::Sender<Sample>, pace: Arc<Pace>) -> Result<Running, String> {
     let stop = Arc::new(AtomicBool::new(false));
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
     let flag = Arc::clone(&stop);
     let done = std::thread::Builder::new()
         .name("record-capture".into())
-        .spawn(move || win::run(target, video, limit, samples, flag, ready_tx))
+        .spawn(move || win::run(target, video, limit, samples, flag, ready_tx, pace))
         .map_err(|e| e.to_string())?;
     match ready_rx.recv_timeout(Duration::from_secs(10)) {
         Ok(Ok(())) => Ok(Running { stop, done: Some(done) }),
@@ -139,7 +166,7 @@ pub fn start(target: Target, video: PathBuf, limit: Duration, samples: mpsc::Sen
 }
 
 #[cfg(not(windows))]
-pub fn start(_target: Target, _video: PathBuf, _limit: Duration, _samples: mpsc::Sender<Sample>) -> Result<Running, String> {
+pub fn start(_target: Target, _video: PathBuf, _limit: Duration, _samples: mpsc::Sender<Sample>, _pace: Arc<Pace>) -> Result<Running, String> {
     Err("Recording the screen needs Windows for now".into())
 }
 
@@ -157,6 +184,7 @@ pub fn start_fake(video: PathBuf, fixture: &'static [u8], page_ms: u64, samples:
             let started = Instant::now();
             let (w, h) = (320u32, 180u32);
             let mut t = 0u64;
+            let mut last_click = crate::recording::clicks::latest().map(|c| c.0);
             while !flag.load(Ordering::SeqCst) {
                 let page = (t / page_ms.max(1)) as u8;
                 let mut bgra = vec![0u8; (w * h * 4) as usize];
@@ -168,7 +196,14 @@ pub fn start_fake(video: PathBuf, fixture: &'static [u8], page_ms: u64, samples:
                     let v = if lit { 220 } else { 30 };
                     px.copy_from_slice(&[v, v, v, 255]);
                 }
-                let _ = samples.send(Sample { t_ms: t, width: w, height: h, bgra });
+                // A click staged since (e2e_recording_click): the same page, looked at again with it.
+                let click = crate::recording::clicks::latest().filter(|c| Some(c.0) != last_click);
+                let _ = samples.send(Sample { t_ms: t, width: w, height: h, bgra: bgra.clone(), cursor: None, burst: false, click: None });
+                if let Some(c) = click {
+                    last_click = Some(c.0);
+                    let at = ((c.1.max(0) as u32).min(w - 1), (c.2.max(0) as u32).min(h - 1));
+                    let _ = samples.send(Sample { t_ms: t + 1, width: w, height: h, bgra, cursor: Some(at), burst: false, click: Some(at) });
+                }
                 std::thread::sleep(Duration::from_millis(frames::SAMPLE_MS));
                 t = started.elapsed().as_millis() as u64;
             }
@@ -399,7 +434,21 @@ float4 ps(V i) : SV_Target {
         }
     }
 
-    pub fn run(target: Target, video: PathBuf, limit: Duration, samples: mpsc::Sender<Sample>, stop: Arc<AtomicBool>, ready: mpsc::Sender<Result<(), String>>) -> Result<Finished, String> {
+    /// Where the pointer is, on the virtual desktop.
+    fn cursor_now() -> Option<(i32, i32)> {
+        let mut p = windows::Win32::Foundation::POINT::default();
+        unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) }.ok().map(|_| (p.x, p.y))
+    }
+
+    pub fn run(
+        target: Target,
+        video: PathBuf,
+        limit: Duration,
+        samples: mpsc::Sender<Sample>,
+        stop: Arc<AtomicBool>,
+        ready: mpsc::Sender<Result<(), String>>,
+        pace: Arc<Pace>,
+    ) -> Result<Finished, String> {
         unsafe {
             let _ = RoInitialize(RO_INIT_MULTITHREADED);
         }
@@ -468,6 +517,9 @@ float4 ps(V i) : SV_Target {
         let mut latest: Option<(ID3D11Texture2D, IDirect3DSurface, i64)> = None;
         let mut latest_sampled: Option<i64> = None;
         let mut next_sample: u64 = 0;
+        // A click to look at just after it (its moment, where it was).
+        let mut last_click = crate::recording::clicks::latest().map(|c| c.0);
+        let mut click_due: Option<(Instant, (i32, i32))> = None;
         let mut input_tex: Option<Input> = None;
         let mut seen = 0u64;
         let mut written = 0u64;
@@ -539,26 +591,41 @@ float4 ps(V i) : SV_Target {
                 }
                 drop(frame);
             }
-            // The frames a model sees: the latest picture, every half second,
-            // if it's newer than the last one read.
+            // The frames a model sees: the latest picture every half second
+            // (every 100 ms in a burst, while it's changing) if it's newer than
+            // the last one read, and once just after each click.
             let now_ms = started.elapsed().as_millis() as u64;
-            if now_ms >= next_sample {
+            if let Some(c) = crate::recording::clicks::latest().filter(|c| Some(c.0) != last_click) {
+                last_click = Some(c.0);
+                click_due = Some((c.0 + Duration::from_millis(frames::AFTER_CLICK_MS), (c.1, c.2)));
+            }
+            let clicked = click_due.filter(|(due, _)| Instant::now() >= *due).map(|(_, at)| at);
+            let burst = now_ms < pace.burst_until_ms.load(Ordering::Relaxed);
+            if now_ms >= next_sample || clicked.is_some() {
                 if let Some((out, _, rel)) = &latest {
-                    if latest_sampled != Some(*rel) {
+                    if latest_sampled != Some(*rel) || clicked.is_some() {
                         if let Ok(bgra) = read_back(&gpu, out, &staging, vw, vh) {
-                            let _ = samples.send(Sample { t_ms: (*rel / 10_000) as u64, width: vw, height: vh, bgra });
+                            let cursor = cursor_now().and_then(|p| to_frame(&target, p, vw, vh));
+                            let click = clicked.and_then(|p| to_frame(&target, p, vw, vh));
+                            let t_ms = if clicked.is_some() { now_ms.max((*rel / 10_000) as u64) } else { (*rel / 10_000) as u64 };
+                            let _ = samples.send(Sample { t_ms, width: vw, height: vh, bgra, cursor, burst, click });
                         }
                         latest_sampled = Some(*rel);
                     }
                 }
-                next_sample = now_ms - now_ms % frames::SAMPLE_MS + frames::SAMPLE_MS;
+                if clicked.is_some() {
+                    click_due = None;
+                }
+                let every = if burst { frames::BURST_MS } else { frames::SAMPLE_MS };
+                next_sample = now_ms - now_ms % every + every;
             }
         }
         // The last picture, if a model hasn't seen it yet.
         if let Some((out, _, rel)) = &latest {
             if latest_sampled != Some(*rel) {
                 if let Ok(bgra) = read_back(&gpu, out, &staging, vw, vh) {
-                    let _ = samples.send(Sample { t_ms: (*rel / 10_000) as u64, width: vw, height: vh, bgra });
+                    let cursor = cursor_now().and_then(|p| to_frame(&target, p, vw, vh));
+                    let _ = samples.send(Sample { t_ms: (*rel / 10_000) as u64, width: vw, height: vh, bgra, cursor, burst: false, click: None });
                 }
             }
         }
@@ -594,6 +661,16 @@ mod tests {
         assert_eq!(video_size(1280, 721), (1280, 720));
         assert_eq!(video_size(1440, 2560), (1080, 1920));
         assert_eq!(video_size(1, 1), (2, 2));
+    }
+
+    #[test]
+    fn a_point_on_the_screen_lands_in_the_frame_scaled() {
+        let t = Target::Monitor { handle: 1, origin_x: 2560, origin_y: 0, x: 100, y: 200, width: 1000, height: 500, hdr: false, white_nits: 80.0 };
+        assert_eq!(to_frame(&t, (2660, 200), 500, 250), Some((0, 0)));
+        assert_eq!(to_frame(&t, (3160, 450), 500, 250), Some((250, 125)));
+        assert_eq!(to_frame(&t, (2659, 300), 500, 250), None, "left of the box");
+        assert_eq!(to_frame(&t, (3660, 300), 500, 250), None, "right of it");
+        assert_eq!(to_frame(&Target::Window { hwnd: 1, hdr: false, white_nits: 80.0 }, (0, 0), 500, 250), None);
     }
 
     #[test]

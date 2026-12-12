@@ -228,6 +228,7 @@ One folder per area (an area's `<area>.rs` lists its modules); a big module's pa
 
 **Recording the screen** — [recording.md](./docs/architecture/recording.md)
 - `recording.rs` — Win+Alt+V or Chat's +: Snip's overlay chooses what, letting go records, again stops it into Chat's box; its frames are chat screenshots naming it (`ChatImage::video`/`at_ms`), its video `chat-videos/<id>.mp4` played over `yapsnip`'s `video/<id>` (ranges).
+- `recording/clicks.rs` — the person's own clicks while recording (the mouse hook), each looked at just after, ringed, listed in frame pixels; with full-size frames, bursts after a change, the pointer alone never a change and contact sheets (`frames.rs`, `Meta::captured`).
 - `recording/voice.rs` — what you say while recording, transcribed as each stretch ends (the warm engine, lent), on the frames' clock (`Meta::said`); the assistant's shortcut during a recording stops it and asks about it (`recording::assistant_key`).
 - `recording/capture.rs` / `recording/encode.rs` / `recording/frames.rs` — WGC kept running, a pixel shader (HDR right) into each frame; Windows' own H.264 (MediaTranscoder, no ffmpeg); a still each time the picture changed (≤ 1280 px), 16 a question to a plain chat's model and 12 pictures plus every file to a Code chat's Claude Code, shared between its recordings; "Keep recordings" and "Where recordings go" in Settings → Privacy (`recording_days`, `recording_dir`).
 

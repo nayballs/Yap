@@ -29,6 +29,7 @@
 //! (`capture::start_fake`). Logs: sizes, counts and timings only.
 
 pub mod capture;
+pub mod clicks;
 #[cfg(debug_assertions)]
 pub mod dump;
 pub mod encode;
@@ -126,6 +127,59 @@ fn meta_path(id: &str) -> Option<PathBuf> {
 pub struct FrameRef {
     pub image: String,
     pub t_ms: u64,
+    /// "burst" | "click" | "" ([`frames::Kept::mark`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mark: String,
+}
+
+/// A contact sheet of the recording: its chat screenshot and the moments
+/// of its first and last tile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SheetRef {
+    pub image: String,
+    pub from_ms: u64,
+    pub to_ms: u64,
+}
+
+/// A click while recording, in the frames' pixels, on their clock.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Click {
+    pub t_ms: u64,
+    pub button: String,
+    pub x: u32,
+    pub y: u32,
+}
+
+/// What was recorded and at what scale, so a frame's pixels map back to the
+/// screen: the box (physical pixels) on its screen, and the frames' size.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Captured {
+    pub box_w: u32,
+    pub box_h: u32,
+    pub box_x: i32,
+    pub box_y: i32,
+    pub screen_w: u32,
+    pub screen_h: u32,
+    pub scale: f32,
+    pub frame_w: u32,
+    pub frame_h: u32,
+}
+
+/// The line saying what was recorded, for a model. Pure.
+pub fn captured_line(c: &Captured) -> String {
+    let scaling = if (c.scale - 1.0).abs() > 0.01 { format!(", Windows scaling {}%", (c.scale * 100.0).round()) } else { String::new() };
+    let frames = if (c.frame_w, c.frame_h) == (c.box_w, c.box_h) {
+        "frames at full size".to_string()
+    } else {
+        format!("frames and video at {} × {}", c.frame_w, c.frame_h)
+    };
+    format!(
+        "Recorded a {} × {} box at ({}, {}) of a {} × {} screen{scaling}; {frames}; positions are frame pixels.",
+        c.box_w, c.box_h, c.box_x, c.box_y, c.screen_w, c.screen_h
+    )
 }
 
 /// A recording, beside its video (`<id>.json`).
@@ -150,6 +204,15 @@ pub struct Meta {
     /// What the person said while recording, on the frames' clock.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub said: Vec<voice::Said>,
+    /// Contact sheets of every frame kept (16 a sheet).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sheets: Vec<SheetRef>,
+    /// The person's clicks while recording.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clicks: Vec<Click>,
+    /// What was recorded, at what scale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub captured: Option<Captured>,
 }
 
 /// Recording `id`'s details, if it's kept.
@@ -169,7 +232,7 @@ struct Active {
     id: String,
     generation: u64,
     running: capture::Running,
-    collector: std::thread::JoinHandle<Vec<ChatImage>>,
+    collector: std::thread::JoinHandle<Vec<KeptFrame>>,
     since: u64,
     conversation: Option<u64>,
     origin: crate::snip::Origin,
@@ -178,6 +241,10 @@ struct Active {
     claude: Option<Option<u64>>,
     /// What you say while recording (`recording/voice.rs`), the person's only.
     voice: Option<voice::Narration>,
+    /// What's recorded (clicks are mapped into its frames), and since when.
+    target: capture::Target,
+    t0: std::time::Instant,
+    captured: Option<Captured>,
 }
 
 enum Phase {
@@ -296,9 +363,11 @@ pub fn begin(app: &AppHandle, rect: Rect, kind: Kind, monitors: Vec<crate::snip:
         return;
     };
     let m = &monitors[i];
-    let target = capture::Target::Monitor { handle: m.handle, x, y, width, height, hdr: m.hdr, white_nits: m.white_nits };
+    let target = capture::Target::Monitor { handle: m.handle, origin_x: m.x, origin_y: m.y, x, y, width, height, hdr: m.hdr, white_nits: m.white_nits };
     let screen_rect = Rect::new(m.x + x as i32, m.y + y as i32, width as i32, height as i32);
-    let how = How { conversation, origin, kind, claude: None, border: Some(screen_rect) };
+    let (frame_w, frame_h) = capture::video_size(width, height);
+    let captured = Captured { box_w: width, box_h: height, box_x: x as i32, box_y: y as i32, screen_w: m.width, screen_h: m.height, scale: m.scale, frame_w, frame_h };
+    let how = How { conversation, origin, kind, claude: None, border: Some(screen_rect), captured: Some(captured) };
     if let Err(e) = run_recording(app, target, how) {
         crate::notices::alert::recording_failed(app, &e);
     }
@@ -309,7 +378,7 @@ pub fn begin(app: &AppHandle, rect: Rect, kind: Kind, monitors: Vec<crate::snip:
 /// `conversation`; stopped by `stop_recording` (or the person's ■, or the
 /// limit), its frames for Claude ([`stop_for_claude`]), never into the box.
 pub fn begin_for_claude(app: &AppHandle, hwnd: isize, hdr: bool, white_nits: f32, conversation: Option<u64>) -> Result<String, String> {
-    let how = How { conversation, origin: crate::snip::Origin::Chat, kind: Kind::Window, claude: Some(conversation), border: None };
+    let how = How { conversation, origin: crate::snip::Origin::Chat, kind: Kind::Window, claude: Some(conversation), border: None, captured: None };
     run_recording(app, capture::Target::Window { hwnd, hdr, white_nits }, how)
 }
 
@@ -323,6 +392,8 @@ struct How {
     claude: Option<Option<u64>>,
     /// The border round what's recorded (the person's box).
     border: Option<Rect>,
+    /// What's recorded, at what scale (the person's box).
+    captured: Option<Captured>,
 }
 
 fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<String, String> {
@@ -334,26 +405,30 @@ fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<S
     let video = video_dir().join(format!("{id}.mp4"));
     let (tx, rx) = mpsc::channel::<capture::Sample>();
     let frames_for = id.clone();
-    let collector = std::thread::Builder::new().name("record-frames".into()).spawn(move || collect(&frames_for, rx)).map_err(|e| e.to_string())?;
+    let pace = std::sync::Arc::new(capture::Pace::default());
+    let keeper_pace = std::sync::Arc::clone(&pace);
+    let collector = std::thread::Builder::new().name("record-frames".into()).spawn(move || collect(&frames_for, rx, &keeper_pace)).map_err(|e| e.to_string())?;
+    clicks::begin();
     #[cfg(debug_assertions)]
     let started = if crate::snip::faking() {
-        let _ = &target;
         Ok(capture::start_fake(video.clone(), FIXTURE, 1_000, tx))
     } else {
-        capture::start(target, video.clone(), LIMIT, tx)
+        capture::start(target.clone(), video.clone(), LIMIT, tx, pace)
     };
     #[cfg(not(debug_assertions))]
-    let started = capture::start(target, video.clone(), LIMIT, tx);
+    let started = capture::start(target.clone(), video.clone(), LIMIT, tx, pace);
     let running = match started {
         Ok(r) => r,
         Err(e) => {
             tracing::warn!("recording: couldn't start ({e})");
-            let _ = collector.join().map(|frames| crate::snip::images::delete(&frames.iter().map(|f| f.id.clone()).collect::<Vec<_>>()));
+            let _ = collector.join().map(|frames| crate::snip::images::delete(&frames.iter().map(|f| f.image.id.clone()).collect::<Vec<_>>()));
             let _ = std::fs::remove_file(&video);
+            clicks::end();
             return Err(e);
         }
     };
     let since = unix_ms();
+    let t0 = std::time::Instant::now();
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let kind = how.kind;
     // What the person says while recording, on the frames' clock (never Claude's recording).
@@ -370,6 +445,9 @@ fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<S
         kind,
         claude: how.claude,
         voice: narration,
+        target,
+        t0,
+        captured: how.captured,
     }));
     // The border round what's recorded, just outside it (it's never in the video).
     if let Some(r) = how.border.filter(|_| !crate::snip::faking()) {
@@ -428,40 +506,78 @@ pub fn stop_for_claude(app: &AppHandle, conversation: Option<u64>) -> Result<Don
     }
 }
 
+/// One frame kept while recording: its chat screenshot, its mark, and its
+/// contact sheet tile (RGBA, its width and height).
+struct KeptFrame {
+    image: ChatImage,
+    mark: &'static str,
+    tile: (Vec<u8>, u32, u32),
+}
+
 /// The frames a model sees: each picture that changed kept as a chat
-/// screenshot naming the recording and its moment; past [`MAX_FRAMES`],
-/// thinned evenly (every other one gone, the next ones half as often).
-fn collect(id: &str, rx: mpsc::Receiver<capture::Sample>) -> Vec<ChatImage> {
+/// screenshot naming the recording and its moment (the pointer alone moving
+/// never counts; one just after a click is kept, ringed); a change starts a
+/// burst of quicker looks ([`capture::Pace`]); past [`MAX_FRAMES`], thinned
+/// evenly (every other one gone, the next ones half as often).
+fn collect(id: &str, rx: mpsc::Receiver<capture::Sample>, pace: &capture::Pace) -> Vec<KeptFrame> {
     let mut keeper = frames::Keeper::default();
-    let mut kept: Vec<ChatImage> = Vec::new();
+    let mut kept: Vec<KeptFrame> = Vec::new();
     // The least time between two kept frames (doubled at each thinning).
     let mut gap_ms = 0u64;
     while let Ok(s) = rx.recv() {
-        if kept.last().and_then(|k| k.at_ms).is_some_and(|last| s.t_ms < last + gap_ms) {
+        let click = s.click.is_some();
+        if !click && kept.last().and_then(|k| k.image.at_ms).is_some_and(|last| s.t_ms < last + gap_ms) {
             continue;
         }
-        if !keeper.offer(&s.bgra, s.width as usize, s.height as usize) {
+        let offer = keeper.offer_at(&s.bgra, s.width as usize, s.height as usize, s.cursor, click);
+        if offer.changed {
+            pace.burst_until_ms.store(s.t_ms + frames::BURST_FOR_MS, Ordering::Relaxed);
+        }
+        if !offer.keep {
             continue;
         }
         if kept.len() >= MAX_FRAMES {
             let (stay, go) = thin(std::mem::take(&mut kept));
-            crate::snip::images::delete(&go.iter().map(|i| i.id.clone()).collect::<Vec<_>>());
+            crate::snip::images::delete(&go.iter().map(|k| k.image.id.clone()).collect::<Vec<_>>());
             kept = stay;
             gap_ms = (gap_ms * 2).max(frames::SAMPLE_MS * 2);
         }
         let (kw, kh) = frames::kept_size(s.width, s.height);
-        let rgba = frames::to_rgba(frames::shrink(&s.bgra, s.width, s.height, kw, kh));
+        let mut rgba = frames::to_rgba(frames::shrink(&s.bgra, s.width, s.height, kw, kh));
+        if let Some((cx, cy)) = s.click {
+            let (x, y) = ((u64::from(cx) * u64::from(kw) / u64::from(s.width.max(1))) as u32, (u64::from(cy) * u64::from(kh) / u64::from(s.height.max(1))) as u32);
+            frames::ring(&mut rgba, kw, kh, x, y);
+        }
+        let mark = if click && !offer.changed { "click" } else if s.burst { "burst" } else if click { "click" } else { "" };
         match crate::snip::keep_as(&rgba, kw, kh, "recording") {
             Ok((mut image, _png)) => {
                 image.video = Some(id.to_string());
                 image.at_ms = Some(s.t_ms);
-                remember(&image.id, id, s.t_ms);
-                kept.push(image);
+                remember(&image.id, id, s.t_ms, mark);
+                kept.push(KeptFrame { tile: frames::tile(&rgba, kw, kh), image, mark });
             }
             Err(e) => tracing::info!("recording: a frame wasn't kept ({e})"),
         }
     }
     kept
+}
+
+/// The contact sheets of `kept` (16 a sheet), each saved as a chat
+/// screenshot naming recording `id`.
+fn sheets_of(id: &str, kept: &[KeptFrame]) -> Vec<(ChatImage, SheetRef)> {
+    kept.chunks(frames::PER_SHEET)
+        .filter(|c| c.len() > 1)
+        .filter_map(|chunk| {
+            let tiles: Vec<(Vec<u8>, u32, u32, u64, &str)> =
+                chunk.iter().map(|k| (k.tile.0.clone(), k.tile.1, k.tile.2, k.image.at_ms.unwrap_or(0), k.mark)).collect();
+            let (rgba, w, h) = frames::sheet(&tiles);
+            let (mut image, _) = crate::snip::keep_as(&rgba, w, h, "recording-sheet").ok()?;
+            image.video = Some(id.to_string());
+            remember_sheet(&image.id, id);
+            let r = SheetRef { image: image.id.clone(), from_ms: tiles[0].3, to_ms: tiles[tiles.len() - 1].3 };
+            Some((image, r))
+        })
+        .collect()
 }
 
 /// Wait (a moment at most) until the record shortcut's keys — and the
@@ -491,64 +607,98 @@ pub fn thin<T>(frames: Vec<T>) -> (Vec<T>, Vec<T>) {
 
 // ---- a recording's frames, to a model ---------------------------------------------------
 
-/// Which recording each frame is from, and when: filled as frames are kept,
-/// and from the recordings' files for older ones.
-static FRAMES: Mutex<Option<std::collections::HashMap<String, (String, u64)>>> = Mutex::new(None);
-
-fn remember(image: &str, recording: &str, t_ms: u64) {
-    FRAMES.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(Default::default).insert(image.to_string(), (recording.to_string(), t_ms));
+/// What a screenshot is to a recording: one of its frames (when, its
+/// mark) or one of its contact sheets.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Part {
+    Frame { rec: String, t_ms: u64, mark: String },
+    Sheet { rec: String },
 }
 
-/// Screenshot `image`, if it's a recording's frame: the recording and its
-/// moment.
-pub fn frame_of(image: &str) -> Option<(String, u64)> {
-    if let Some(hit) = FRAMES.lock().unwrap_or_else(|p| p.into_inner()).as_ref().and_then(|m| m.get(image).cloned()) {
+/// Every recording's frames and sheets by screenshot: filled as they're
+/// kept, and from the recordings' files for older ones.
+static PARTS: Mutex<Option<std::collections::HashMap<String, Part>>> = Mutex::new(None);
+
+fn remember(image: &str, recording: &str, t_ms: u64, mark: &str) {
+    PARTS
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get_or_insert_with(Default::default)
+        .insert(image.to_string(), Part::Frame { rec: recording.to_string(), t_ms, mark: mark.to_string() });
+}
+
+fn remember_sheet(image: &str, recording: &str) {
+    PARTS.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(Default::default).insert(image.to_string(), Part::Sheet { rec: recording.to_string() });
+}
+
+/// Screenshot `image`'s part in a recording, if it has one.
+pub fn part_of(image: &str) -> Option<Part> {
+    if let Some(hit) = PARTS.lock().unwrap_or_else(|p| p.into_inner()).as_ref().and_then(|m| m.get(image).cloned()) {
         return Some(hit);
     }
-    // Not seen yet (Yap started since): every recording's frames read once.
+    // Not seen yet (Yap started since): every recording's read once.
     let mut map = std::collections::HashMap::new();
-    if let Ok(entries) = std::fs::read_dir(dir()) {
-        for e in entries.flatten() {
-            let path = e.path();
-            let Some(id) = path.file_stem().and_then(|s| s.to_str()) else { continue };
-            if path.extension().and_then(|x| x.to_str()) != Some("json") || !is_id(id) {
-                continue;
-            }
-            if let Some(m) = meta(id) {
-                for f in m.frames {
-                    map.insert(f.image, (m.id.clone(), f.t_ms));
-                }
-            }
+    for m in all() {
+        for f in m.frames {
+            map.insert(f.image, Part::Frame { rec: m.id.clone(), t_ms: f.t_ms, mark: f.mark });
+        }
+        for sh in m.sheets {
+            map.insert(sh.image, Part::Sheet { rec: m.id.clone() });
         }
     }
     let hit = map.get(image).cloned();
-    let mut cache = FRAMES.lock().unwrap_or_else(|p| p.into_inner());
-    cache.get_or_insert_with(Default::default).extend(map);
+    PARTS.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(Default::default).extend(map);
     hit
 }
 
+/// One recording's part of a question: its frames (by their moment, marked)
+/// and its contact sheets.
+#[derive(Debug, Clone, Default)]
+pub struct Rec {
+    pub id: String,
+    pub frames: Vec<frames::Kept>,
+    pub sheets: Vec<String>,
+}
+
 /// A question's screenshots split: the plain ones, in order, and each
-/// recording's frames (in order of their moment), recordings in the order
-/// they came.
-pub fn split(ids: &[String]) -> (Vec<String>, Vec<(String, Vec<frames::Kept>)>) {
+/// recording's part, recordings in the order they came.
+pub fn split(ids: &[String]) -> (Vec<String>, Vec<Rec>) {
     let mut plain = Vec::new();
-    let mut recs: Vec<(String, Vec<frames::Kept>)> = Vec::new();
+    let mut recs: Vec<Rec> = Vec::new();
+    fn of(recs: &mut Vec<Rec>, rec: &str) -> usize {
+        if let Some(i) = recs.iter().position(|r| r.id == rec) {
+            return i;
+        }
+        recs.push(Rec { id: rec.to_string(), ..Default::default() });
+        recs.len() - 1
+    }
     for id in ids {
-        match frame_of(id) {
-            Some((rec, t_ms)) => {
-                let k = frames::Kept { t_ms, file: id.clone(), width: 0, height: 0 };
-                match recs.iter_mut().find(|(r, _)| *r == rec) {
-                    Some((_, list)) => list.push(k),
-                    None => recs.push((rec, vec![k])),
-                }
+        match part_of(id) {
+            Some(Part::Frame { rec, t_ms, mark }) => {
+                let i = of(&mut recs, &rec);
+                recs[i].frames.push(frames::Kept { t_ms, file: id.clone(), mark, ..Default::default() });
+            }
+            Some(Part::Sheet { rec }) => {
+                let i = of(&mut recs, &rec);
+                recs[i].sheets.push(id.clone());
             }
             None => plain.push(id.clone()),
         }
     }
-    for (_, list) in &mut recs {
-        list.sort_by_key(|k| k.t_ms);
+    for r in &mut recs {
+        r.frames.sort_by_key(|k| k.t_ms);
     }
     (plain, recs)
+}
+
+/// Of a recording's part, what goes as pictures within `budget`: a few of
+/// its contact sheets (every frame at a glance) and frames spread over it,
+/// the first and the last. Pure.
+pub fn pictures_for(rec: &Rec, budget: usize) -> (Vec<String>, Vec<frames::Kept>) {
+    let budget = budget.max(1);
+    let sheets_n = if rec.sheets.is_empty() || rec.frames.len() <= budget { 0 } else { rec.sheets.len().min((budget / 3).max(1)) };
+    let frames = frames::pick_for_model(&rec.frames, budget - sheets_n);
+    (rec.sheets.iter().take(sheets_n).cloned().collect(), frames)
 }
 
 /// What a model is told of a recording's frames that came with the
@@ -565,15 +715,35 @@ pub fn model_note(duration_ms: u64, picked: &[frames::Kept], kept: usize) -> Str
     )
 }
 
+/// What a model is told of a recording's contact sheets. Pure.
+pub fn sheets_note(sent: usize, kept: usize) -> String {
+    if sent == 0 {
+        return String::new();
+    }
+    format!(
+        "{} {} of its frames ({kept} kept in all) came first, 16 to a sheet in order, each tile labelled with its moment (orange: looked at in a burst, while it was changing fast).",
+        sent,
+        if sent == 1 { "contact sheet" } else { "contact sheets" }
+    )
+}
+
+/// What a model is told of the clicks while recording. Pure.
+pub fn clicks_note(clicks: &[Click]) -> String {
+    let lines: Vec<String> = clicks.iter().map(|c| format!("{} {} click at ({}, {})", frames::stamp(c.t_ms), c.button, c.x, c.y)).collect();
+    format!("The user clicked (frame pixels; the frame just after each is ringed): {}.", lines.join("; "))
+}
+
 /// What a model is told the person said while recording. Pure.
 pub fn said_note(said: &[voice::Said]) -> String {
     let lines: Vec<String> = said.iter().map(|s| format!("{} \u{201c}{}\u{201d}", frames::stamp(s.t_ms), s.text)).collect();
     format!("While recording, the user said (on the frames' clock): {}.", lines.join("; "))
 }
 
-/// **A question's screenshots for a plain chat's model**: each recording's
-/// frames cut to [`MODEL_FRAMES`] (and to what's left of `room`, the
-/// provider's pictures a request), and the line telling it what they are.
+/// **A question's screenshots for a plain chat's model**: a question's
+/// recordings share [`MODEL_FRAMES`] pictures (and what's left of `room`,
+/// the provider's pictures a request) — each a few contact sheets and frames
+/// spread over it — with lines telling it what they are, what was recorded,
+/// the clicks and what was said.
 pub fn for_model(ids: &[String], room: usize) -> (Vec<String>, Option<String>) {
     let (plain, recs) = split(ids);
     if recs.is_empty() {
@@ -583,34 +753,75 @@ pub fn for_model(ids: &[String], room: usize) -> (Vec<String>, Option<String>) {
     let each = (left / recs.len()).max(1);
     let mut out = plain;
     let mut notes = Vec::new();
-    for (rec, list) in &recs {
-        let picked = frames::pick_for_model(list, each);
-        let m = meta(rec);
-        let duration = m.as_ref().map(|m| m.duration_ms).unwrap_or_else(|| list.last().map(|k| k.t_ms).unwrap_or(0));
-        notes.push(model_note(duration, &picked, list.len()));
-        if let Some(said) = m.map(|m| m.said).filter(|s| !s.is_empty()) {
-            notes.push(said_note(&said));
+    for rec in &recs {
+        let (sheets, picked) = pictures_for(rec, each);
+        let m = meta(&rec.id);
+        let duration = m.as_ref().map(|m| m.duration_ms).unwrap_or_else(|| rec.frames.last().map(|k| k.t_ms).unwrap_or(0));
+        notes.push(model_note(duration, &picked, rec.frames.len()));
+        notes.push(sheets_note(sheets.len(), rec.frames.len()));
+        if let Some(m) = &m {
+            if let Some(c) = &m.captured {
+                notes.push(captured_line(c));
+            }
+            if !m.clicks.is_empty() {
+                notes.push(clicks_note(&m.clicks));
+            }
+            if !m.said.is_empty() {
+                notes.push(said_note(&m.said));
+            }
         }
+        out.extend(sheets);
         out.extend(picked.into_iter().map(|k| k.file));
     }
+    notes.retain(|n| !n.is_empty());
     (out, Some(notes.join(" ")))
 }
 
-/// **What a Code chat's Claude Code is told of a recording** (its frames
-/// as files `files`, in order, with their moments): the video's own file,
-/// and an index of the frames — which ones came as pictures too. Pure.
-pub fn code_line(duration_ms: u64, video: Option<&std::path::Path>, files: &[(std::path::PathBuf, u64)], pictured: usize, said: &[voice::Said]) -> String {
-    let kept: Vec<frames::Kept> = files.iter().map(|(p, t)| frames::Kept { t_ms: *t, file: p.display().to_string(), width: 0, height: 0 }).collect();
-    let video = video.map(|v| v.display().to_string()).unwrap_or_else(|| "(not on this PC any more)".into());
-    let mut out = frames::index_text(&kept, duration_ms, &video);
-    if pictured > 0 {
+/// A recording as a Code chat's Claude Code is told of it ([`code_line`]).
+pub struct CodeView<'a> {
+    pub duration_ms: u64,
+    pub video: Option<&'a std::path::Path>,
+    /// Its frames as files, in order (each `file` a path), with their marks.
+    pub frames: &'a [frames::Kept],
+    /// Its contact sheets as files.
+    pub sheets: &'a [std::path::PathBuf],
+    /// How many pictures came with the message.
+    pub pictured: usize,
+    pub said: &'a [voice::Said],
+    pub clicks: &'a [Click],
+    pub captured: Option<&'a Captured>,
+}
+
+/// **What a Code chat's Claude Code is told of a recording**: what was
+/// recorded, the video's own file, an index of the frames (which came as
+/// pictures too), its contact sheets, the clicks and what was said. Pure.
+pub fn code_line(v: &CodeView) -> String {
+    let video = v.video.map(|p| p.display().to_string()).unwrap_or_else(|| "(not on this PC any more)".into());
+    let mut out = frames::index_text(v.frames, v.duration_ms, &video);
+    if let Some(c) = v.captured {
+        out.push_str(&captured_line(c));
+        out.push('\n');
+    }
+    if !v.sheets.is_empty() {
+        out.push_str("Contact sheets of every frame (16 to a sheet, each tile labelled with its moment; orange: a burst): ");
+        out.push_str(&v.sheets.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "));
+        out.push('\n');
+    }
+    if v.pictured > 0 {
         out.push_str(&format!(
-            "{pictured} of these frames came with this message as pictures, spread over the recording; read any other by its file, or the video with a tool such as ffmpeg.\n"
+            "{} of these came with this message as pictures (contact sheets first, then frames spread over the recording); read any other by its file, or the video with a tool such as ffmpeg.\n",
+            v.pictured
         ));
     }
-    if !said.is_empty() {
+    if !v.clicks.is_empty() {
+        out.push_str("The user's clicks (frame pixels; the frame just after each is ringed):\n");
+        for c in v.clicks {
+            out.push_str(&format!("{}  {} click at ({}, {})\n", frames::stamp(c.t_ms), c.button, c.x, c.y));
+        }
+    }
+    if !v.said.is_empty() {
         out.push_str("What the user said while recording, on the same clock:\n");
-        out.push_str(&voice::lines_text(said));
+        out.push_str(&voice::lines_text(v.said));
     }
     format!("({})", out.trim_end())
 }
@@ -636,8 +847,24 @@ pub fn stop(app: &AppHandle) {
     crate::calls::capture::for_recording(app, false);
     // What was said: the last stretch transcribed now.
     let said = active.voice.map(voice::Narration::finish).unwrap_or_default();
-    let images = active.collector.join().unwrap_or_default();
-    let ids: Vec<String> = images.iter().map(|i| i.id.clone()).collect();
+    let heard_clicks = clicks::end();
+    let kept = active.collector.join().unwrap_or_default();
+    // Contact sheets of every frame (16 a sheet), the person's recordings and Claude's alike.
+    let sheets = sheets_of(&active.id, &kept);
+    let frame_refs: Vec<FrameRef> = kept.iter().map(|k| FrameRef { image: k.image.id.clone(), t_ms: k.image.at_ms.unwrap_or(0), mark: k.mark.to_string() }).collect();
+    let mut images: Vec<ChatImage> = kept.into_iter().map(|k| k.image).collect();
+    let mut ids: Vec<String> = images.iter().map(|i| i.id.clone()).collect();
+    ids.extend(sheets.iter().map(|(i, _)| i.id.clone()));
+    // The clicks in the frames' pixels, on their clock (those in the box).
+    let click_list: Vec<Click> = heard_clicks
+        .iter()
+        .filter_map(|(at, button, x, y)| {
+            let (fw, fh) = active.captured.as_ref().map(|c| (c.frame_w, c.frame_h))?;
+            let (fx, fy) = capture::to_frame(&active.target, (*x, *y), fw, fh)?;
+            let t_ms = at.checked_duration_since(active.t0).map(|d| d.as_millis() as u64).unwrap_or(0);
+            Some(Click { t_ms, button: (*button).to_string(), x: fx, y: fy })
+        })
+        .collect();
     let result = finished.and_then(|f| {
         if images.is_empty() {
             return Err("Nothing was recorded".to_string());
@@ -656,10 +883,13 @@ pub fn stop(app: &AppHandle) {
                 Kind::Window => "window",
             }
             .into(),
-            frames: images.iter().map(|i| FrameRef { image: i.id.clone(), t_ms: i.at_ms.unwrap_or(0) }).collect(),
+            frames: frame_refs,
             created_ms: unix_ms(),
             video: (f.video.parent() != Some(dir().as_path())).then(|| f.video.display().to_string()),
             said,
+            sheets: sheets.iter().map(|(_, r)| r.clone()).collect(),
+            clicks: click_list,
+            captured: active.captured.clone(),
         };
         let path = meta_path(&active.id).ok_or("no id")?;
         let text = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
@@ -674,6 +904,7 @@ pub fn stop(app: &AppHandle) {
         Ok(meta) if active.claude.is_some() => {
             // Claude's: back to it with its stop_recording, never into the box.
             tracing::info!(ms = meta.duration_ms, frames = meta.frames.len(), bytes = meta.bytes, "recording: Claude's, kept for it");
+            images.extend(sheets.into_iter().map(|(i, _)| i));
             *PARKED.lock().unwrap_or_else(|p| p.into_inner()) = Some(Done { meta, frames: images, conversation: active.claude.flatten() });
         }
         Ok(meta) => {
@@ -682,6 +913,8 @@ pub fn stop(app: &AppHandle) {
             // it's down, the hook never hears its release, and the key stays
             // held for the next shortcut (the assistant's tap went unheard).
             wait_for_release();
+            // (Its contact sheets wait with its frames: they go, and are kept, with the question.)
+            images.extend(sheets.into_iter().map(|(i, _)| i));
             crate::snip::hand_to_chat(app, images, active.conversation, active.origin, None);
         }
         Err(e) => {
@@ -784,7 +1017,7 @@ pub fn sweep(referenced: &std::collections::HashSet<String>) -> std::collections
         if verdict && delete(&m) {
             gone += 1;
         } else if !verdict {
-            kept.extend(m.frames.iter().map(|f| f.image.clone()));
+            kept.extend(m.frames.iter().map(|f| f.image.clone()).chain(m.sheets.iter().map(|s| s.image.clone())));
         }
     }
     // A video with no details (a recording cut short): a day, then gone.
@@ -832,10 +1065,13 @@ fn delete(m: &Meta) -> bool {
     if let Some(v) = video_path(&m.id) {
         let _ = std::fs::remove_file(v);
     }
-    crate::snip::images::delete(&m.frames.iter().map(|f| f.image.clone()).collect::<Vec<_>>());
+    let images: Vec<String> = m.frames.iter().map(|f| f.image.clone()).chain(m.sheets.iter().map(|s| s.image.clone())).collect();
+    crate::snip::images::delete(&images);
     let gone = meta_path(&m.id).is_some_and(|p| std::fs::remove_file(p).is_ok());
-    if let Some(map) = FRAMES.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
-        map.retain(|_, (rec, _)| *rec != m.id);
+    if let Some(map) = PARTS.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+        map.retain(|_, part| match part {
+            Part::Frame { rec, .. } | Part::Sheet { rec } => *rec != m.id,
+        });
     }
     gone
 }
@@ -898,6 +1134,18 @@ pub fn e2e_recording_said(lines: Vec<voice::Said>) -> Result<(), String> {
         return Err("test mode only".into());
     }
     voice::stage(lines);
+    Ok(())
+}
+
+/// Test mode only: a click "heard" now at `(x, y)` on the virtual desktop,
+/// while a recording runs (`clicks.rs`).
+#[cfg(debug_assertions)]
+#[tauri::command]
+pub fn e2e_recording_click(x: i32, y: i32) -> Result<(), String> {
+    if !crate::shell::e2e::active() {
+        return Err("test mode only".into());
+    }
+    clicks::stage(x, y);
     Ok(())
 }
 
@@ -1041,24 +1289,61 @@ mod tests {
     #[test]
     fn a_model_is_told_what_the_frames_are_and_when() {
         let picked = vec![
-            frames::Kept { t_ms: 0, file: "a".into(), width: 0, height: 0 },
-            frames::Kept { t_ms: 3_500, file: "b".into(), width: 0, height: 0 },
+            frames::Kept { t_ms: 0, file: "a".into(), ..Default::default() },
+            frames::Kept { t_ms: 3_500, file: "b".into(), ..Default::default() },
         ];
         assert_eq!(
             model_note(42_000, &picked, 2),
             "A screen recording came with this question, 0:42.0 long. The 2 pictures from it are its frames in order, each a still from when the picture changed, at 0:00.0, 0:03.5."
         );
         assert!(model_note(42_000, &picked, 30).contains("(2 of the 30 it kept, spread over it)"));
-        let files = vec![(std::path::PathBuf::from("C:/x/shot-1.png"), 0), (std::path::PathBuf::from("C:/x/shot-2.png"), 3_500)];
-        let line = code_line(42_000, Some(std::path::Path::new("C:/v/rec.mp4")), &files, 2, &[]);
-        assert!(line.starts_with("(Screen recording, 0:42.0 long: 2 frames kept"));
-        assert!(line.contains("0:03.5  C:/x/shot-2.png"));
-        assert!(line.contains("Video (MP4): C:/v/rec.mp4"));
-        assert!(line.ends_with("or the video with a tool such as ffmpeg.)"));
+        let files = vec![
+            frames::Kept { t_ms: 0, file: "C:/x/shot-1.png".into(), ..Default::default() },
+            frames::Kept { t_ms: 3_500, file: "C:/x/shot-2.png".into(), mark: "click".into(), ..Default::default() },
+        ];
+        let sheets = vec![std::path::PathBuf::from("C:/x/shot-3.png")];
+        let captured = Captured { box_w: 1506, box_h: 1078, box_x: 120, box_y: 80, screen_w: 2560, screen_h: 1440, scale: 1.25, frame_w: 1506, frame_h: 1078 };
+        let clicks = vec![Click { t_ms: 3_400, button: "left".into(), x: 812, y: 633 }];
         let said = vec![voice::Said { t_ms: 3_200, text: "the bag isn't coming in nicely".into() }];
-        let with = code_line(42_000, None, &files, 0, &said);
-        assert!(with.ends_with("What the user said while recording, on the same clock:\n0:03.2  the bag isn't coming in nicely)"), "{with}");
+        let line = code_line(&CodeView {
+            duration_ms: 42_000,
+            video: Some(std::path::Path::new("C:/v/rec.mp4")),
+            frames: &files,
+            sheets: &sheets,
+            pictured: 2,
+            said: &said,
+            clicks: &clicks,
+            captured: Some(&captured),
+        });
+        assert!(line.starts_with("(Screen recording, 0:42.0 long: 2 frames kept"));
+        assert!(line.contains("0:03.5  C:/x/shot-2.png  (just after a click, ringed)"));
+        assert!(line.contains("Video (MP4): C:/v/rec.mp4"));
+        assert!(line.contains("Recorded a 1506 × 1078 box at (120, 80) of a 2560 × 1440 screen, Windows scaling 125%; frames at full size; positions are frame pixels."));
+        assert!(line.contains("Contact sheets of every frame (16 to a sheet, each tile labelled with its moment; orange: a burst): C:/x/shot-3.png"));
+        assert!(line.contains("0:03.4  left click at (812, 633)"));
+        assert!(line.ends_with("What the user said while recording, on the same clock:\n0:03.2  the bag isn't coming in nicely)"), "{line}");
         assert_eq!(said_note(&said), "While recording, the user said (on the frames' clock): 0:03.2 \u{201c}the bag isn't coming in nicely\u{201d}.");
+        assert_eq!(clicks_note(&clicks), "The user clicked (frame pixels; the frame just after each is ringed): 0:03.4 left click at (812, 633).");
+        assert_eq!(sheets_note(0, 9), "");
+        assert!(sheets_note(2, 30).starts_with("2 contact sheets of its frames (30 kept in all)"));
+    }
+
+    #[test]
+    fn a_recording_sends_a_few_sheets_and_frames_spread_within_its_budget() {
+        let rec = Rec {
+            id: "rec_0123456789abcdef".into(),
+            frames: (0..40).map(|i| frames::Kept { t_ms: i * 500, file: format!("f{i}"), ..Default::default() }).collect(),
+            sheets: vec!["s1".into(), "s2".into(), "s3".into()],
+        };
+        let (sheets, frames) = pictures_for(&rec, 12);
+        assert_eq!(sheets, vec!["s1".to_string(), "s2".to_string(), "s3".to_string()]);
+        assert_eq!(frames.len(), 9);
+        assert_eq!((frames[0].t_ms, frames[8].t_ms), (0, 19_500), "the first and the last");
+        // Few enough frames to send them all: no sheet.
+        let small = Rec { frames: rec.frames[..5].to_vec(), ..rec.clone() };
+        let (sheets, frames) = pictures_for(&small, 12);
+        assert!(sheets.is_empty());
+        assert_eq!(frames.len(), 5);
     }
 
     #[test]

@@ -2161,8 +2161,11 @@ test('a screen recording goes to its session as pictures, every frame a file wit
   await main.waitForTimeout(3_200);
   await yap.invoke('record_stop');
   await expect(main.getByTestId('chat-recording-tile')).toBeVisible();
-  const frames = ((await yap.invoke('chat_waiting_get'))?.images ?? []).filter((i) => i.video);
+  const waiting = (await yap.invoke('chat_waiting_get'))?.images ?? [];
+  const frames = waiting.filter((i) => i.video && i.source === 'recording');
+  const sheets = waiting.filter((i) => i.source === 'recording-sheet');
   expect(frames.length).toBeGreaterThanOrEqual(3);
+  expect(sheets).toHaveLength(1);
   await send(main, 'Watch the pages turn.');
   const agent = await newAgent(yap, before);
   await ended(yap, agent.id);
@@ -2171,11 +2174,13 @@ test('a screen recording goes to its session as pictures, every frame a file wit
   // …each a file in the chat's own folder too, listed with its moment after the words, and the video's own file.
   const run = jsonLines(ARGS)[0];
   expect(run.user_text).toMatch(/^Watch the pages turn\.\n\n\(Screen recording, 0:0\d\.\d long: \d+ frames kept/);
-  expect(run.user_text).toContain(`${frames.length} of these frames came with this message as pictures`);
+  expect(run.user_text).toContain(`${frames.length} of these came with this message as pictures`);
   expect(run.user_text).toMatch(new RegExp(`Video \\(MP4\\): .*chat-videos.${frames[0].video}\\.mp4`));
   expect(run.user_text).toMatch(/0:00\.0 {2}\S+shot-1\.png/);
+  expect(run.user_text).toContain('Contact sheets of every frame');
   const [shotsDir] = valuesAfter(run.args, '--add-dir');
-  expect(fs.readdirSync(shotsDir).filter((n) => n.endsWith('.png'))).toHaveLength(frames.length);
+  // Every frame a file, and its contact sheet.
+  expect(fs.readdirSync(shotsDir).filter((n) => n.endsWith('.png'))).toHaveLength(frames.length + sheets.length);
 });
 
 test('a question asked out loud with a recording waiting takes it: the words and the recording to its session', async ({ yap, main }) => {
@@ -2198,7 +2203,7 @@ test('a question asked out loud with a recording waiting takes it: the words and
   await main.waitForTimeout(2_200);
   await yap.invoke('record_stop');
   await expect(main.getByTestId('chat-recording-tile')).toBeVisible();
-  const frames = ((await yap.invoke('chat_waiting_get'))?.images ?? []).filter((i) => i.video);
+  const frames = ((await yap.invoke('chat_waiting_get'))?.images ?? []).filter((i) => i.video && i.source === 'recording');
   expect(frames.length).toBeGreaterThanOrEqual(2);
   await askAloud(yap, 'Hopefully you get to see these recordings.');
   const agent = await newAgent(yap, before);
@@ -2209,7 +2214,7 @@ test('a question asked out loud with a recording waiting takes it: the words and
   const messages = await messagesOf(yap, done.conversation, 3);
   expect(messages[0]).toMatchObject({ role: 'user', voice: true });
   expect(messages[0].text).toBe('Hopefully you get to see these recordings.');
-  expect(messages[0].images.filter((i) => i.video)).toHaveLength(frames.length);
+  expect(messages[0].images.filter((i) => i.video && i.source === 'recording')).toHaveLength(frames.length);
 });
 
 test('a note with a screenshot while it works is handed to it at once, the picture with it', async ({ yap, main }) => {
