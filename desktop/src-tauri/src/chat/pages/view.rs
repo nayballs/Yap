@@ -2872,7 +2872,7 @@ mod win {
                 Box::new(move || {
                     let (a, t) = (a.clone(), t.clone());
                     std::thread::spawn(move || {
-                        let start = crate::voice::read_aloud::Start { text: t, markdown: false, message_id: None, source: crate::voice::read_aloud::Source::Yap };
+                        let start = crate::voice::read_aloud::Start { text: t, markdown: false, message_id: None, source: crate::voice::read_aloud::Source::Yap, window: None };
                         if let Err(e) = crate::voice::read_aloud::start(&a, start) {
                             tracing::info!("A page's selection wasn't read aloud: {e}");
                         }

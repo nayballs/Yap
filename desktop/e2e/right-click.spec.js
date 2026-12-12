@@ -186,6 +186,8 @@ test('Chat: a conversation is renamed in place, copied and deleted; messages cop
   await answer.click({ button: 'right', position: { x: 8, y: 8 } });
   await menu(main).getByRole('menuitem', { name: 'Read aloud' }).click();
   await expect.poll(() => yap.invoke('tts_e2e_spoken').then((s) => s.map((x) => x.messageId))).toContain('chat:1:1');
+  // Chat is in front of you: the reading card stays off the Yap bar (the answer's ■ and Esc stop it).
+  expect((await yap.invoke('read_aloud_state')).onBar).toBe(false);
   await main.keyboard.press('Escape'); // stops the reading
   const question = main.locator('.cbubble.user').first();
   await question.click({ button: 'right', position: { x: 8, y: 8 } });

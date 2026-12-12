@@ -314,7 +314,9 @@ The always-there pill above the taskbar: the `overlay` window's Rust side (regio
   fades in and out in 0.12 s and has Wispr's 4 px hit strip on the pill's
   side. **The reading card** (`bar/ReadingCard.svelte` + `bar/reading.svelte.js`,
   `yap-read` / `yap-read-word` / `read_aloud_state`) sits nearest the pill
-  whenever Yap reads aloud, a notice card above it: 440 wide, the bar
+  whenever Yap reads aloud (an answer's or a note's reading only while the
+  window it was read from is out of view: `reading.onBar`, `readingCard`;
+  [spoken-replies.md](./spoken-replies.md)), a notice card above it: 440 wide, the bar
   surface, radius 16; a chip ("Reading aloud" / "Paused", its tooltip how
   the word timing was found), "3 of 42", ✕ (Stop); **maths in the
   sentence** (an answer's, read aloud; 16 Nov 2026: `bar/readingPieces.js`

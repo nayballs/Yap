@@ -179,6 +179,8 @@ test("a notice with a model's words draws its maths; Yap's own notices stay text
 test('Read aloud draws an answer\'s maths on the reading card, lit as one while it\'s said', async ({ yap, main, shot }) => {
   await setConfig(yap, main, { ttsRate: 1, theme: 'light', readingFont: 'default', readingSize: 'default' });
   await barTheme(yap, main, 'light');
+  // (Chat out of view: an answer's card is on the bar only then.)
+  await yap.invoke('e2e_focus', { focused: false });
   await yap.invoke('read_aloud_text', { text: 'The area of a circle is $A = \\pi r^2$ for any radius, as the notes say.', markdown: true, source: 'chat' });
   const c = yap.overlay.locator('[data-region="reading"].card');
   await expect(c).toBeVisible();

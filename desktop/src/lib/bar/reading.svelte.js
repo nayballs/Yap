@@ -3,11 +3,14 @@
 // said, paused or not, the speed — or a short note ("Nothing selected").
 // `yap-read` brings the whole card on every new sentence or state;
 // `yap-read-word` only the word, as it changes (a few times a second).
+// `onBar`: the card is on the bar — an answer's or a note's reading stays
+// off it while the window it was read from is in view (its own ■ stops it).
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 
 export const reading = $state({
   active: false,
+  onBar: false,
   session: 0,
   // 'reading' | 'paused' | 'note' | 'idle'
   phase: 'idle',

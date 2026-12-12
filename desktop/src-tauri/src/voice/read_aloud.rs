@@ -4,7 +4,11 @@
 //! Settings picked, with a **reading card** on the Yap bar: the sentence
 //! being read with its current word lit up (karaoke), ⏮ ⏯ ⏭, the speed,
 //! Stop, Esc. In Yap itself, notes and Chat's answers have Read aloud too
-//! (the same card).
+//! (the same card), but the card stays off the bar while the window it was
+//! read from is in view: the words are in front of you there, and its own
+//! ■ (Stop reading) and Esc stop it. Minimise or hide that window (or cover
+//! it) and the card comes up where it reads, until you're back
+//! ([`window_seen`], `notices::policy::seen`, the Voice Assistant's rule).
 //!
 //! - **The text**: the selection, read over UI Automation
 //!   (`selection::read_selected`: TextPattern, read-only text too; a Win32
@@ -53,6 +57,9 @@ pub const SPEEDS: [f32; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 /// ⏮ goes back to the start of the sentence once it's this far in, else to
 /// the one before (a music player's ⏮).
 const BACK_RESTARTS_AFTER: Duration = Duration::from_millis(1_500);
+/// Every this many ticks (~a third of a second), whether the window a
+/// reading came from is still in view is looked at again.
+const LOOK_EVERY: u32 = 8;
 
 /// Where a read-aloud came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -73,6 +80,14 @@ impl Source {
     /// else shows it), not by the page (a note's, an answer's: a toast).
     fn says_on_card(self) -> bool {
         matches!(self, Source::Selection | Source::Yap)
+    }
+
+    /// Its page shows the reading itself — the answer's or the note's ▶ is
+    /// ■ Stop reading while it reads, and Esc stops it there — so the card
+    /// needn't be on the bar while that window is in view. A selection has
+    /// only the card.
+    fn shown_on_page(self) -> bool {
+        matches!(self, Source::Chat | Source::Note)
     }
 
     fn from_name(name: &str) -> Source {
@@ -119,8 +134,12 @@ pub struct Note {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct View {
-    /// The card is up.
+    /// A reading (or its note) is on: the card is up, on the bar or held back
+    /// while its window is in view (`on_bar`).
     pub active: bool,
+    /// The card is on the Yap bar: not while the window it was read from is
+    /// in view ([`window_seen`]).
+    pub on_bar: bool,
     pub session: u64,
     /// "reading" | "paused" | "note" | "idle".
     pub phase: &'static str,
@@ -150,6 +169,10 @@ struct Session {
     id: u64,
     message_id: String,
     source: Source,
+    /// The Yap window it was read from, when that page shows the reading
+    /// itself ([`Source::shown_on_page`]): the card is on the bar only
+    /// while it isn't in view.
+    window: Option<String>,
     track: Arc<tts::Track>,
     index: usize,
     word: Option<usize>,
@@ -166,9 +189,12 @@ struct State {
     session: Option<Session>,
     /// A note on the card, with its id (a newer one replaces it).
     note: Option<(u64, Note)>,
+    /// The reading's window is in view, as last looked at ([`look`]): its
+    /// card is held back from the bar.
+    window_seen: bool,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { session: None, note: None });
+static STATE: Mutex<State> = Mutex::new(State { session: None, note: None, window_seen: false });
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// Never held while emitting, speaking or calling another module.
@@ -311,6 +337,7 @@ fn hotkey() -> String {
 fn view_of(s: &State, hotkey: String) -> View {
     let mut v = View {
         active: false,
+        on_bar: false,
         session: 0,
         phase: "idle",
         message_id: None,
@@ -330,6 +357,7 @@ fn view_of(s: &State, hotkey: String) -> View {
     if let Some(r) = &s.session {
         let made = r.track.made(r.index);
         v.active = true;
+        v.on_bar = !(r.window.is_some() && s.window_seen);
         v.session = r.id;
         v.phase = if r.paused { "paused" } else { "reading" };
         v.message_id = Some(r.message_id.clone());
@@ -345,6 +373,7 @@ fn view_of(s: &State, hotkey: String) -> View {
         v.made = r.track.made_count();
     } else if let Some((id, note)) = &s.note {
         v.active = true;
+        v.on_bar = true;
         v.session = *id;
         v.phase = "note";
         v.note = Some(note.clone());
@@ -367,10 +396,32 @@ pub fn active() -> bool {
 /// Whether the card was up when last said (the tray's item follows it).
 static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Tell the pages, and keep the bar up while the card is.
+/// Is the window labelled `label` in view — in front, or on screen beside
+/// the app in front, mostly uncovered (`notices::policy::seen`)? Window
+/// getters: never with the lock held.
+fn window_seen(app: &AppHandle, label: &str) -> bool {
+    use tauri::Manager;
+    app.get_webview_window(label)
+        .is_some_and(|w| crate::notices::policy::seen(&w) != crate::notices::policy::Seen::No)
+}
+
+/// Look again whether the reading's window is in view; true if that
+/// changed (the card comes onto the bar, or goes from it). Window getters
+/// with no lock held.
+fn look(app: &AppHandle) -> bool {
+    let label = lock().session.as_ref().and_then(|r| r.window.clone());
+    let seen = label.is_some_and(|l| window_seen(app, &l));
+    let mut s = lock();
+    let changed = s.window_seen != seen;
+    s.window_seen = seen;
+    changed
+}
+
+/// Tell the pages, and keep the bar up while the card is on it.
 fn publish(app: &AppHandle) {
+    look(app);
     let v = view();
-    crate::bar::set_reading(app, v.active);
+    crate::bar::set_reading(app, v.on_bar);
     let _ = app.emit(EVENT, &v);
     if SHOWN.swap(v.active, Ordering::SeqCst) != v.active {
         crate::shell::tray::refresh(app);
@@ -428,9 +479,12 @@ pub struct Start {
     pub markdown: bool,
     pub message_id: Option<String>,
     pub source: Source,
+    /// The Yap window it was asked from (its label), if any.
+    pub window: Option<String>,
 }
 
-/// **Read `start.text` aloud**: the card comes up on the Yap bar, the voice
+/// **Read `start.text` aloud**: the card comes up on the Yap bar (an
+/// answer's or a note's: once its window is out of view), the voice
 /// starts with the first sentence. Whatever Yap was saying stops. Returns
 /// the reading's message id. Nothing to read, or a meeting or a call on:
 /// a note on the card, and why.
@@ -462,13 +516,19 @@ pub fn start(app: &AppHandle, start: Start) -> Result<String, String> {
     let rate = crate::config::load().tts_rate;
     let id = NEXT.fetch_add(1, Ordering::SeqCst);
     let message_id = start.message_id.clone().filter(|m| !m.trim().is_empty()).unwrap_or_else(|| format!("read:{id}"));
+    // Its window looked at before the card is ever said, so it never
+    // flashes onto the bar over the page that shows it.
+    let window = start.window.clone().filter(|_| start.source.shown_on_page());
+    let seen = window.as_deref().is_some_and(|l| window_seen(app, l));
     {
         let mut s = lock();
         s.note = None;
+        s.window_seen = seen;
         s.session = Some(Session {
             id,
             message_id: message_id.clone(),
             source: start.source,
+            window,
             track: Arc::clone(&track),
             index: 0,
             word: None,
@@ -539,10 +599,17 @@ fn end(app: &AppHandle, id: u64) {
     }
 }
 
-/// Follow the voice for the reading `id`: which sentence, which word.
+/// Follow the voice for the reading `id`: which sentence, which word — and
+/// whether the window it was read from is still in view (its card on the
+/// bar or not).
 fn follow(app: &AppHandle, id: u64) {
+    let mut ticks = 0u32;
     loop {
         std::thread::sleep(TICK);
+        ticks = ticks.wrapping_add(1);
+        if ticks.is_multiple_of(LOOK_EVERY) && look(app) {
+            publish(app);
+        }
         let (track, index, word, paused) = {
             let s = lock();
             match &s.session {
@@ -825,7 +892,7 @@ pub fn read_selection_now(app: &AppHandle, origin: Origin) -> Picked {
         return picked;
     }
     *LAST_SELECTION.lock().unwrap_or_else(|p| p.into_inner()) = Some(fingerprint(&text));
-    picked.outcome = match start(app, Start { text, markdown: false, message_id: None, source: Source::Selection }) {
+    picked.outcome = match start(app, Start { text, markdown: false, message_id: None, source: Source::Selection, window: None }) {
         Ok(_) => "reading",
         Err(_) => "error",
     };
@@ -854,14 +921,16 @@ fn same_text(text: &str) -> bool {
 #[tauri::command]
 pub async fn read_aloud_text(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     text: String,
     message_id: Option<String>,
     markdown: Option<bool>,
     source: Option<String>,
 ) -> Result<String, String> {
+    let window = Some(window.label().to_string());
     tauri::async_runtime::spawn_blocking(move || {
         let source = Source::from_name(source.as_deref().unwrap_or("yap"));
-        start(&app, Start { text, markdown: markdown.unwrap_or(true), message_id, source })
+        start(&app, Start { text, markdown: markdown.unwrap_or(true), message_id, source, window })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -958,5 +1027,41 @@ mod tests {
         assert_eq!(list_item("2026. A year"), None);
         assert_eq!(list_item("Dr. Smith"), None);
         assert_eq!(list_item("-5 degrees"), None);
+    }
+
+    #[test]
+    fn an_answers_card_stays_off_the_bar_while_its_window_is_in_view() {
+        let session = |source: Source, window: Option<&str>| Session {
+            id: 1,
+            message_id: "chat:1:1".into(),
+            source,
+            window: window.map(String::from),
+            track: tts::Track::new(vec!["One.".into()]),
+            index: 0,
+            word: None,
+            paused: false,
+            rate: 1.0,
+            cut: false,
+            restarting: false,
+        };
+        let state = |window: Option<&str>, seen: bool| State { session: Some(session(Source::Chat, window)), note: None, window_seen: seen };
+        // Read from a window that's in view: reading, but not on the bar.
+        let v = view_of(&state(Some("settings"), true), String::new());
+        assert!(v.active && !v.on_bar);
+        // That window minimised, hidden or covered: the card is on the bar.
+        let v = view_of(&state(Some("settings"), false), String::new());
+        assert!(v.active && v.on_bar);
+        // A selection has no page to show it: always on the bar.
+        assert!(view_of(&state(None, true), String::new()).on_bar);
+        // So is a note on the card ("Nothing selected").
+        let noted = State {
+            session: None,
+            note: Some((2, Note { kind: "empty", title: "Nothing selected".into(), body: String::new() })),
+            window_seen: true,
+        };
+        assert!(view_of(&noted, String::new()).on_bar);
+        // Only an answer's and a note's pages show their reading (■ Stop reading).
+        assert!(Source::Chat.shown_on_page() && Source::Note.shown_on_page());
+        assert!(!Source::Selection.shown_on_page() && !Source::Yap.shown_on_page());
     }
 }
