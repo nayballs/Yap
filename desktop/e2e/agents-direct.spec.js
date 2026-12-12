@@ -2183,6 +2183,36 @@ test('a screen recording goes to its session as pictures, every frame a file wit
   expect(fs.readdirSync(shotsDir).filter((n) => n.endsWith('.png'))).toHaveLength(frames.length + sheets.length);
 });
 
+test('a recording sent with no words goes to its session as one, what was said in its index', async ({ yap, main }) => {
+  // 12 Dec 2026: a recording sent by itself was refused ("Say what to tell the agent").
+  await script(yap, SEES, 'sees-recording-alone');
+  const before = (await agents(yap)).length;
+  await codeChat(main);
+  await yap.invoke('e2e_recording_said', { lines: [{ tMs: 900, text: 'watch the light spin' }] });
+  await yap.invoke('e2e_snip', { monitors: [{ x: 0, y: 0, width: 1280, height: 720, scale: 1 }], start: false });
+  await yap.invoke('record_start', { origin: 'chat' });
+  await expect.poll(async () => (await yap.invoke('e2e_snip_last'))?.outcome).toBe('selecting');
+  await yap.invoke('e2e_snip_input', {
+    screen: 0,
+    events: [
+      { kind: 'down', x: 100, y: 80 },
+      { kind: 'move', x: 400, y: 260 },
+      { kind: 'up', x: 740, y: 440 },
+    ],
+  });
+  await expect.poll(async () => (await yap.invoke('record_state')).phase).toBe('recording');
+  await main.waitForTimeout(2_200);
+  await yap.invoke('record_stop');
+  await expect(main.getByTestId('chat-recording-tile')).toBeVisible();
+  // Enter on the empty box: it goes.
+  await main.getByRole('textbox', { name: 'Message' }).press('Enter');
+  const agent = await newAgent(yap, before);
+  const run = (await ended(yap, agent.id)) && jsonLines(ARGS)[0];
+  expect(run.user_text).toMatch(/^Here's a screen recording\.\n\n\(Screen recording/);
+  expect(run.user_text).toContain('What the user said while recording, on the same clock:\n0:00.9  watch the light spin');
+  await expect(main.getByText("Say what to tell the agent")).toHaveCount(0);
+});
+
 test('a question asked out loud with a recording waiting takes it: the words and the recording to its session', async ({ yap, main }) => {
   // 12 Dec 2026, the maintainer: two recordings in the box, then a question out loud — it went without its words.
   await script(yap, SEES, 'sees-recording-aloud');

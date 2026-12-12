@@ -271,6 +271,17 @@ test('what you say while recording goes with it, each line at its moment, to the
     { tMs: 1_200, text: "the bag isn't coming in nicely" },
     { tMs: 2_600, text: 'and now it spins too fast' },
   ]);
+  // Its card beside the recording in the box, to read before sending: every line with its moment.
+  const card = attachments(main).getByTestId('chat-recording-said-card');
+  await expect(card).toContainText('What you said');
+  await expect(card).toContainText("the bag isn't coming in nicely");
+  await expect(card).toContainText('2 lines');
+  await card.click();
+  const viewer = main.getByTestId('said-viewer');
+  await expect(viewer.locator('li')).toHaveText(["0:01the bag isn't coming in nicely", '0:03and now it spins too fast']);
+  await shot(main, '04-what-you-said-card');
+  await main.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
   const before = fakeLlm.requests.length;
   fakeLlm.scriptChat([{ content: 'The bag fades in late.' }]);
   await box(main).fill('What goes wrong?');
@@ -279,11 +290,13 @@ test('what you say while recording goes with it, each line at its moment, to the
   const asked = fakeLlm.requests.slice(before).find((r) => r.images?.length);
   const words = JSON.stringify(asked.messages);
   expect(words).toContain("While recording, the user said (on the frames' clock): 0:01.2 \u201cthe bag isn't coming in nicely\u201d; 0:02.6 \u201cand now it spins too fast\u201d.");
-  // Under the player: what you said, each at its moment.
-  const said = main.getByTestId('chat-recording-said').last();
-  await said.locator('summary').click();
-  await expect(said.locator('li')).toHaveText(["0:01the bag isn't coming in nicely", '0:03and now it spins too fast']);
-  await shot(main, '04-what-you-said');
+  // In the thread: its card beside the player, opening every line.
+  const sent = main.locator('.cbubble.user').last().getByTestId('chat-recording-said-card');
+  await expect(sent).toBeVisible();
+  await sent.click();
+  await expect(main.getByTestId('said-viewer').locator('li')).toHaveCount(2);
+  await shot(main, '05-what-you-said-in-the-thread');
+  await main.keyboard.press('Escape');
 });
 
 test('the assistant\'s shortcut while recording stops it and asks about it: the recording and the question as one message', async ({ yap, main, fakeLlm }) => {

@@ -29,7 +29,8 @@
   import { formatHotkeySpec } from '../../core/hotkeys.js';
   import { modelName, providerName } from '../../core/aiModel.js';
   import { sizeLine, imageItems, tilePlaced, shown } from './chatImages.js';
-  import { groupShots, clock, lengthOf } from './recordings.svelte.js';
+  import { groupShots, clock, lengthOf, saidOf } from './recordings.svelte.js';
+  import SaidCard from './SaidCard.svelte';
   import { screenPixels } from './chatShots.svelte.js';
   import { tooLongLine } from './chatBudget.js';
   import { agents } from '../../stores/agents.svelte.js';
@@ -875,6 +876,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
             </button>
           </div>
+          {#if saidOf(item.id).length}
+            <!-- What was said while recording (recording/voice.rs): its card beside it, to read before sending. -->
+            <SaidCard said={saidOf(item.id)} width={t.frame.w} height={t.frame.h} length={lengthOf(item.id, item.frames)} />
+          {/if}
           {:else}
           {@const img = item.img}
           <!-- A 120 px tile, as the Claude app's (chatImages.js `placed`): the
