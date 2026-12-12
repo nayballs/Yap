@@ -394,8 +394,10 @@ mod tests {
         assert!(e.contains("Windows' own folders"), "{e}");
         let drive = format!("{}\\", &windows[..2]);
         assert!(place(Path::new(&drive), &ws, &[], true).unwrap_err().contains("whole drive"));
+        // The home folder itself (here it also holds Yap's data, which says so first).
         if let Some(home) = std::env::var_os("USERPROFILE") {
-            assert!(place(Path::new(&home), &ws, &[], true).unwrap_err().contains("home folder itself"));
+            let e = place(Path::new(&home), &ws, &[], true).unwrap_err();
+            assert!(e.contains("home folder itself") || e.contains("Yap's own data"), "{e}");
         }
         let _ = std::fs::remove_dir_all(&ws);
     }

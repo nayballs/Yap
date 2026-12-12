@@ -2059,7 +2059,7 @@ mod win {
                     // A page from a file in a Code chat: its folder's files,
                     // answered here, never from the network (`files.rs`).
                     if let Some(served) = crate::chat::pages::files::serve(&uri) {
-                        let stream = unsafe { windows::Win32::UI::Shell::SHCreateMemStream(Some(&served.body)) };
+                        let stream = windows::Win32::UI::Shell::SHCreateMemStream(Some(&served.body));
                         let response = e.CreateWebResourceResponse(stream.as_ref(), served.status as i32, &HSTRING::from(served.reason()), &HSTRING::from(served.headers()))?;
                         args.SetResponse(&response)?;
                         return Ok(());
