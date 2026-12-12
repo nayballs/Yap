@@ -116,13 +116,20 @@ A model can't watch a video. Every 500 ms the latest video frame is read
 back; `frames::Keeper` keeps it when it changed from the last one kept — both
 shrunk to a 96 × 54 grey signature, compared in 6 × 6 blocks (any block 10
 grey levels apart on average, or the whole picture 2: a tooltip counts, the
-cursor alone moving doesn't). A frame is kept at most 1280 px on its long side
-(text and layout read well, and a question's frames go without being made
-smaller again), saved as an ordinary chat screenshot
+cursor alone moving doesn't). A frame is kept at most 1920 px on its long side,
+saved as an ordinary chat screenshot
 (`snip::keep_as`, source "recording") with `ChatImage::video` (the
-recording's id) and `ChatImage::at_ms`. Past 60 frames every other one goes
-(the first and the last stay) and the next ones come half as often: an even
-spread over a long recording. `recording::frame_of` answers which recording
+recording's id) and `ChatImage::at_ms`. When to look is `frames::Sampler` and
+what to keep `frames::Collector` (pure, shared with `record-replay` below): past
+`frames::MAX_FRAMES` (80) the kept frame most like a neighbour goes
+(`frames::most_alike`, by each one's `look`; a click's frame counts a little
+more apart), never the first or the last, and never a gap in time — until 12
+Dec 2026 every other frame went and the rest came half as often, then a
+quarter: on the maintainer's 52 s recording 16 of its 36 screens that stayed up
+0.3 s or more got no frame (some up for 2 s), and run again through the new
+keeper (`record-replay`) one did (a third of a second); his 18 s one, 4 → 0.
+Each frame's time is its picture's own (checked against the MP4: all within
+50 ms). `recording::frame_of` answers which recording
 a screenshot is from (filled as frames are kept, else from the recordings'
 `.json` files); `snip::images::stored` puts `video`/`atMs` back on a frame
 wherever it's read.
@@ -200,7 +207,10 @@ were the same screen with only the cursor somewhere else", "'picked' reads
 - **What was recorded** (`Meta::captured`, `captured_line`): "Recorded a 1506 ×
   1078 box at (120, 80) of a 2560 × 1440 screen, Windows scaling 125%; frames at
   full size; positions are frame pixels." — in a model's note and a Code chat's
-  index.
+  index. A box smaller than its screen adds "Only that box is in the recording:
+  what showed elsewhere on the screen (a popup above it, say) isn't." (a popup
+  above the box came in as a strip at its edge, and Claude didn't know why). The
+  overlay's hint offers the whole screen (a click) and a window (Space).
 - **Bursts** (`capture::Pace`): a change kept starts a burst — a look every
   `BURST_MS` (100 ms) until `BURST_FOR_MS` (1 s) after the last change — so a
   quick animation is caught; those frames are marked "burst" (`FrameRef::mark`;
@@ -211,8 +221,11 @@ were the same screen with only the cursor somewhere else", "'picked' reads
   with each sample (`GetCursorPos`, `capture::to_frame`).
 - **Clicks** (`recording/clicks.rs`): the person's own left/right/middle presses
   (the mouse hook, as computer use's take-over hears them; never a key) while a
-  recording runs, each looked at `AFTER_CLICK_MS` (150 ms) after — kept even if
+  recording runs, each looked at `AFTER_CLICK_MS` (300 ms) after — kept even if
   nothing changed, with a ring where it was (`frames::ring`), marked "click" — and
+  starting a burst (`CLICK_BURST_MS`, 1 s) so what it opened is caught whenever it
+  shows (at 150 ms, with no burst, the look came just before the page changed
+  and the page itself got no frame), and
   listed in frame pixels on the frames' clock (`Meta::clicks`): "0:04.1 left click
   at (812, 633)".
 - **Contact sheets** (`frames::sheet`, `recording::sheets_of`): every frame kept,
@@ -221,10 +234,16 @@ were the same screen with only the cursor somewhere else", "'picked' reads
   the recording; `Meta::sheets`), waiting and kept with the question. A recording
   with more frames than its share of a request's pictures sends a few sheets first
   and the frames that differ most for the rest (`pictures_for`); a Code chat gets every
-  sheet as a file too. The page keeps them out of the frame count (`groupShots`'s
-  `sheets`).
+  sheet as a file too, and its index marks each frame and sheet that came as a
+  picture "[picture N]" by its place among the message's pictures
+  (`frames::Kept::picture`, `CodeView::sheet_pictures`; Claude couldn't tell which
+  inline picture was which file). Claude's own `stop_recording` labels each picture
+  itself. The page keeps them out of the frame count (`groupShots`'s `sheets`).
+- **Pictures under a Code chat's answer** (a turn's, Claude's own crops among
+  them: `SharedFiles` with `report`) each carry their file's name, so one reads
+  apart from a screenshot or a recording's frame.
 - Recognising a recording's screenshots: `recording::part_of` (`Part::Frame {
-  rec, t_ms, mark }` / `Part::Sheet { rec }`), `split` → `Rec { frames, sheets }`;
+  rec, t_ms, mark, look }` / `Part::Sheet { rec }`), `split` → `Rec { frames, sheets }`;
   `snip::images::stored` puts the source back on either.
 
 ## What you say while recording (`recording/voice.rs`, 12 Dec 2026)
@@ -315,6 +334,13 @@ waits (1.5 s at most) for the shortcut's keys to be up before Chat comes up
   frames in order, the `.json`, the video in parts (206), the viewer playing
   it; sent to the fake model with its line; the thread's player; ■ on the
   bar; Esc while choosing; Settings' row.
-- `yap.exe record-dump --out <folder> [--seconds N] [--monitor]` (debug): the
-  real capture and encoder on a test window of its own (or its box on its
+- `yap.exe record-dump --out <folder> [--seconds N] [--monitor] [--tone]` (debug):
+  the real capture and encoder on a test window of its own (or its box on its
   monitor), the MP4 and the kept frames written there, a JSON summary.
+- `yap.exe record-replay --size <W>x<H> --fps <N> [--clicks <recording.json>]`
+  (debug, `recording/replay.rs`): the frame keeping run again on a video's raw
+  BGRA frames from stdin (`ffmpeg -i rec.mp4 -vf scale=W:H -f rawvideo -pix_fmt
+  bgra -`), the recording's clicks clicked at their moments, the same `Sampler`
+  and `Collector`; prints the frames kept. The pointer isn't known there, so its
+  moving counts as a change. Its unit test: a 20 s tour of pages each up 0.6–2 s,
+  every one with a frame.

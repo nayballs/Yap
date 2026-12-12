@@ -66,6 +66,12 @@ fn main() {
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "record-dump") {
         std::process::exit(yap_lib::run_record_dump());
     }
+    // `yap.exe record-replay …` (debug builds): which frames a recording
+    // keeps, run again on a video's frames from stdin (recording/replay.rs).
+    #[cfg(debug_assertions)]
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "record-replay") {
+        std::process::exit(yap_lib::run_record_replay());
+    }
     // `yap.exe partials-dump …` (debug builds): the live preview replayed on
     // recordings (dictation/partials/dump.rs). Reads the model and the audio.
     #[cfg(debug_assertions)]

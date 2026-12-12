@@ -540,12 +540,15 @@ fn shots_for(conversation: Option<u64>, ids: &[String]) -> Shots {
         let ids: Vec<String> = rec.frames.iter().map(|k| k.file.clone()).collect();
         let paths = super::shots::files(conversation, &ids);
         // (Each file beside its moment and mark, in order; one a copy couldn't be made of left out.)
+        // Which of the message's pictures each came as (from 1), so a picture is a file Claude can name.
+        let number = |id: &str| made.iter().position(|(m, _)| m == id).map(|i| i + 1);
         let as_files: Vec<crate::recording::frames::Kept> = paths
             .into_iter()
             .zip(rec.frames.iter())
-            .map(|(p, k)| crate::recording::frames::Kept { t_ms: k.t_ms, file: p.display().to_string(), mark: k.mark.clone(), ..Default::default() })
+            .map(|(p, k)| crate::recording::frames::Kept { t_ms: k.t_ms, file: p.display().to_string(), mark: k.mark.clone(), picture: number(&k.file), ..Default::default() })
             .collect();
         let sheet_files = super::shots::files(conversation, &rec.sheets);
+        let sheet_pictures: Vec<Option<usize>> = rec.sheets.iter().map(|id| number(id)).collect();
         let pictured = made.iter().filter(|(id, _)| ids.contains(id) || rec.sheets.contains(id)).count();
         let meta = crate::recording::meta(&rec.id);
         let duration = meta.as_ref().map(|m| m.duration_ms).unwrap_or_else(|| rec.frames.last().map(|k| k.t_ms).unwrap_or(0));
@@ -556,6 +559,7 @@ fn shots_for(conversation: Option<u64>, ids: &[String]) -> Shots {
             video: video.as_deref(),
             frames: &as_files,
             sheets: &sheet_files,
+            sheet_pictures: &sheet_pictures,
             pictured,
             said: &said,
             clicks: &clicks,

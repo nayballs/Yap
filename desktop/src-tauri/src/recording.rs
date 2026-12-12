@@ -32,6 +32,8 @@ pub mod capture;
 pub mod clicks;
 #[cfg(debug_assertions)]
 pub mod dump;
+#[cfg(debug_assertions)]
+pub mod replay;
 pub mod encode;
 pub mod frames;
 pub mod voice;
@@ -52,10 +54,6 @@ use crate::snip::overlay::Kind;
 pub const FOLDER: &str = "chat-videos";
 /// The longest recording: it stops by itself then and goes into Chat.
 pub const LIMIT: Duration = Duration::from_secs(15 * 60);
-/// The most frames a recording keeps: past it, every other one goes and
-/// the rest come half as often (an even spread over the whole recording,
-/// the first and the last kept).
-pub const MAX_FRAMES: usize = 60;
 /// The most recording frames a plain chat's model gets with one question,
 /// shared between its recordings (each spread over its own:
 /// `frames::pick_for_model`). 12 Dec 2026: two recordings at 24 each made
@@ -179,8 +177,15 @@ pub fn captured_line(c: &Captured) -> String {
     } else {
         format!("frames and video at {} × {}", c.frame_w, c.frame_h)
     };
+    // A box smaller than its screen (12 Dec 2026: a popup above the box came
+    // in as a strip at its edge, and Claude didn't know why): said.
+    let part = if c.box_w < c.screen_w || c.box_h < c.screen_h {
+        " Only that box is in the recording: what showed elsewhere on the screen (a popup above it, say) isn't."
+    } else {
+        ""
+    };
     format!(
-        "Recorded a {} × {} box at ({}, {}) of a {} × {} screen{scaling}; {frames}; positions are frame pixels.",
+        "Recorded a {} × {} box at ({}, {}) of a {} × {} screen{scaling}; {frames}; positions are frame pixels.{part}",
         c.box_w, c.box_h, c.box_x, c.box_y, c.screen_w, c.screen_h
     )
 }
@@ -529,30 +534,24 @@ struct KeptFrame {
 /// The frames a model sees: each picture that changed kept as a chat
 /// screenshot naming the recording and its moment (the pointer alone moving
 /// never counts; one just after a click is kept, ringed); a change starts a
-/// burst of quicker looks ([`capture::Pace`]); past [`MAX_FRAMES`], thinned
-/// evenly (every other one gone, the next ones half as often).
+/// burst of quicker looks ([`capture::Pace`]); past [`frames::MAX_FRAMES`],
+/// the one most like its neighbours goes (`frames::Collector`) — never a
+/// gap in time, which lost whole screens (12 Dec 2026).
 fn collect(id: &str, rx: mpsc::Receiver<capture::Sample>, pace: &capture::Pace) -> Vec<KeptFrame> {
-    let mut keeper = frames::Keeper::default();
+    let mut collector = frames::Collector::default();
     let mut kept: Vec<KeptFrame> = Vec::new();
-    // The least time between two kept frames (doubled at each thinning).
-    let mut gap_ms = 0u64;
     while let Ok(s) = rx.recv() {
         let click = s.click.is_some();
-        if !click && kept.last().and_then(|k| k.image.at_ms).is_some_and(|last| s.t_ms < last + gap_ms) {
+        let taken = collector.offer(&s.bgra, s.width as usize, s.height as usize, s.t_ms, s.cursor, click);
+        if taken.changed {
+            pace.burst_until_ms.fetch_max(s.t_ms + frames::BURST_FOR_MS, Ordering::Relaxed);
+        }
+        if !taken.keep {
             continue;
         }
-        let offer = keeper.offer_at(&s.bgra, s.width as usize, s.height as usize, s.cursor, click);
-        if offer.changed {
-            pace.burst_until_ms.store(s.t_ms + frames::BURST_FOR_MS, Ordering::Relaxed);
-        }
-        if !offer.keep {
-            continue;
-        }
-        if kept.len() >= MAX_FRAMES {
-            let (stay, go) = thin(std::mem::take(&mut kept));
-            crate::snip::images::delete(&go.iter().map(|k| k.image.id.clone()).collect::<Vec<_>>());
-            kept = stay;
-            gap_ms = (gap_ms * 2).max(frames::SAMPLE_MS * 2);
+        if let Some(i) = taken.drop {
+            let gone = kept.remove(i);
+            crate::snip::images::delete(std::slice::from_ref(&gone.image.id));
         }
         let (kw, kh) = frames::kept_size(s.width, s.height);
         let mut rgba = frames::to_rgba(frames::shrink(&s.bgra, s.width, s.height, kw, kh));
@@ -560,17 +559,20 @@ fn collect(id: &str, rx: mpsc::Receiver<capture::Sample>, pace: &capture::Pace) 
             let (x, y) = ((u64::from(cx) * u64::from(kw) / u64::from(s.width.max(1))) as u32, (u64::from(cy) * u64::from(kh) / u64::from(s.height.max(1))) as u32);
             frames::ring(&mut rgba, kw, kh, x, y);
         }
-        let mark = if click && !offer.changed { "click" } else if s.burst { "burst" } else if click { "click" } else { "" };
+        let mark = if click && !taken.changed { "click" } else if s.burst { "burst" } else if click { "click" } else { "" };
+        let look = collector.kept.last().map(|r| r.look.clone()).unwrap_or_default();
         match crate::snip::keep_as(&rgba, kw, kh, "recording") {
             Ok((mut image, _png)) => {
                 image.video = Some(id.to_string());
                 image.at_ms = Some(s.t_ms);
-                let tile = frames::tile(&rgba, kw, kh);
-                let look = frames::look(&tile.0, tile.1, tile.2);
                 remember(&image.id, id, s.t_ms, mark, &look);
-                kept.push(KeptFrame { tile, image, mark, look });
+                kept.push(KeptFrame { tile: frames::tile(&rgba, kw, kh), image, mark, look });
             }
-            Err(e) => tracing::info!("recording: a frame wasn't kept ({e})"),
+            Err(e) => {
+                // (Not kept after all: the collector forgets it too.)
+                collector.kept.pop();
+                tracing::info!("recording: a frame wasn't kept ({e})");
+            }
         }
     }
     kept
@@ -602,21 +604,6 @@ fn wait_for_release() {
     while down() && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(15));
     }
-}
-
-/// Every other frame (the first and the last always stay): `(stay, go)`.
-/// Pure.
-pub fn thin<T>(frames: Vec<T>) -> (Vec<T>, Vec<T>) {
-    let n = frames.len();
-    let (mut stay, mut go) = (Vec::new(), Vec::new());
-    for (i, f) in frames.into_iter().enumerate() {
-        if i == 0 || i + 1 == n || i % 2 == 0 {
-            stay.push(f);
-        } else {
-            go.push(f);
-        }
-    }
-    (stay, go)
 }
 
 // ---- a recording's frames, to a model ---------------------------------------------------
@@ -799,6 +786,9 @@ pub struct CodeView<'a> {
     pub frames: &'a [frames::Kept],
     /// Its contact sheets as files.
     pub sheets: &'a [std::path::PathBuf],
+    /// Which of the message's pictures each sheet came as (from 1), beside
+    /// `sheets`; empty when the pictures say so themselves.
+    pub sheet_pictures: &'a [Option<usize>],
     /// How many pictures came with the message.
     pub pictured: usize,
     pub said: &'a [voice::Said],
@@ -818,13 +808,25 @@ pub fn code_line(v: &CodeView) -> String {
     }
     if !v.sheets.is_empty() {
         out.push_str("Contact sheets of every frame (16 to a sheet, each tile labelled with its moment; orange: a burst): ");
-        out.push_str(&v.sheets.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "));
+        out.push_str(
+            &v.sheets
+                .iter()
+                .enumerate()
+                .map(|(i, p)| match v.sheet_pictures.get(i).copied().flatten() {
+                    Some(n) => format!("{} [picture {n}]", p.display()),
+                    None => p.display().to_string(),
+                })
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
         out.push('\n');
     }
     if v.pictured > 0 {
+        let numbered = v.frames.iter().any(|k| k.picture.is_some()) || v.sheet_pictures.iter().any(Option::is_some);
         out.push_str(&format!(
-            "{} of these came with this message as pictures (contact sheets first, then frames spread over the recording); read any other by its file, or the video with a tool such as ffmpeg.\n",
-            v.pictured
+            "{} of these came with this message as pictures (contact sheets first, then the frames that differ most){}; read any other by its file, or the video with a tool such as ffmpeg.\n",
+            v.pictured,
+            if numbered { ", each marked [picture N] above by its place among the message's pictures" } else { "" }
         ));
     }
     if !v.clicks.is_empty() {
@@ -1298,16 +1300,6 @@ mod tests {
     }
 
     #[test]
-    fn thinning_keeps_the_first_the_last_and_every_other() {
-        let (stay, go) = thin((0..7).collect::<Vec<_>>());
-        assert_eq!(stay, vec![0, 2, 4, 6]);
-        assert_eq!(go, vec![1, 3, 5]);
-        let (stay, go) = thin((0..6).collect::<Vec<_>>());
-        assert_eq!(stay, vec![0, 2, 4, 5]);
-        assert_eq!(go, vec![1, 3]);
-    }
-
-    #[test]
     fn a_model_is_told_what_the_frames_are_and_when() {
         let picked = vec![
             frames::Kept { t_ms: 0, file: "a".into(), ..Default::default() },
@@ -1320,7 +1312,7 @@ mod tests {
         assert!(model_note(42_000, &picked, 30).contains("(2 of the 30 it kept, the ones that differ most)"));
         let files = vec![
             frames::Kept { t_ms: 0, file: "C:/x/shot-1.png".into(), ..Default::default() },
-            frames::Kept { t_ms: 3_500, file: "C:/x/shot-2.png".into(), mark: "click".into(), ..Default::default() },
+            frames::Kept { t_ms: 3_500, file: "C:/x/shot-2.png".into(), mark: "click".into(), picture: Some(2), ..Default::default() },
         ];
         let sheets = vec![std::path::PathBuf::from("C:/x/shot-3.png")];
         let captured = Captured { box_w: 1506, box_h: 1078, box_x: 120, box_y: 80, screen_w: 2560, screen_h: 1440, scale: 1.25, frame_w: 1506, frame_h: 1078 };
@@ -1331,16 +1323,24 @@ mod tests {
             video: Some(std::path::Path::new("C:/v/rec.mp4")),
             frames: &files,
             sheets: &sheets,
+            sheet_pictures: &[Some(1)],
             pictured: 2,
             said: &said,
             clicks: &clicks,
             captured: Some(&captured),
         });
         assert!(line.starts_with("(Screen recording, 0:42.0 long: 2 frames kept"));
-        assert!(line.contains("0:03.5  C:/x/shot-2.png  (just after a click, ringed)"));
+        assert!(line.contains("0:00.0  C:/x/shot-1.png\n"));
+        assert!(line.contains("0:03.5  C:/x/shot-2.png  (just after a click, ringed)  [picture 2]"));
+        assert!(line.contains("orange: a burst): C:/x/shot-3.png [picture 1]"));
+        assert!(line.contains("each marked [picture N] above by its place among the message's pictures"));
+        assert!(line.contains("Only that box is in the recording: what showed elsewhere on the screen (a popup above it, say) isn't."));
         assert!(line.contains("Video (MP4): C:/v/rec.mp4"));
         assert!(line.contains("Recorded a 1506 × 1078 box at (120, 80) of a 2560 × 1440 screen, Windows scaling 125%; frames at full size; positions are frame pixels."));
         assert!(line.contains("Contact sheets of every frame (16 to a sheet, each tile labelled with its moment; orange: a burst): C:/x/shot-3.png"));
+        // The whole screen: nothing said of elsewhere.
+        let whole = Captured { box_w: 2560, box_h: 1440, box_x: 0, box_y: 0, ..captured.clone() };
+        assert!(!captured_line(&whole).contains("Only that box"));
         assert!(line.contains("0:03.4  left click at (812, 633)"));
         assert!(line.ends_with("What the user said while recording, on the same clock:\n0:03.2  the bag isn't coming in nicely)"), "{line}");
         assert_eq!(said_note(&said), "While recording, the user said (on the frames' clock): 0:03.2 \u{201c}the bag isn't coming in nicely\u{201d}.");

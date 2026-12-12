@@ -793,7 +793,11 @@ doesn't show it (a screenshot never goes there).
   most `request_bytes` (Groq 4.5 MB, Gemini 13, Anthropic 18, others 12):
   several of the question's own share it (`Fit::cap_for`), and earlier
   screenshots go again only while there's room, newest first
-  (`turn::within_room`). A 413 that still happens reads "That was too big
+  (`turn::within_room`). A copy too big as a PNG for its cap goes as a JPEG at
+  the same size before it's made smaller (`images::fit_png`, `encode_jpeg`:
+  Windows' own encoder, quality 0.9; 12 Dec 2026 — twelve 1578 px game frames
+  at a megabyte each went at 887 and 665 px, small text unreadable; a 1.5 MB
+  frame is ~0.3 MB as a JPEG). A 413 that still happens reads "That was too big
   for the AI provider…" (`core/aiErrors.js`).
 - A request carrying images gets at least 45 s (`llm::IMAGE_TIMEOUT`: the
   upload). Code that reads a message's text accepts parts

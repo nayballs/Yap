@@ -159,6 +159,7 @@ pub async fn stop(_args: &Value, ctx: &Ctx<'_>) -> Run {
         video: video.as_deref(),
         frames: &as_files,
         sheets: &sheet_files,
+        sheet_pictures: &[],
         pictured: looks.len(),
         said: &meta.said,
         clicks: &meta.clicks,
