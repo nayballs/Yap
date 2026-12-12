@@ -30,7 +30,6 @@
   import { modelName, providerName } from '../../core/aiModel.js';
   import { sizeLine, imageItems, tilePlaced, shown } from './chatImages.js';
   import { groupShots, clock, lengthOf, saidOf } from './recordings.svelte.js';
-  import SaidCard from './SaidCard.svelte';
   import { screenPixels } from './chatShots.svelte.js';
   import { tooLongLine } from './chatBudget.js';
   import { agents } from '../../stores/agents.svelte.js';
@@ -872,14 +871,14 @@
               <span class="recplay" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg></span>
             </button>
             <span class="reclen" data-testid="chat-recording-length">{clock(lengthOf(item.id, item.frames))}</span>
+            {#if saidOf(item.id).length}
+              <!-- What you said while recording (recording/voice.rs): how many lines, the first words under the row. -->
+              <span class="recsaidn" data-testid="chat-recording-said-count" title="What you said while recording"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1" /><path d="M12 18v4" /></svg>{saidOf(item.id).length}</span>
+            {/if}
             <button type="button" class="shotx" aria-label="Remove the recording" title="Remove" onclick={() => removeRecording(item)}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
             </button>
           </div>
-          {#if saidOf(item.id).length}
-            <!-- What was said while recording (recording/voice.rs): its card beside it, to read before sending. -->
-            <SaidCard said={saidOf(item.id)} width={t.frame.w} height={t.frame.h} length={lengthOf(item.id, item.frames)} />
-          {/if}
           {:else}
           {@const img = item.img}
           <!-- A 120 px tile, as the Claude app's (chatImages.js `placed`): the
@@ -918,6 +917,10 @@
         <!-- (No one-tap prompts beside it since 14 Nov 2026, the maintainer: "It's not needed". The box asks
              "Ask about this screenshot…", and Enter on it empty sends the screenshot alone, no words made up.) -->
       </div>
+      {#each groupShots(chat.attached).filter((i) => i.kind === 'recording' && saidOf(i.id).length) as item (item.id)}
+        <!-- Its first words, to see it heard you before sending; every line goes in the conversation as a message. -->
+        <div class="recsaidline" data-testid="chat-recording-said-line" title={saidOf(item.id).map((s) => `${clock(s.tMs)}  ${s.text}`).join('\n')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1" /><path d="M12 18v4" /></svg><span>{saidOf(item.id)[0].text}</span></div>
+      {/each}
       {#if chat.copiedShot && chat.attached.some((a) => a.id === chat.copiedShot)}
         <!-- "Copy every snip to the clipboard" (snip.rs): said once, quietly. -->
         <div class="copiedline" role="status" data-testid="chat-snip-copied">Copied · Ctrl+V to paste it anywhere</div>
@@ -2245,6 +2248,47 @@
     font-size: 10px;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
+  }
+  .recsaidn {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 6px 1px 4px;
+    border-radius: var(--yap-r-full);
+    background: var(--yap-primary);
+    color: var(--yap-primary-fg);
+    font-size: 10px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .recsaidn svg {
+    width: 10px;
+    height: 10px;
+  }
+  .recsaidline {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    margin-top: 6px;
+    color: var(--yap-muted);
+    font-size: 12.5px;
+  }
+  .recsaidline svg {
+    width: 12px;
+    height: 12px;
+    flex: 0 0 auto;
+    color: var(--yap-primary);
+  }
+  .recsaidline span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .shotsize {
     position: absolute;

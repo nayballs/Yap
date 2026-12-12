@@ -13,8 +13,11 @@
 //!   (text and layout read well; small enough that a question's frames
 //!   go without being made smaller again).
 //! - **To a model whose request holds only so many pictures**
-//!   ([`pick_for_model`]): spread evenly over the recording, always the
-//!   first and the last.
+//!   ([`pick_for_model`]): the frames that differ most, by each one's
+//!   [`look`] (16 × 9 grey cells), always the first and the last; alike ones
+//!   spread over the recording. Spreading evenly sent three of one page and
+//!   none of others (12 Dec 2026, Claude: "Choosing the frames that differ
+//!   most would show more pages for the same number of pictures").
 
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +38,10 @@ pub const CURSOR_BOX: u32 = 48;
 /// small text away: "picked" read "p cked", 12 Dec 2026). A request's
 /// copies are fitted to the provider anyway.
 pub const MAX_EDGE: u32 = 1920;
+/// A frame's [`look`]: grey cells, to tell frames apart when picking.
+pub const LOOK_W: usize = 16;
+pub const LOOK_H: usize = 9;
+
 /// The contact sheet's tile width and columns: 16 frames a sheet.
 pub const TILE_W: u32 = 400;
 pub const SHEET_COLS: usize = 4;
@@ -61,6 +68,52 @@ pub struct Kept {
     /// a click, ringed) | "" .
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mark: String,
+    /// Its [`look`] (empty: an older recording's frame).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub look: Vec<u8>,
+}
+
+/// **A frame's look**: an RGBA picture (`w` × `h`) as [`LOOK_W`] ×
+/// [`LOOK_H`] grey cells, each the average of what it covers. Pure.
+pub fn look(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
+    let (w, h) = (w as usize, h as usize);
+    if w == 0 || h == 0 || rgba.len() < w * h * 4 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(LOOK_W * LOOK_H);
+    for cy in 0..LOOK_H {
+        let (y0, y1) = (cy * h / LOOK_H, ((cy + 1) * h / LOOK_H).max(cy * h / LOOK_H + 1).min(h));
+        for cx in 0..LOOK_W {
+            let (x0, x1) = (cx * w / LOOK_W, ((cx + 1) * w / LOOK_W).max(cx * w / LOOK_W + 1).min(w));
+            let (mut sum, mut n) = (0u64, 0u64);
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let i = (y * w + x) * 4;
+                    sum += (u64::from(rgba[i]) * 299 + u64::from(rgba[i + 1]) * 587 + u64::from(rgba[i + 2]) * 114) / 1000;
+                    n += 1;
+                }
+            }
+            out.push((sum / n.max(1)) as u8);
+        }
+    }
+    out
+}
+
+/// A look as text (for the recording's file), and back. Pure.
+pub fn look_hex(look: &[u8]) -> String {
+    look.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+pub fn look_from_hex(s: &str) -> Vec<u8> {
+    if s.len() != LOOK_W * LOOK_H * 2 {
+        return Vec::new();
+    }
+    (0..s.len()).step_by(2).map_while(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
+}
+
+/// How far apart two looks are: the mean difference of their cells.
+fn apart(a: &[u8], b: &[u8]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| f32::from(x.abs_diff(*y))).sum::<f32>() / a.len().max(1) as f32
 }
 
 /// A picture shrunk to grey cells, to tell whether it changed.
@@ -377,18 +430,39 @@ pub fn file_name(n: usize, t_ms: u64) -> String {
 }
 
 /// The frames for a model that takes at most `budget` pictures: all of
-/// them if they fit, else spread evenly, the first and the last always.
+/// them if they fit, else the first and the last and then, one at a time,
+/// the frame least like any picked so far (by [`look`]); frames as alike
+/// (within a grey level) go to the one furthest in time from those picked.
+/// Frames without a look (an older recording's): spread evenly. In order.
 pub fn pick_for_model(kept: &[Kept], budget: usize) -> Vec<Kept> {
     if kept.len() <= budget {
         return kept.to_vec();
     }
+    let last = kept.len() - 1;
     match budget {
         0 => Vec::new(),
-        1 => vec![kept[kept.len() - 1].clone()],
-        _ => {
-            let last = kept.len() - 1;
+        1 => vec![kept[last].clone()],
+        _ if kept.iter().any(|k| k.look.len() != LOOK_W * LOOK_H) => {
             let mut picked: Vec<usize> = (0..budget).map(|i| i * last / (budget - 1)).collect();
             picked.dedup();
+            picked.into_iter().map(|i| kept[i].clone()).collect()
+        }
+        _ => {
+            let mut picked = vec![0, last];
+            // Each frame's distance to the nearest picked, in look and in time.
+            let mut near: Vec<f32> = kept.iter().map(|k| apart(&k.look, &kept[0].look).min(apart(&k.look, &kept[last].look))).collect();
+            let gap = |i: usize, picked: &[usize]| picked.iter().map(|&p| kept[i].t_ms.abs_diff(kept[p].t_ms)).min().unwrap_or(0);
+            while picked.len() < budget {
+                let next = (0..kept.len())
+                    .filter(|i| !picked.contains(i))
+                    .max_by_key(|&i| (near[i].round() as u32, gap(i, &picked)))
+                    .unwrap_or(0);
+                picked.push(next);
+                for (i, n) in near.iter_mut().enumerate() {
+                    *n = n.min(apart(&kept[i].look, &kept[next].look));
+                }
+            }
+            picked.sort_unstable();
             picked.into_iter().map(|i| kept[i].clone()).collect()
         }
     }
@@ -553,10 +627,37 @@ mod tests {
     }
 
     #[test]
+    fn a_model_gets_the_frames_that_differ_most() {
+        // A tour: Talents, Talents, Talents, Best in slot, Talents, Instances, Instances, Talents
+        // (each page its own look; a frame of a page again its look again, a grey level off).
+        let page = |p: u8, jitter: u8| vec![p * 40 + jitter; LOOK_W * LOOK_H];
+        let tour = [(0, 0), (0, 1), (0, 0), (2, 0), (0, 1), (4, 0), (4, 1), (0, 0)];
+        let kept: Vec<Kept> = tour.iter().enumerate().map(|(i, &(p, j))| Kept { t_ms: i as u64 * 1000, file: format!("{i}"), look: page(p, j), ..Default::default() }).collect();
+        let pages = |picked: Vec<Kept>| picked.iter().map(|k| k.look[0] / 40).collect::<Vec<u8>>();
+        // The first and the last (both Talents), then the page least like them: Instances.
+        assert_eq!(pages(pick_for_model(&kept, 3)), vec![0, 4, 0]);
+        // …and Best in slot: every page, no Talents twice more.
+        assert_eq!(pages(pick_for_model(&kept, 4)), vec![0, 2, 4, 0]);
+        // All alike: spread in time.
+        let alike: Vec<Kept> = (0..9).map(|i| Kept { t_ms: i * 1000, file: format!("{i}"), look: page(1, 0), ..Default::default() }).collect();
+        let spread: Vec<u64> = pick_for_model(&alike, 3).iter().map(|k| k.t_ms).collect();
+        assert_eq!(spread, vec![0, 4000, 8000]);
+        // A look kept as text and read back.
+        let l = page(3, 2);
+        assert_eq!(look_from_hex(&look_hex(&l)), l);
+        assert!(look_from_hex("zz").is_empty());
+        // A picture's look: its cells' grey.
+        let rgba: Vec<u8> = (0..32 * 18).flat_map(|i| if i % 32 < 16 { [255, 255, 255, 255] } else { [0, 0, 0, 255] }).collect();
+        let l = look(&rgba, 32, 18);
+        assert_eq!(l.len(), LOOK_W * LOOK_H);
+        assert_eq!((l[0], l[LOOK_W - 1]), (255, 0));
+    }
+
+    #[test]
     fn the_index_names_every_frame_and_the_video() {
         let kept = vec![
             Kept { t_ms: 0, file: "frames/0001-0m00.0s.png".into(), width: 1, height: 1, ..Default::default() },
-            Kept { t_ms: 3_500, file: "frames/0002-0m03.5s.png".into(), width: 1, height: 1, mark: "burst".into() },
+            Kept { t_ms: 3_500, file: "frames/0002-0m03.5s.png".into(), width: 1, height: 1, mark: "burst".into(), ..Default::default() },
         ];
         let text = index_text(&kept, 7_000, "recording.mp4");
         assert!(text.starts_with("Screen recording, 0:07.0 long: 2 frames kept"));

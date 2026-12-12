@@ -1,9 +1,11 @@
-//! `yap.exe record-dump --out <folder> [--seconds N] [--monitor]` (debug
+//! `yap.exe record-dump --out <folder> [--seconds N] [--monitor] [--tone]` (debug
 //! builds): the recorder checked on this PC without recording anything of
 //! yours. A test window of its own (a page that turns every 0.7 s, with a
 //! counter) is recorded — as a window, or with `--monitor` as a box on its
 //! monitor — into `<folder>/recording.mp4`, with the frames a model would
-//! see as PNGs beside it, and a JSON summary printed. Nothing of Yap starts.
+//! see as PNGs beside it, and a JSON summary printed. `--tone`: the video's
+//! sound path too, a 440 Hz tone that starts 0.5 s in, in 0.1 s pieces as a
+//! microphone's come (no microphone opened). Nothing of Yap starts.
 
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -20,20 +22,22 @@ pub fn main(args: Vec<String>) -> i32 {
     let mut out: Option<PathBuf> = None;
     let mut seconds = 4u64;
     let mut monitor = false;
+    let mut tone = false;
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--out" => out = it.next().map(PathBuf::from),
             "--seconds" => seconds = it.next().and_then(|s| s.parse().ok()).unwrap_or(4),
             "--monitor" => monitor = true,
+            "--tone" => tone = true,
             _ => {}
         }
     }
     let Some(out) = out else {
-        eprintln!("usage: yap.exe record-dump --out <folder> [--seconds N] [--monitor]");
+        eprintln!("usage: yap.exe record-dump --out <folder> [--seconds N] [--monitor] [--tone]");
         return 2;
     };
-    match run(&out, seconds, monitor) {
+    match run(&out, seconds, monitor, tone) {
         Ok(v) => {
             println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             0
@@ -46,7 +50,7 @@ pub fn main(args: Vec<String>) -> i32 {
 }
 
 #[cfg(windows)]
-fn run(out: &std::path::Path, seconds: u64, monitor: bool) -> Result<serde_json::Value, String> {
+fn run(out: &std::path::Path, seconds: u64, monitor: bool, tone: bool) -> Result<serde_json::Value, String> {
     unsafe {
         let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
@@ -77,8 +81,15 @@ fn run(out: &std::path::Path, seconds: u64, monitor: bool) -> Result<serde_json:
     let video = out.join("recording.mp4");
     let (tx, rx) = mpsc::channel();
     let t = Instant::now();
-    let running = capture::start(target, video.clone(), Duration::from_secs(seconds + 30), tx, std::sync::Arc::new(capture::Pace::default()));
+    let (sound_in, sound_out) = super::encode::sound();
+    let running = capture::start(target, video.clone(), Duration::from_secs(seconds + 30), tx, std::sync::Arc::new(capture::Pace::default()), tone.then_some(sound_out));
     let start_ms = t.elapsed().as_millis() as u64;
+    let tone_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let tone_thread = tone.then(|| {
+        let stop = std::sync::Arc::clone(&tone_stop);
+        let t0 = Instant::now();
+        std::thread::spawn(move || tone_feed(sound_in, t0, &stop))
+    });
     let running = match running {
         Ok(r) => r,
         Err(e) => {
@@ -87,6 +98,8 @@ fn run(out: &std::path::Path, seconds: u64, monitor: bool) -> Result<serde_json:
         }
     };
     std::thread::sleep(Duration::from_secs(seconds));
+    tone_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    let tone_sent = tone_thread.and_then(|t| t.join().ok()).unwrap_or(0);
     let t = Instant::now();
     let finished = running.stop();
     let stop_ms = t.elapsed().as_millis() as u64;
@@ -121,11 +134,33 @@ fn run(out: &std::path::Path, seconds: u64, monitor: bool) -> Result<serde_json:
         "samplesOffered": offered,
         "framesKept": kept.iter().map(|k| format!("{}  {}", frames::stamp(k.t_ms), k.file)).collect::<Vec<_>>(),
         "pages": seconds * 1000 / u64::from(PAGE_MS),
+        "toneSamples": tone_sent,
     }))
 }
 
+/// `--tone`: 440 Hz from 0.5 s in, a piece each 100 ms, kept to the clock as
+/// the microphone's sound is (`encode::lead_in`); the samples sent.
+#[cfg(windows)]
+fn tone_feed(mut sound: super::encode::SoundIn, t0: Instant, stop: &std::sync::atomic::AtomicBool) -> usize {
+    use super::encode::{lead_in, to_i16, SOUND_RATE};
+    let rate = SOUND_RATE as usize;
+    std::thread::sleep(Duration::from_millis(500));
+    let mut made = 0usize;
+    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(100));
+        let piece: Vec<f32> = (0..rate / 10).map(|i| 0.3 * (std::f32::consts::TAU * 440.0 * (made + i) as f32 / rate as f32).sin()).collect();
+        made += piece.len();
+        let elapsed = t0.elapsed().as_millis() as usize * rate / 1000;
+        let quiet = lead_in(sound.sent(), piece.len(), elapsed);
+        let mut out = vec![0i16; quiet];
+        out.extend(to_i16(&piece));
+        sound.send(out);
+    }
+    sound.sent()
+}
+
 #[cfg(not(windows))]
-fn run(_out: &std::path::Path, _seconds: u64, _monitor: bool) -> Result<serde_json::Value, String> {
+fn run(_out: &std::path::Path, _seconds: u64, _monitor: bool, _tone: bool) -> Result<serde_json::Value, String> {
     Err("Windows only".into())
 }
 

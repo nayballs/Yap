@@ -30,7 +30,6 @@
   import { menuKey, openContextMenu } from '../../ui/contextMenu.svelte.js';
   import { removedLine, sizeLine, imageItems, splitScreenText, sentPlaced, shown } from './chatImages.js';
   import { groupShots, videoSrc, clock as recClock, lengthOf, saidOf } from './recordings.svelte.js';
-  import SaidCard from './SaidCard.svelte';
   import { splitElements } from '../../core/selectedElements.js';
   import { copyText } from '../../core/itemMenus.js';
   import ElementChip from './ElementChip.svelte';
@@ -147,6 +146,13 @@
   // screenshot: the bubble (under its screenshots, as the Claude app has it).
   const hasText = $derived(m.role === 'user' && (!shotList.length || !!(said.question || m.quote?.text || said.screenText || m.voice)));
   /** The picture of picked element `i`: its own id while new, else the question's element pictures in order. */
+  /** A moment of what was said, clicked: its recording plays from there. */
+  function playFrom(e, id, tMs) {
+    const video = [...(e.currentTarget.closest('.cbubble')?.querySelectorAll('video[data-rec]') ?? [])].find((v) => v.dataset.rec === id);
+    if (!video) return;
+    video.currentTime = tMs / 1000;
+    video.play?.()?.catch?.(() => {});
+  }
   function picOf(el, i) {
     if (el.image) return el.image;
     const withPic = chips.slice(0, i + 1).filter((c) => c.picture || c.image).length;
@@ -280,14 +286,10 @@
               <figure class="recording" data-testid="chat-recording">
                 <div class="shotframe recframe" style:width="{p.frame.w}px" style:aspect-ratio="{p.frame.w} / {p.frame.h}">
                   <!-- svelte-ignore a11y_media_has_caption -->
-                  <video src={videoSrc(item.id)} poster={p.src} controls preload="metadata" playsinline data-testid="chat-recording-video"></video>
+                  <video src={videoSrc(item.id)} poster={p.src} controls preload="metadata" playsinline data-rec={item.id} data-testid="chat-recording-video"></video>
                 </div>
                 <figcaption class="reccap">Screen recording · {recClock(lengthOf(item.id, item.frames))} · {live.length} {live.length === 1 ? 'frame' : 'frames'}</figcaption>
               </figure>
-              {#if saidOf(item.id).length}
-                <!-- What was said while recording (recording/voice.rs): a card beside it, every line with its moment on a click. -->
-                <SaidCard said={saidOf(item.id)} width={168} height={96} length={lengthOf(item.id, item.frames)} />
-              {/if}
             {/if}
           {:else}
           {@const img = item.img}
@@ -322,6 +324,18 @@
           {/if}
         {/each}
       </div>
+      {#each shotItems.filter((i) => i.kind === 'recording' && saidOf(i.id).length) as item (item.id)}
+        <!-- What was said while recording (recording/voice.rs), as a written message under it (12 Dec 2026, the
+             maintainer: "the card to look exactly like a written message does, but perhaps time stamps"): a line
+             each, its moment first; a click on the moment plays the recording from there. -->
+        <div class="utext" data-testid="chat-recording-said">
+          {#each saidOf(item.id) as s, i (i)}
+            <p class="cbody saidline">
+              <button type="button" class="saidat" title={`Play from ${recClock(s.tMs)}`} data-testid="chat-recording-said-at" onclick={(e) => playFrom(e, item.id, s.tMs)}>{recClock(s.tMs)}</button><span class="saidtext">{s.text}</span>
+            </p>
+          {/each}
+        </div>
+      {/each}
     {/if}
     {#if chips.length}
       <!-- The elements picked on a page with it: a chip each, its card on hover (ElementChip). -->
@@ -1010,6 +1024,31 @@
   .saidtext {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  /* What was said while recording: a line each, its moment first (a click plays from there). */
+  .saidline {
+    display: flex;
+    gap: 10px;
+  }
+  .saidline + .saidline {
+    margin-top: 2px;
+  }
+  .saidat {
+    flex: 0 0 auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--yap-primary);
+    font: inherit;
+    font-size: 0.9em;
+    font-variant-numeric: tabular-nums;
+    text-decoration: underline;
+    text-decoration-color: var(--yap-primary-line);
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .saidat:hover {
+    text-decoration-color: currentColor;
   }
   .viavoice {
     display: inline-flex;

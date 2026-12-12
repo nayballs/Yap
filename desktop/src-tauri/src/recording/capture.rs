@@ -144,16 +144,17 @@ impl Drop for Running {
 }
 
 /// Start recording `target` into `video` for at most `limit`; every
-/// [`frames::SAMPLE_MS`] a picture goes to `samples`. Returns once the
-/// capture has started (or couldn't).
+/// [`frames::SAMPLE_MS`] a picture goes to `samples`; with `sound`, the
+/// video has it too (`encode.rs`). Returns once the capture has started (or
+/// couldn't).
 #[cfg(windows)]
-pub fn start(target: Target, video: PathBuf, limit: Duration, samples: mpsc::Sender<Sample>, pace: Arc<Pace>) -> Result<Running, String> {
+pub fn start(target: Target, video: PathBuf, limit: Duration, samples: mpsc::Sender<Sample>, pace: Arc<Pace>, sound: Option<super::encode::SoundOut>) -> Result<Running, String> {
     let stop = Arc::new(AtomicBool::new(false));
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
     let flag = Arc::clone(&stop);
     let done = std::thread::Builder::new()
         .name("record-capture".into())
-        .spawn(move || win::run(target, video, limit, samples, flag, ready_tx, pace))
+        .spawn(move || win::run(target, video, limit, samples, flag, ready_tx, pace, sound))
         .map_err(|e| e.to_string())?;
     match ready_rx.recv_timeout(Duration::from_secs(10)) {
         Ok(Ok(())) => Ok(Running { stop, done: Some(done) }),
@@ -166,7 +167,7 @@ pub fn start(target: Target, video: PathBuf, limit: Duration, samples: mpsc::Sen
 }
 
 #[cfg(not(windows))]
-pub fn start(_target: Target, _video: PathBuf, _limit: Duration, _samples: mpsc::Sender<Sample>, _pace: Arc<Pace>) -> Result<Running, String> {
+pub fn start(_target: Target, _video: PathBuf, _limit: Duration, _samples: mpsc::Sender<Sample>, _pace: Arc<Pace>, _sound: Option<super::encode::SoundOut>) -> Result<Running, String> {
     Err("Recording the screen needs Windows for now".into())
 }
 
@@ -440,6 +441,7 @@ float4 ps(V i) : SV_Target {
         unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) }.ok().map(|_| (p.x, p.y))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn run(
         target: Target,
         video: PathBuf,
@@ -448,6 +450,7 @@ float4 ps(V i) : SV_Target {
         stop: Arc<AtomicBool>,
         ready: mpsc::Sender<Result<(), String>>,
         pace: Arc<Pace>,
+        sound: Option<super::super::encode::SoundOut>,
     ) -> Result<Finished, String> {
         unsafe {
             let _ = RoInitialize(RO_INIT_MULTITHREADED);
@@ -483,7 +486,8 @@ float4 ps(V i) : SV_Target {
             Target::Window { .. } => (pool_size.Width.max(2) as u32, pool_size.Height.max(2) as u32),
         };
         let (vw, vh) = video_size(crop_w, crop_h);
-        let encoder = match super::super::encode::Encoder::start(&video, vw, vh) {
+        let with_sound = sound.is_some();
+        let encoder = match super::super::encode::Encoder::start(&video, vw, vh, sound) {
             Ok(e) => e,
             Err(e) => {
                 let _ = ready.send(Err(e.clone()));
@@ -509,7 +513,7 @@ float4 ps(V i) : SV_Target {
             return Err(msg);
         }
         let _ = ready.send(Ok(()));
-        tracing::info!(width = vw, height = vh, hdr, window = matches!(target, Target::Window { .. }), "recording: started");
+        tracing::info!(width = vw, height = vh, hdr, sound = with_sound, window = matches!(target, Target::Window { .. }), "recording: started");
 
         let started = Instant::now();
         let mut first: Option<i64> = None;
