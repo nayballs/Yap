@@ -84,7 +84,11 @@ async function record(yap) {
 }
 
 async function waitingFrames(yap) {
-  return ((await yap.invoke('chat_waiting_get'))?.images ?? []).filter((i) => i.video);
+  return ((await yap.invoke('chat_waiting_get'))?.images ?? []).filter((i) => i.video && i.source === 'recording');
+}
+
+async function waitingSheets(yap) {
+  return ((await yap.invoke('chat_waiting_get'))?.images ?? []).filter((i) => i.source === 'recording-sheet');
 }
 
 test('the shortcut chooses what, letting go records, stopping puts one recording in the box', async ({ yap, main, shot }) => {
@@ -166,7 +170,7 @@ test('sent: the model gets its frames and a line saying what they are, and the t
   // The question keeps every frame, naming its recording.
   const id = frames[0].video;
   await expectStore(yap, 'chats.json', (s) =>
-    s.conversations.some((c) => c.messages.some((m) => m.images?.length === frames.length && m.images.every((i) => i.video === id)))
+    s.conversations.some((c) => c.messages.some((m) => m.images?.filter((i) => i.source === 'recording').length === frames.length && m.images.every((i) => i.video === id)))
   );
   // The thread plays it: its first frame the poster, its length and frames under it.
   const card = main.getByTestId('chat-recording').last();
@@ -303,4 +307,39 @@ test('the assistant\'s shortcut while recording stops it and asks about it: the 
   const bubble = main.locator('.cbubble.user', { hasText: 'Why does the bag fade in late?' });
   await expect(bubble.getByTestId('chat-recording')).toBeVisible();
   await expect(main.locator('.cbubble.assistant').last()).toContainText('Its animation waits for the window.');
+});
+
+test('clicks are listed and ringed, every frame is on a contact sheet, and what was recorded is said', async ({ yap, main, fakeLlm }) => {
+  await yap.invoke('chat_waiting_clear');
+  await choose(yap);
+  await record(yap);
+  await main.waitForTimeout(1_100);
+  // A click in the box (it's 100, 80 to 740, 440 on the first fake monitor): heard, looked at just after.
+  await yap.invoke('e2e_recording_click', { x: 300, y: 200 });
+  await main.waitForTimeout(1_600);
+  await yap.invoke('record_stop');
+  await expect(main.getByTestId('chat-recording-tile')).toHaveCount(1);
+  const frames = await waitingFrames(yap);
+  const sheets = await waitingSheets(yap);
+  expect(sheets).toHaveLength(1);
+  const id = frames[0].video;
+  const meta = JSON.parse(fs.readFileSync(path.join(yap.dataDir, 'chat-videos', `${id}.json`), 'utf8'));
+  expect(meta.clicks).toHaveLength(1);
+  expect(meta.clicks[0]).toMatchObject({ button: 'left' });
+  expect(meta.frames.some((f) => f.mark === 'click')).toBe(true);
+  expect(meta.sheets).toHaveLength(1);
+  expect(meta.captured).toMatchObject({ boxW: 640, boxH: 360, screenW: 1280, screenH: 720 });
+  // The tile counts frames, never the sheet.
+  const before = fakeLlm.requests.length;
+  fakeLlm.scriptChat([{ content: 'You clicked the bag.' }]);
+  await box(main).fill('What did I click?');
+  await box(main).press('Enter');
+  await expect(main.locator('.cbubble.assistant').last()).toContainText('You clicked the bag.');
+  const asked = fakeLlm.requests.slice(before).find((r) => r.images?.length);
+  const words = JSON.stringify(asked.messages);
+  expect(words).toContain('Recorded a 640 × 360 box at (100, 80) of a 1280 × 720 screen');
+  expect(words).toContain('The user clicked (frame pixels; the frame just after each is ringed):');
+  // Few enough frames to send them all: no sheet among the pictures.
+  expect(asked.images).toHaveLength(frames.length);
+  await expect(main.getByTestId('chat-recording').last()).toContainText(`${frames.length} frames`);
 });

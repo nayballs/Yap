@@ -521,30 +521,46 @@ fn shots_for(conversation: Option<u64>, ids: &[String]) -> Shots {
     if ids.is_empty() {
         return Shots::default();
     }
-    // A screen recording's frames (recording.rs): a few as pictures, spread
-    // over it, every one a file, and the video's own file named.
+    // A screen recording (recording.rs): a few contact sheets and frames as
+    // pictures, every frame and sheet a file, the video's own file named.
     let (plain, recordings) = crate::recording::split(ids);
     let mut wanted = plain.clone();
     // (Shared between the message's recordings.)
     let each = (crate::recording::CODE_PICTURES / recordings.len().max(1)).max(1);
-    for (_, frames) in &recordings {
-        wanted.extend(crate::recording::frames::pick_for_model(frames, each).into_iter().map(|k| k.file));
+    for rec in &recordings {
+        let (sheets, frames) = crate::recording::pictures_for(rec, each);
+        wanted.extend(sheets);
+        wanted.extend(frames.into_iter().map(|k| k.file));
     }
     let (made, lost) = shots_of(&wanted);
     let sent: Vec<String> = made.iter().map(|(id, _)| id.clone()).filter(|id| plain.contains(id)).collect();
     let files = super::shots::files(conversation, &sent);
     let mut lines: Vec<String> = super::shots::paths_line(&files, files.len() == sent.len()).into_iter().collect();
-    for (rec, frames) in &recordings {
-        let ids: Vec<String> = frames.iter().map(|k| k.file.clone()).collect();
+    for rec in &recordings {
+        let ids: Vec<String> = rec.frames.iter().map(|k| k.file.clone()).collect();
         let paths = super::shots::files(conversation, &ids);
-        // (Each file beside its moment, in order; one a copy couldn't be made of left out.)
-        let timed: Vec<(std::path::PathBuf, u64)> = paths.into_iter().zip(frames.iter().map(|k| k.t_ms)).collect();
-        let pictured = made.iter().filter(|(id, _)| ids.contains(id)).count();
-        let meta = crate::recording::meta(rec);
-        let duration = meta.as_ref().map(|m| m.duration_ms).unwrap_or_else(|| frames.last().map(|k| k.t_ms).unwrap_or(0));
-        let video = crate::recording::video_path(rec).filter(|p| p.exists());
-        let said = meta.map(|m| m.said).unwrap_or_default();
-        lines.push(crate::recording::code_line(duration, video.as_deref(), &timed, pictured, &said));
+        // (Each file beside its moment and mark, in order; one a copy couldn't be made of left out.)
+        let as_files: Vec<crate::recording::frames::Kept> = paths
+            .into_iter()
+            .zip(rec.frames.iter())
+            .map(|(p, k)| crate::recording::frames::Kept { t_ms: k.t_ms, file: p.display().to_string(), mark: k.mark.clone(), ..Default::default() })
+            .collect();
+        let sheet_files = super::shots::files(conversation, &rec.sheets);
+        let pictured = made.iter().filter(|(id, _)| ids.contains(id) || rec.sheets.contains(id)).count();
+        let meta = crate::recording::meta(&rec.id);
+        let duration = meta.as_ref().map(|m| m.duration_ms).unwrap_or_else(|| rec.frames.last().map(|k| k.t_ms).unwrap_or(0));
+        let video = crate::recording::video_path(&rec.id).filter(|p| p.exists());
+        let (said, clicks, captured) = meta.map(|m| (m.said, m.clicks, m.captured)).unwrap_or_default();
+        lines.push(crate::recording::code_line(&crate::recording::CodeView {
+            duration_ms: duration,
+            video: video.as_deref(),
+            frames: &as_files,
+            sheets: &sheet_files,
+            pictured,
+            said: &said,
+            clicks: &clicks,
+            captured: captured.as_ref(),
+        }));
     }
     let line = (!lines.is_empty()).then(|| lines.join("\n\n"));
     Shots { pictures: made.into_iter().map(|(_, i)| i).collect(), lost, files: line }

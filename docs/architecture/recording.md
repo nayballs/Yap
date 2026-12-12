@@ -164,6 +164,48 @@ frame by its file or the video with a tool such as ffmpeg.
 - **Delete all recordings**: every recording, its frames too and the box's;
   Delete all chat screenshots deletes them as well.
 
+## Sharper frames, bursts, the pointer, clicks, contact sheets (12 Dec 2026)
+
+From Claude's own notes after reading the maintainer's WoW recordings ("the
+bug was an animation of about a third of a second", "ten kept frames in a row
+were the same screen with only the cursor somewhere else", "'picked' reads
+'p cked'"):
+
+- **Full-size frames**: a frame is the video's own size (`frames::MAX_EDGE`
+  1920, the box's pixels for any box up to that), never shrunk to 1280 any more;
+  a request's copies are fitted to the provider as ever. The video at a fifth of
+  a bit a pixel a frame, 3–20 Mbit/s (`encode::bitrate`), so small text's
+  one-pixel strokes survive it.
+- **What was recorded** (`Meta::captured`, `captured_line`): "Recorded a 1506 ×
+  1078 box at (120, 80) of a 2560 × 1440 screen, Windows scaling 125%; frames at
+  full size; positions are frame pixels." — in a model's note and a Code chat's
+  index.
+- **Bursts** (`capture::Pace`): a change kept starts a burst — a look every
+  `BURST_MS` (100 ms) until `BURST_FOR_MS` (1 s) after the last change — so a
+  quick animation is caught; those frames are marked "burst" (`FrameRef::mark`;
+  in the index "in a burst: it was changing fast", orange on a contact sheet).
+- **The pointer alone is no change** (`Keeper::offer_at`, `cells_round`): the
+  signature's cells within `CURSOR_BOX` (48 px) of the pointer, in this frame and
+  the last one kept, are left out of the comparison; the pointer's place comes
+  with each sample (`GetCursorPos`, `capture::to_frame`).
+- **Clicks** (`recording/clicks.rs`): the person's own left/right/middle presses
+  (the mouse hook, as computer use's take-over hears them; never a key) while a
+  recording runs, each looked at `AFTER_CLICK_MS` (150 ms) after — kept even if
+  nothing changed, with a ring where it was (`frames::ring`), marked "click" — and
+  listed in frame pixels on the frames' clock (`Meta::clicks`): "0:04.1 left click
+  at (812, 633)".
+- **Contact sheets** (`frames::sheet`, `recording::sheets_of`): every frame kept,
+  16 to a sheet in 4 columns of 400 px tiles, each labelled with its moment by a
+  small digit font, saved as chat screenshots (source "recording-sheet", naming
+  the recording; `Meta::sheets`), waiting and kept with the question. A recording
+  with more frames than its share of a request's pictures sends a few sheets first
+  and frames spread over it for the rest (`pictures_for`); a Code chat gets every
+  sheet as a file too. The page keeps them out of the frame count (`groupShots`'s
+  `sheets`).
+- Recognising a recording's screenshots: `recording::part_of` (`Part::Frame {
+  rec, t_ms, mark }` / `Part::Sheet { rec }`), `split` → `Rec { frames, sheets }`;
+  `snip::images::stored` puts the source back on either.
+
 ## What you say while recording (`recording/voice.rs`, 12 Dec 2026)
 
 The maintainer: "record my own voice … when I'm recording a video, and then

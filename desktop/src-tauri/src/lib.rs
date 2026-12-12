@@ -1011,6 +1011,8 @@ pub fn run() {
             #[cfg(debug_assertions)]
             recording::e2e_recording_said,
             #[cfg(debug_assertions)]
+            recording::e2e_recording_click,
+            #[cfg(debug_assertions)]
             shell::e2e::e2e_snip,
             #[cfg(debug_assertions)]
             computer::sim::e2e_computer_scene,

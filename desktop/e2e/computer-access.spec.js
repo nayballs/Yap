@@ -242,7 +242,7 @@ test('Claude records an allowed app\'s window: its stills and the video back wit
   // Kept with the question as a recording: the thread plays it.
   await expect(main.getByTestId('chat-recording').last()).toBeVisible();
   await expectStore(yap, 'chats.json', (s) =>
-    s.conversations.some((c) => c.messages.some((m) => m.role === 'user' && m.text === 'Watch the welcome flow in Notepad.' && m.images?.filter((i) => i.video).length === done.data.frames))
+    s.conversations.some((c) => c.messages.some((m) => m.role === 'user' && m.text === 'Watch the welcome flow in Notepad.' && m.images?.filter((i) => i.video && i.source === 'recording').length === done.data.frames))
   );
   await shot(main, '03-claude-recorded-a-window');
 });

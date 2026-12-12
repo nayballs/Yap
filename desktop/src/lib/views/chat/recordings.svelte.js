@@ -9,8 +9,8 @@ export const videoSrc = (id) => convertFileSrc(`video/${id}`, 'yapsnip');
 
 /**
  * Screenshots in the order they came, a recording's frames as one item:
- * `{ kind: 'shot', id, img }` or `{ kind: 'recording', id, frames, poster }`
- * (its frames by their moment, the first its poster). Pure.
+ * `{ kind: 'shot', id, img }` or `{ kind: 'recording', id, frames, sheets, poster }`
+ * (its frames by their moment, the first its poster; its contact sheets apart). Pure.
  */
 export function groupShots(list) {
   const out = [];
@@ -19,18 +19,19 @@ export function groupShots(list) {
     if (img?.video) {
       let g = byRec.get(img.video);
       if (!g) {
-        g = { kind: 'recording', id: img.video, frames: [], poster: null };
+        g = { kind: 'recording', id: img.video, frames: [], sheets: [], poster: null };
         byRec.set(img.video, g);
         out.push(g);
       }
-      g.frames.push(img);
+      if (img.source === 'recording-sheet') g.sheets.push(img);
+      else g.frames.push(img);
     } else if (img) {
       out.push({ kind: 'shot', id: img.id, img });
     }
   }
   for (const g of byRec.values()) {
     g.frames.sort((a, b) => (a.atMs ?? 0) - (b.atMs ?? 0));
-    g.poster = g.frames[0];
+    g.poster = g.frames[0] ?? g.sheets[0];
   }
   return out;
 }

@@ -452,7 +452,7 @@
 
   /** A recording's ✕ in the box: every frame of it goes. */
   function removeRecording(item) {
-    for (const f of item.frames) removeShot(f.id);
+    for (const f of [...item.frames, ...item.sheets]) removeShot(f.id);
   }
 
   async function toggleVoiceReplies() {

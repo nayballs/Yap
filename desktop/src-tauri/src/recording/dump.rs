@@ -60,6 +60,8 @@ fn run(out: &std::path::Path, seconds: u64, monitor: bool) -> Result<serde_json:
             .ok_or("the test window isn't on a monitor")?;
         Target::Monitor {
             handle: m.handle,
+            origin_x: m.x,
+            origin_y: m.y,
             x: (rect.0 - m.x) as u32,
             y: (rect.1 - m.y) as u32,
             width: rect.2 as u32,
@@ -75,7 +77,7 @@ fn run(out: &std::path::Path, seconds: u64, monitor: bool) -> Result<serde_json:
     let video = out.join("recording.mp4");
     let (tx, rx) = mpsc::channel();
     let t = Instant::now();
-    let running = capture::start(target, video.clone(), Duration::from_secs(seconds + 30), tx);
+    let running = capture::start(target, video.clone(), Duration::from_secs(seconds + 30), tx, std::sync::Arc::new(capture::Pace::default()));
     let start_ms = t.elapsed().as_millis() as u64;
     let running = match running {
         Ok(r) => r,
@@ -104,7 +106,7 @@ fn run(out: &std::path::Path, seconds: u64, monitor: bool) -> Result<serde_json:
         let name = frames::file_name(kept.len() + 1, s.t_ms);
         let png = crate::snip::images::encode_png(&rgba, kw, kh, true)?;
         std::fs::write(out.join(&name), png).map_err(|e| e.to_string())?;
-        kept.push(frames::Kept { t_ms: s.t_ms, file: name, width: kw, height: kh });
+        kept.push(frames::Kept { t_ms: s.t_ms, file: name, width: kw, height: kh, ..Default::default() });
     }
     let bytes = std::fs::metadata(&finished.video).map(|m| m.len()).unwrap_or(0);
     Ok(serde_json::json!({

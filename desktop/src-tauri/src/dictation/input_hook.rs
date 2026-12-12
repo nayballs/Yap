@@ -1887,6 +1887,8 @@ unsafe extern "system" fn low_level_mouse_proc(
         // button, the wheel or a real move takes over (computer/watch.rs).
         if hook_info.flags & 0x03 == 0 {
             crate::computer::watch::person_mouse(msg, hook_info.pt.x, hook_info.pt.y);
+            // …and a click while you record the screen (recording/clicks.rs).
+            crate::recording::clicks::person_mouse(msg, hook_info.pt.x, hook_info.pt.y);
         }
 
         let (is_press, button_id) = match msg {

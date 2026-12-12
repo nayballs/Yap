@@ -26,11 +26,12 @@ pub fn even(n: u32) -> u32 {
     (n & !1).max(2)
 }
 
-/// The bitrate for a `w` × `h` video: about a tenth of a bit a pixel a
-/// frame (screen content compresses well), 1.5 to 12 Mbit/s.
+/// The bitrate for a `w` × `h` video: a fifth of a bit a pixel a frame, 3
+/// to 20 Mbit/s — small text's one-pixel strokes kept (at a tenth they
+/// blurred away in the video, 12 Dec 2026).
 pub fn bitrate(w: u32, h: u32) -> u32 {
-    let bits = f64::from(w) * f64::from(h) * f64::from(FPS) * 0.1;
-    bits.clamp(1_500_000.0, 12_000_000.0) as u32
+    let bits = f64::from(w) * f64::from(h) * f64::from(FPS) * 0.2;
+    bits.clamp(3_000_000.0, 20_000_000.0) as u32
 }
 
 #[cfg(windows)]
@@ -210,8 +211,8 @@ mod tests {
         assert_eq!(even(1281), 1280);
         assert_eq!(even(720), 720);
         assert_eq!(even(1), 2);
-        assert_eq!(bitrate(1920, 1080), 6_220_800);
-        assert_eq!(bitrate(320, 200), 1_500_000);
-        assert_eq!(bitrate(3840, 2160), 12_000_000);
+        assert_eq!(bitrate(1920, 1080), 12_441_600);
+        assert_eq!(bitrate(320, 200), 3_000_000);
+        assert_eq!(bitrate(3840, 2160), 20_000_000);
     }
 }
