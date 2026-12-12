@@ -119,6 +119,10 @@ pub fn links_in(text: &str) -> Vec<String> {
 
 /// "bg3.wiki/wiki/Gale", for a chip.
 pub fn short_url(url: &str) -> String {
+    // A page from a file in a Code chat (`chat/pages/files.rs`): its file's name, never the token.
+    if let Some(name) = crate::chat::pages::files::shown_name(url) {
+        return tidy(&name, 48);
+    }
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     let rest = rest.trim_start_matches("www.").trim_end_matches('/');
     tidy(rest, 48)

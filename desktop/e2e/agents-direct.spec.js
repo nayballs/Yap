@@ -2774,6 +2774,7 @@ fetch('../beds-secret.txt').then(r => document.getElementById('up').textContent 
 </script>`
   );
   fs.writeFileSync(path.join(outside, 'page.html'), '<h1>Elsewhere</h1>');
+  await setConfig(yap, main, { webSearch: true });
   try {
     await script(
       yap,
@@ -2803,7 +2804,10 @@ fetch('../beds-secret.txt').then(r => document.getElementById('up').textContent 
     const of = (tool, i = 0) => dumps.filter((d) => d.tool === tool)[i];
     // Opened at an address of Yap's own, never a file: address.
     expect(of('browser_navigate').isError).toBe(false);
-    expect(text(of('browser_navigate'))).toMatch(/https:\/\/[0-9a-f]{32}\.files\.yap\.invalid\/index\.html/);
+    expect(text(of('browser_navigate'))).toContain('Brought up index.html beside the chat');
+    // At an address of Yap's own (its file's name on the chip, never the token).
+    const views = await yap.invoke('e2e_page_views');
+    expect(views.some((v) => /^https:\/\/[0-9a-f]{32}\.files\.yap\.invalid\/index\.html$/.test(String(v.url || '')))).toBe(true);
     // Its words, its picture and its folder's file; the file above its folder never.
     const read = text(of('browser_read'));
     expect(read).toContain('Three beds');

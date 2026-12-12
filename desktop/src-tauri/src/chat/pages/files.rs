@@ -163,12 +163,13 @@ pub fn serve(uri: &str) -> Option<Served> {
     }
 }
 
-/// **The name an address of Yap's shows** (its file's), for a chip. Pure.
+/// **The name an address of Yap's shows** (its file's: a folder's, its
+/// index), for a chip — never the token. Pure.
 pub fn shown_name(uri: &str) -> Option<String> {
     host_token(uri)?;
     let u = reqwest::Url::parse(uri.trim()).ok()?;
-    let last = u.path_segments()?.filter(|s| !s.is_empty()).next_back()?.to_string();
-    Some(percent_encoding::percent_decode_str(&last).decode_utf8_lossy().to_string())
+    let last = u.path_segments().and_then(|mut s| s.rfind(|p| !p.is_empty()).map(str::to_string));
+    Some(last.map_or_else(|| "index.html".to_string(), |l| percent_encoding::percent_decode_str(&l).decode_utf8_lossy().to_string()))
 }
 
 /// What Yap answers for one of its addresses.
@@ -334,6 +335,7 @@ mod tests {
         assert!(url.starts_with("https://") && url.ends_with(".files.yap.invalid/index.html"), "{url}");
         assert!(is_ours(&url));
         assert_eq!(shown_name(&url).as_deref(), Some("index.html"));
+        assert_eq!(crate::web::short_url(&url), "index.html");
         // Its file: address opens the same folder (the same token).
         let again = open(reqwest::Url::from_file_path(&page).unwrap().as_str(), &ws, &[], false).unwrap();
         assert_eq!(again, url);
