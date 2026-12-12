@@ -491,6 +491,8 @@ async fn run_for(slot: &Slot, turn: &Call, name: &str, args: &Value, wait: std::
             live: Some(Live { sink: sink_for, beside: None }),
             outside,
             search: Some("WebSearch"),
+            workspace: turn.ctx.workspace.as_deref().map(std::path::Path::new),
+            conversation: turn.ctx.conversation,
         };
         let run = pages::execute(&mut w, name, args, &ctx).await;
         let mut result = run.result;
@@ -508,6 +510,8 @@ async fn run_for(slot: &Slot, turn: &Call, name: &str, args: &Value, wait: std::
             live: Some(Live { sink: sink_for, beside: None }),
             outside,
             search: Some("WebSearch"),
+            workspace: turn.ctx.workspace.as_deref().map(std::path::Path::new),
+            conversation: turn.ctx.conversation,
         };
         let ws = turn.ctx.workspace.as_deref().map(std::path::Path::new);
         (pages::preview::execute(&mut w, name, args, &ctx, ws).await, Vec::new())
@@ -521,6 +525,8 @@ async fn run_for(slot: &Slot, turn: &Call, name: &str, args: &Value, wait: std::
             live: Some(Live { sink: sink_for, beside: None }),
             outside,
             search: Some("WebSearch"),
+            workspace: turn.ctx.workspace.as_deref().map(std::path::Path::new),
+            conversation: turn.ctx.conversation,
         };
         // (A Code chat's own session: save_to writes in its workspace and the folders it added.)
         let ws = turn.ctx.workspace.as_deref().map(std::path::Path::new);

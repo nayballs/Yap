@@ -131,6 +131,7 @@ function foreignFrames(r,max){var out=[],fs=qa('iframe,frame',r);for(var i=0;i<f
 pub mod act;
 pub mod backend;
 pub mod dev;
+pub mod files;
 pub mod find;
 pub mod pick;
 pub mod preview;
@@ -630,6 +631,12 @@ pub struct Ctx<'a> {
     /// this turn. A search engine's results are never read: this finds the
     /// pages to open.
     pub search: Option<&'a str>,
+    /// **A Code chat's own session's workspace** (`None`: a plain chat, an
+    /// evaluation): an HTML file on this PC opens beside the chat from it, or
+    /// a folder the chat added (`files.rs`).
+    pub workspace: Option<&'a std::path::Path>,
+    /// The conversation (its added folders: `agents/menu.rs`).
+    pub conversation: Option<u64>,
 }
 
 impl Ctx<'_> {
@@ -637,7 +644,7 @@ impl Ctx<'_> {
     /// from outside yet, Yap's web search.
     #[cfg(test)]
     pub fn quiet(gate: Gate, act: bool) -> Ctx<'static> {
-        Ctx { gate, act, provider: "anthropic", base_url: "https://api.anthropic.com/v1", live: None, outside: false, search: Some(WEB_SEARCH) }
+        Ctx { gate, act, provider: "anthropic", base_url: "https://api.anthropic.com/v1", live: None, outside: false, search: Some(WEB_SEARCH), workspace: None, conversation: None }
     }
 
     /// Outside content is in the turn: its web side's (a page, a search, a
@@ -795,8 +802,12 @@ pub fn checked(turn: &crate::web::Turn, args: &Value, doing: &str, ctx: &Ctx<'_>
             format!("Couldn't {doing} a page: no address"),
         ));
     }
-    // A file on this PC is never a page here: a picture goes beside the chat
-    // with show_picture (chat/pictures/local.rs).
+    // An HTML file in a Code chat (`files.rs`): its folder served beside the chat.
+    if let Some(page) = local_page(&url, ctx, doing) {
+        return page;
+    }
+    // Any other file on this PC is never a page here: a picture goes beside
+    // the chat with show_picture (chat/pictures/local.rs).
     if let Some(e) = crate::chat::pictures::local::not_a_page(&url) {
         return Err(failed(e, format!("Didn't {doing} {}: a file on this PC", crate::chat::pictures::local::chip_name(&url))));
     }
@@ -816,6 +827,25 @@ pub fn checked(turn: &crate::web::Turn, args: &Value, doing: &str, ctx: &Ctx<'_>
         return Ok(turn.stored(&url).unwrap_or(url));
     }
     written_or_refused(&url, turn, ctx, &format!("Didn't {doing} {shown}"))
+}
+
+/// **A page from a file on this PC** (`files.rs`): in a Code chat's own
+/// session, an HTML file by its path or `file:` address — its address beside
+/// the chat, or why not — and an address of Yap's for one already open.
+/// `None`: not one (a plain chat's file goes on to `not_a_page`'s refusal).
+/// Pure but for the file system.
+pub(crate) fn local_page(given: &str, ctx: &Ctx<'_>, doing: &str) -> Option<Result<String, Value>> {
+    let workspace = ctx.workspace?;
+    if files::is_ours(given) {
+        return Some(Ok(given.trim().to_string()));
+    }
+    if !files::names_a_page(given) {
+        return None;
+    }
+    let added = ctx.conversation.map(crate::agents::menu::folders_for_run).unwrap_or_default();
+    let bypass = ctx.live.is_some_and(|l| l.sink.unattended());
+    let name = crate::chat::pictures::local::chip_name(given);
+    Some(files::open(given, workspace, &added, bypass).map_err(|e| failed(e, format!("Didn't {doing} {name}"))))
 }
 
 /// [`written`] for a call, its refusal with the chip (`didnt`: "Didn't go
