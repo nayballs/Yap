@@ -413,7 +413,7 @@ fn a_code_chats_own_session_has_yaps_browser_acting_on_its_pages_and_the_screen_
     for name in ["look_at_screen", "browser_navigate", "browser_read", "browser_screenshot", "browser_tabs", "find_pictures", "show_picture", "share_files"] {
         assert!(listed.contains(&name.to_string()), "{name}: {listed:?}");
     }
-    for name in ["browser_click", "browser_type", "browser_key", "browser_hover", "browser_drag", "browser_form_input"] {
+    for name in ["browser_click", "browser_type", "browser_key", "browser_hover", "browser_drag", "browser_form_input", "browser_upload"] {
         assert!(listed.contains(&name.to_string()), "{name}: {listed:?}");
         assert!(h.allowed_tools().contains(&format!("mcp__yap__{name}")), "{name}: no prompt of Claude Code's (Yap's own card asks before what buys or sends)");
     }

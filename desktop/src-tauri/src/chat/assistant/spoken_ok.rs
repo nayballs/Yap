@@ -9,9 +9,9 @@
 //!
 //! - **A connector's tool** (act "connector"): "Use Notion to create page
 //!   “Launch notes”? Say yes, or press Allow." (`connector_ask.rs`).
-//! - **An action on a page** (act "press", "enter", "open", "type", "drag": a click
-//!   or an Enter that buys, books, sends, signs in…, words from nowhere the
-//!   person can see): "Press “Buy tickets” on rail.example.com? Say yes, or
+//! - **An action on a page** (act "press", "enter", "open", "type", "drag",
+//!   "upload": a click or an Enter that buys, books, sends, signs in…, words
+//!   from nowhere the person can see, files from this PC): "Press “Buy tickets” on rail.example.com? Say yes, or
 //!   press Allow." ([`page_line`], [`page_card`]).
 //! - **An agent after outside content** (act "agent", `chat/tools/agents.rs`):
 //!   "Send this to an agent in garden-planner, in Auto mode? Say yes, or
@@ -233,7 +233,7 @@ pub fn asking(card: &Card, meeting: bool) -> Option<Asking> {
             let spoken = !meeting;
             Some(Asking { line: crate::computer::access::spoken_line(a, spoken), bar: crate::computer::access::bar_card(card.id, a, spoken), spoken })
         }
-        "" | "press" | "enter" | "open" | "type" | "drag" => {
+        "" | "press" | "enter" | "open" | "type" | "drag" | "upload" => {
             let spoken = !meeting && !CLICK_ONLY.contains(&card.does.as_str());
             Some(Asking { line: page_line(card, spoken), bar: page_card(card, spoken), spoken })
         }
@@ -272,6 +272,7 @@ fn why_of(does: &str) -> &'static str {
         "agree" => "It agrees to terms for you.",
         "sign in" => "It signs in to the site.",
         "type" => "Those words aren\u{2019}t in what you said, nor on the page.",
+        "upload" => "It sends files from your PC to the site.",
         _ => "It may do something on the site for you.",
     }
 }
@@ -294,6 +295,8 @@ fn page_doing(c: &Card, quote: (&str, &str)) -> String {
             Some(t) => format!("Type {open}{t}{close} into {open}{label}{close}{on}"),
             None => format!("Type into {open}{label}{close}{on}"),
         },
+        // Files from this PC (`act/upload.rs`): their names, to the site.
+        "upload" => format!("Upload {open}{label}{close}{}", if c.site.trim().is_empty() { String::new() } else { format!(" to {}", c.site.trim()) }),
         _ => format!("Press {open}{label}{close}{on}"),
     }
 }

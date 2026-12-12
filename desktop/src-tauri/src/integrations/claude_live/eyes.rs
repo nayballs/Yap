@@ -19,7 +19,8 @@
 //!   `browser_batch`, and — a question asked in Chat, typed or out loud
 //!   ([`Eyes::act`]) — the acting ones: `browser_click` (a double, triple,
 //!   right or middle click too), `browser_type`, `browser_key`,
-//!   `browser_hover`, `browser_drag`, `browser_form_input`, each with its
+//!   `browser_hover`, `browser_drag`, `browser_form_input`, `browser_upload`
+//!   (files from this PC: `act/upload.rs`, always asked first), each with its
 //!   card when it would buy, pay, book, send, delete or sign in
 //!   (`act/confirm.rs`: the card in the plan turn's thread through the
 //!   turn's stream, the call waiting for the answer, its two minutes well
@@ -241,6 +242,7 @@ fn title(name: &str) -> &'static str {
         act::HOVER => "Point at the page",
         act::DRAG => "Drag on the page",
         act::FORM_INPUT => "Set a field on the page",
+        act::UPLOAD => "Upload files to the page",
         pages::dev::CONSOLE => "Read the page's console",
         pages::dev::NETWORK => "Read the page's network requests",
         pages::dev::JAVASCRIPT => "Run a script on the page",

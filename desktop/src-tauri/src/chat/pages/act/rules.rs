@@ -159,9 +159,6 @@ pub fn foreign_words(src: &str, sandboxed: bool) -> String {
 
 /// The most elements a read lists.
 pub const MAX_ELEMENTS: usize = 150;
-/// The most a field gets typed into it at once (characters): enough for a
-/// station, a date, a search; never a note's worth of the person's words.
-pub const MAX_TYPED: usize = 200;
 
 /// `s` as lower-case words, accents folded ("Réserver" → reserver): split at
 /// anything not a letter or a digit, and at a lower-to-upper change
@@ -603,6 +600,9 @@ pub fn element_lines(snap: &Snapshot) -> String {
         }
         if e.submit {
             line.push_str(" (submits the form)");
+        }
+        if e.kind == "file" {
+            line.push_str(" (a file field: browser_upload)");
         }
         if e.closed {
             line.push_str(&format!(" ({CLOSED})"));

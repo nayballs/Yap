@@ -638,7 +638,9 @@ workspace, word for word, and no model of Chat's is asked.
     app"): `browser_click` (a ref or a point; the element on top at its
     centre gets real pointer and mouse events, so a script's toggle laid
     over a heading opens), `browser_type`, `browser_key`, `browser_hover`,
-    `browser_drag` and `browser_form_input`, with the pages on and the
+    `browser_drag`, `browser_form_input` and `browser_upload` (files from
+    this PC to a page's file field, always asked first but in Bypass:
+    chat-and-assistant.md), with the pages on and the
     model one that may act (`act::can_act`), never a phone's turn
     (`runner::direct_eyes`). Every rule of Chat's holds (`act/rules.rs`:
     never a password, card, bank or code field, nor a sign-in form), and an
@@ -667,7 +669,8 @@ workspace, word for word, and no model of Chat's is asked.
     element or annotate"), and the session has the
     **developer's tools**: `browser_console`, `browser_network`,
     `browser_javascript` (asked first, but in Bypass; its own scope, a
-    promise awaited, `timeout_ms`, `offset`, `save_to` into the workspace:
+    promise awaited, `timeout_ms`, `offset`, `save_to` into the workspace,
+    none of the value back:
     chat-and-assistant.md) and `browser_view` (`pages/dev.rs`). Left out on purpose: none of Claude Code's browser
     tools; its dev servers (`preview_*`) are a coding app's, and Yap's
     panel opens public pages only.

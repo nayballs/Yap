@@ -35,8 +35,7 @@
 //!   or security-code field, or a card number, an IBAN or a card's code
 //!   whatever the field is called; clicks into such a field or a sign-in
 //!   form's (by ref or by point); fills in a sign-in form (the person signs
-//!   in themselves, in the panel); types more than [`rules::MAX_TYPED`]
-//!   characters at once; once anything from outside is in the turn, goes to
+//!   in themselves, in the panel); once anything from outside is in the turn, goes to
 //!   an address that isn't from this turn's results, the person, a site they
 //!   named, or a link on a page read this turn — and only ever to the address
 //!   as Yap holds it, never the model's copy (a fragment or `utm_…` added
@@ -49,7 +48,16 @@
 //!   box), a box ticked to agree, a link navigated to — and so does typing
 //!   words, after web content, that are neither in what the person said nor
 //!   on the page (`confirm.rs`: a card in the thread and the page tab's
-//!   strip, Allow once / Don't, two minutes).
+//!   strip, Allow once / Don't, two minutes; the words shown whole).
+//!   **No limit on how much is typed** (12 Dec 2026: 200 characters at most
+//!   until then, and a Code chat's Claude setting up a Discord server for the
+//!   maintainer was refused a 230-character description): what guarded it —
+//!   the person's words carried out — is the check on words from nowhere,
+//!   whatever their length.
+//! - **Files from this PC** (`browser_upload`, 12 Dec 2026, [`upload`]): a
+//!   page's file field given files — a Code chat's workspace or added folders,
+//!   a file the person named, in Bypass any of theirs; never Windows' or Yap's
+//!   own, apps' data, hidden files or keys — always asked first outside Bypass.
 //! - Only in Yap's own panel pages (`view.rs`: their own profile, no Yap
 //!   IPC), never the person's browser. While it acts, the tab says "Yap is
 //!   using this page" with Stop (`stream::Event::Acting`), the page's
@@ -61,6 +69,7 @@
 pub mod confirm;
 pub mod rules;
 pub mod script;
+pub mod upload;
 pub mod words;
 
 use serde_json::{json, Value};
@@ -74,8 +83,11 @@ pub const KEY: &str = "browser_key";
 pub const HOVER: &str = "browser_hover";
 pub const DRAG: &str = "browser_drag";
 pub const FORM_INPUT: &str = "browser_form_input";
+pub const UPLOAD: &str = "browser_upload";
 /// The acting tools.
-pub const TOOL_NAMES: &[&str] = &[CLICK, TYPE, KEY, HOVER, DRAG, FORM_INPUT];
+pub const TOOL_NAMES: &[&str] = &[CLICK, TYPE, KEY, HOVER, DRAG, FORM_INPUT, UPLOAD];
+/// Typed words a card shows, at most (characters): a whole message's worth.
+const CARD_TEXT: usize = 20_000;
 /// The steps a drag's pointer takes from where it starts to where it ends,
 /// and the moment between them (a page's drag library sets itself up and
 /// draws in between, as it does for a person's).
@@ -194,6 +206,7 @@ pub async fn execute(turn: &mut crate::web::Turn, name: &str, args: &Value, ctx:
         HOVER => hover(turn, args, live).await,
         DRAG => drag(turn, args, live).await,
         FORM_INPUT => form_input(turn, args, live).await,
+        UPLOAD => upload::run(turn, args, ctx).await,
         other => failed(format!("Unknown page action {other}"), format!("Unknown tool: {other}")),
     };
     tracing::info!(tool = %name, success = %result["success"], asked = !result["data"]["asked"].is_null(), "Chat: an action on the page beside the chat");
@@ -1033,9 +1046,6 @@ fn not_done(done: &Value, label: &str, doing: &str) -> Option<Value> {
 async fn type_into(turn: &mut crate::web::Turn, args: &Value, live: Option<crate::chat::stream::Live<'_>>) -> Value {
     let text = args["text"].as_str().or_else(|| args["value"].as_str()).unwrap_or("").to_string();
     let submit = args["submit"].as_bool().unwrap_or(false) || args["submit"].as_str().is_some_and(|s| s.eq_ignore_ascii_case("true"));
-    if text.chars().count() > rules::MAX_TYPED {
-        return failed(format!("That's more than Yap types into a page at once ({} characters).", rules::MAX_TYPED), "Didn't type: too long".into());
-    }
     let mut t = match tab_for(turn, args, "type").await {
         Ok(t) => t,
         Err(e) => return e,
@@ -1107,9 +1117,11 @@ async fn type_into(turn: &mut crate::web::Turn, args: &Value, live: Option<crate
         let known = rules::known_words([turn.said(), was.1.as_str(), d.title.as_str(), el.value.as_str(), options.as_str()].into_iter().chain(d.headings.iter().map(String::as_str)));
         if !rules::unknown_words(&text, &known).is_empty() {
             asked = true;
+            // The card shows them whole (the person allows what they can read); the model's line, their start.
             let shown = rules::clip(&text, 120);
+            let whole = if text.chars().count() > CARD_TEXT { format!("{}…", text.chars().take(CARD_TEXT).collect::<String>()) } else { text.clone() };
             drop(busy.take());
-            let answer = confirm::ask(live, confirm::Ask { act: "type", label: &label, site: &site, does: "type", text: &shown, key: &t.key, agent: None }).await;
+            let answer = confirm::ask(live, confirm::Ask { act: "type", label: &label, site: &site, does: "type", text: &whole, key: &t.key, agent: None }).await;
             if let Some(r) = refusal(answer, &format!("typing ‘{shown}’ into ‘{label}’ (those words aren't in what they said nor on the page)"), &format!("type in ‘{label}’")) {
                 return r;
             }
@@ -1203,7 +1215,7 @@ async fn real_type(t: &OpenTab, el: &rules::Element, text: &str) -> Option<Value
     // in, but a page reacting to key presses never noticed).
     // (A textarea — a textbox with no input type — or an editable region takes several lines.)
     let multiline = el.editable || (el.role == "textbox" && el.kind.is_empty());
-    let calls: Vec<(&str, Value)> = text.chars().flat_map(|c| typed_char(c, multiline)).collect();
+    let calls = typed_calls(text, multiline);
     if calls.is_empty() {
         return None;
     }
@@ -1217,13 +1229,41 @@ async fn real_type(t: &OpenTab, el: &rules::Element, text: &str) -> Option<Value
     Some(json!({ "r": "ok", "value": now, "inserted": true }))
 }
 
+/// Characters typed key by key ([`typed_calls`]); the rest goes in a line at a time.
+pub const KEYED: usize = 200;
+
+/// **The DevTools calls that type `text`** in a field (`multiline`: one that
+/// takes several lines): its first [`KEYED`] characters key by key, as a
+/// keyboard types them ([`typed_char`]), so a page waiting for key presses
+/// hears them; the rest (12 Dec 2026, when the 200-character limit went: a
+/// long text key by key is thousands of calls) inserted a line at a time
+/// (`Input.insertText`: the input events typing sends), each line break as
+/// Shift+Enter. Pure.
+pub fn typed_calls(text: &str, multiline: bool) -> Vec<(&'static str, Value)> {
+    let mut chars = text.chars().filter(|c| *c != '\r');
+    let mut calls: Vec<(&str, Value)> = chars.by_ref().take(KEYED).flat_map(|c| typed_char(c, multiline)).collect();
+    let rest: String = chars.collect();
+    for (i, line) in rest.split('\n').enumerate() {
+        if i > 0 {
+            calls.extend(typed_char('\n', multiline));
+        }
+        if !line.is_empty() {
+            calls.push(("Input.insertText", json!({ "text": line })));
+        }
+    }
+    calls
+}
+
 /// **One character as a keyboard types it** (DevTools' `Input.dispatchKeyEvent`):
 /// keydown with its text (the page gets keydown, keypress, beforeinput and
 /// input, trusted), then keyup — a letter, a digit, a space or a mark with
 /// the key that makes it; any other character (an accent, an emoji) with
 /// its text alone, as a keyboard's input method sends it. A line break:
-/// Enter, in a field that takes several lines only (in a one-line field it
-/// would send the form: dropped). Pure.
+/// Shift+Enter, in a field that takes several lines only (in a one-line field
+/// Enter would send the form: dropped) — a new line in a text area, a rich
+/// editor and a chat app's box alike, where Enter alone sends the message
+/// (12 Dec 2026: a long text's lines went to a chat app one message at a
+/// time). Pure.
 pub fn typed_char(c: char, multiline: bool) -> Vec<(&'static str, Value)> {
     if c == '\r' {
         return Vec::new();
@@ -1233,8 +1273,8 @@ pub fn typed_char(c: char, multiline: bool) -> Vec<(&'static str, Value)> {
             return Vec::new();
         }
         return vec![
-            ("Input.dispatchKeyEvent", json!({ "type": "keyDown", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r", "unmodifiedText": "\r" })),
-            ("Input.dispatchKeyEvent", json!({ "type": "keyUp", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13 })),
+            ("Input.dispatchKeyEvent", json!({ "type": "keyDown", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r", "unmodifiedText": "\r", "modifiers": 8 })),
+            ("Input.dispatchKeyEvent", json!({ "type": "keyUp", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "modifiers": 8 })),
         ];
     }
     let s = c.to_string();

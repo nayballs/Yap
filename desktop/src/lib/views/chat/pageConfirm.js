@@ -2,10 +2,15 @@
 // confirm.rs `Card`), shared by its card in the thread (PageConfirm.svelte)
 // and its page tab's strip (PageTab.svelte), so the two always say the same.
 // `act`: press (a button or a link; an older card has none), enter (Enter
-// in a field), open (go to a link's address), type (typed words, `text`),
-// drag (what's dragged, onto `text`),
+// in a field), open (go to a link's address), type (typed words, `text`:
+// shown whole, in a box of its own when long — no length limit on typing
+// since 12 Dec 2026), drag (what's dragged, onto `text`), upload (files from
+// this PC, `label` their names, `text` their folder: "to" the site),
 // agent (an agent about to start, chat/tools/agents.rs: `agent` {folder, path, mode,
 // modeLabel, brief, newFolder, web}; Yap Code gives it a card of its own).
+
+/** Typed words longer than this go in a box of their own under the question. */
+export const LONG_TEXT = 140;
 
 const WHY = {
   buy: 'It may buy something.',
@@ -20,17 +25,23 @@ const WHY = {
   agree: 'It agrees to terms for you.',
   'sign in': 'It signs in to the site.',
   'run a script': 'A script can do anything you could on the page: type, send, buy.',
+  upload: 'It sends files from your PC to the site.',
 };
 
 /**
  * The question in parts: what Yap would do (`lead`), the words in quotes
  * (`quoted`), what follows them (`then`, may be empty) — "Yap wants to type
- * ‘…’ into ‘Email’", then " on site".
+ * ‘…’ into ‘Email’", then " on site" (`on`: the word before the site, "to"
+ * for an upload); `block`: long typed words, shown whole under it.
  */
 export function questionParts(c) {
   switch (c?.act) {
     case 'type':
+      if ((c.text || '').length > LONG_TEXT) return { lead: 'Yap wants to type into', quoted: c.label, then: '', block: c.text };
       return { lead: 'Yap wants to type', quoted: c.text || '', then: ` into ‘${c.label}’` };
+    case 'upload':
+      // Files from this PC (chat/pages/act/upload.rs): their names, from their folder, to the site.
+      return { lead: 'Yap wants to upload', quoted: c.label, then: c.text ? ` from ${c.text}` : '', on: 'to' };
     case 'open':
       return { lead: 'Yap wants to open', quoted: c.label, then: '' };
     case 'enter':
@@ -65,7 +76,7 @@ export function whyOf(c) {
 
 /** What a card says once answered (`state`: allowed, refused, timedOut). */
 export function doneWords(c, state) {
-  const verb = c?.act === 'type' ? 'type' : c?.act === 'open' ? 'open' : c?.act === 'agent' ? 'send' : c?.act === 'drag' ? 'drag' : c?.act === 'script' ? 'run' : 'press';
+  const verb = c?.act === 'type' ? 'type' : c?.act === 'open' ? 'open' : c?.act === 'agent' ? 'send' : c?.act === 'drag' ? 'drag' : c?.act === 'script' ? 'run' : c?.act === 'upload' ? 'upload' : 'press';
   if (state === 'allowed') return 'Allowed once.';
   if (state === 'timedOut') return `No answer in time, so Yap didn’t ${verb} it.`;
   return `Yap didn’t ${verb} it.`;

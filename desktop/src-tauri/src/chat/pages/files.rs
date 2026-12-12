@@ -355,7 +355,7 @@ fn token_for(folder: &Path) -> String {
 }
 
 /// A `file:` address's path, or a full path as given. Pure.
-fn path_of(given: &str) -> Option<PathBuf> {
+pub(crate) fn path_of(given: &str) -> Option<PathBuf> {
     let g = given.trim().trim_matches(['"', '\'']);
     if g.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("file:")) {
         return reqwest::Url::parse(g).ok().filter(|u| u.scheme() == "file").and_then(|u| u.to_file_path().ok());
@@ -369,7 +369,7 @@ fn ending(path: &Path) -> String {
 }
 
 /// A path as Windows resolves it (links followed), `\\?\` off; else as given.
-fn resolved(path: &Path) -> String {
+pub(crate) fn resolved(path: &Path) -> String {
     let real = std::fs::canonicalize(path).map(|p| p.display().to_string()).unwrap_or_else(|_| path.display().to_string());
     match real.strip_prefix(r"\\?\UNC\") {
         Some(rest) => format!(r"\\{rest}"),
@@ -378,7 +378,7 @@ fn resolved(path: &Path) -> String {
 }
 
 /// `inner` is `outer` or inside it (both normalised). Pure.
-fn within(inner: &str, outer: &str) -> bool {
+pub(crate) fn within(inner: &str, outer: &str) -> bool {
     !outer.is_empty() && (inner == outer || inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with('\\') || rest.starts_with('/')))
 }
 

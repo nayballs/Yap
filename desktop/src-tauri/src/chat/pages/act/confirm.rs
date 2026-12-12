@@ -122,6 +122,7 @@ pub struct Card {
     /// What Yap would do: "press" (a button or a link; empty in an older
     /// card), "enter" (Enter in a field), "open" (go to a link's address),
     /// "type" (typed words: `text`), "drag" (what's dragged, onto `text`),
+    /// "upload" (files from this PC: `label` their names, `text` their folder),
     /// "agent" (an agent starting; "job" in a
     /// card kept before the rename to Yap Code, read as "agent"),
     /// "connector" (a connector's tool: `connector`).

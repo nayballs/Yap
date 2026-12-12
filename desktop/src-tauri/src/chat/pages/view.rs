@@ -3021,8 +3021,9 @@ mod win {
     /// **Page `key`'s console and network, kept** (`dev::record`): DevTools'
     /// Runtime, Log and Network domains on, their events into its log.
     fn watch_devtools(core: &ICoreWebView2, key: &str) -> windows::core::Result<()> {
-        // (And the element the person picked in select mode: `pick.rs`.)
-        const EVENTS: [&str; 7] = ["Runtime.consoleAPICalled", "Runtime.exceptionThrown", "Log.entryAdded", "Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFailed", "Overlay.inspectNodeRequested"];
+        // (And the element the person picked in select mode: `pick.rs`; a
+        // file picker held for `browser_upload`: `act/upload.rs`.)
+        const EVENTS: [&str; 8] = ["Runtime.consoleAPICalled", "Runtime.exceptionThrown", "Log.entryAdded", "Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFailed", "Overlay.inspectNodeRequested", "Page.fileChooserOpened"];
         for event in EVENTS {
             let receiver = unsafe { core.GetDevToolsProtocolEventReceiver(&HSTRING::from(event))? };
             let k = key.to_string();
@@ -3036,6 +3037,8 @@ mod win {
                                 let params = take_pwstr(p);
                                 if event == "Overlay.inspectNodeRequested" {
                                     crate::chat::pages::pick::requested(&k, &params);
+                                } else if event == "Page.fileChooserOpened" {
+                                    crate::chat::pages::act::upload::chooser_opened(&k, &params);
                                 } else {
                                     crate::chat::pages::dev::record(&k, event, &params);
                                 }

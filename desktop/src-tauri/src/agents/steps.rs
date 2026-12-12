@@ -208,6 +208,7 @@ pub fn browser_line(tool: &str, input: &Value) -> Option<String> {
         pages::act::HOVER => beside("Pointing at the page"),
         pages::act::DRAG => beside("Dragging on the page"),
         pages::act::FORM_INPUT => beside("Setting a field on the page"),
+        pages::act::UPLOAD => beside("Uploading files to the page"),
         pages::dev::CONSOLE => beside("Reading the page's console"),
         pages::dev::NETWORK => beside("Reading the page's network requests"),
         pages::dev::JAVASCRIPT => beside("Running a script on the page"),
