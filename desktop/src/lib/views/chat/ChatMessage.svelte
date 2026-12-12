@@ -95,6 +95,10 @@
   // **Its time** ("12 minutes ago", core/whenSaid.js): as Chat saved it, or — just sent, not read back yet — when it
   // showed here; moved on with the thread's clock.
   const saidAt = $derived(m.ts || m.shownAt || 0);
+  /** **An answer just in** (as it's drawn first, within a few seconds of its time): its card's ground and edge fade in
+      round its words, which were already there as they were written (AgentWork's `.wsaid`, set as this card sets them):
+      never a card snapping in at once (12 Dec 2026, the maintainer's recording). */
+  const freshCard = m.role === 'assistant' && (!!m.streaming || Date.now() / 1000 - (Number(m.ts) || 0) < 5);
   const when = $derived(whenSaid(saidAt, clock.now));
   // A message sent from the queue (chatState's `ticks`): ✓ sent, ✓✓ once Claude read it, and when.
   const readAt = $derived(tick?.readAt ? new Date(tick.readAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
@@ -248,6 +252,7 @@
   class:withshots={m.role === 'user' && shotList.length > 0}
   class:reading
   class:streaming={m.streaming}
+  class:fresh={freshCard}
   role="article"
   tabindex="0"
   aria-label={m.role === 'assistant' ? 'Answer' : 'Your question'}
@@ -663,8 +668,27 @@
   }
   .cbubble.assistant {
     align-self: flex-start;
+    /* (A Code chat's: up to where its words were as they were written, ChatThread's --answer-pull: AgentWork's .wsaid.) */
+    margin-top: var(--answer-pull, 0px);
     background: var(--yap-s2);
     border: 1px solid var(--yap-border-subtle);
+  }
+  .cbubble.assistant.fresh {
+    animation: yap-card-in 280ms ease-out both;
+  }
+  @keyframes -global-yap-card-in {
+    from {
+      background-color: transparent;
+      border-color: transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cbubble.assistant.fresh {
+      animation: none;
+    }
+  }
+  :global(:root[data-motion='reduced']) .cbubble.assistant.fresh {
+    animation: none;
   }
   .cbubble:focus-visible {
     outline: 1.5px solid var(--yap-primary-line);

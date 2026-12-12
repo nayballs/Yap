@@ -312,6 +312,27 @@ const WRITES_AS_IT_GOES = [
   { _wait_user: true },
 ];
 
+/** A long final answer, written a piece at a time after a step, then a pause before the turn ends (to measure it). */
+const LONG_ANSWER =
+  'The watering schedule is in notes.md now. Each bed has its own line: the tomatoes every other morning, the herbs twice a week, and the new seedlings a light mist each evening until they are settled. I kept your headings as they were and put the schedule under Watering, so the feeding notes below it are untouched. Next week we could add a column for rain, so a wet day skips a watering.';
+const WRITES_A_LONG_ANSWER = [
+  { _wait_user: true },
+  init(),
+  said('l1', [{ type: 'tool_use', id: 'toolu_lr', name: 'Read', input: { file_path: '{{cwd}}\\notes.md' } }]),
+  { _sleep_ms: 600 },
+  toolResult('toolu_lr', 'Draft notes'),
+  starts('msg_2'),
+  piece({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }),
+  writes(LONG_ANSWER.slice(0, 160)),
+  { _sleep_ms: 150 },
+  writes(LONG_ANSWER.slice(160)),
+  { _sleep_ms: 2500 },
+  piece({ type: 'content_block_stop', index: 0 }),
+  said('l2', [{ type: 'text', text: LONG_ANSWER }], 'end_turn'),
+  result(LONG_ANSWER, 0.01),
+  { _wait_user: true },
+];
+
 const ONE_QUESTION = [{ question: 'Which bed should get the watering line first?', header: 'Bed', options: [{ label: 'North bed', description: 'The tomatoes' }, { label: 'South bed', description: 'The herbs' }], multiSelect: false }];
 const TWO_QUESTIONS = [
   { question: 'How often should it say to water?', header: 'How often', options: [{ label: 'Twice a week', description: '' }, { label: 'Every day', description: 'In hot weather' }], multiSelect: false },
@@ -2309,6 +2330,41 @@ test('its words show as it writes them: the message so far, then the whole line;
   expect(log.filter((e) => e.said).map((e) => e.said)).toEqual([FIRST_WORDS, LAST_WORDS]);
   expect(JSON.stringify(log)).not.toContain('first, then"');
   expect(log.some((e) => 'saying' in e)).toBe(false);
+});
+
+test('its answer comes into its card where it was written: the same place and width, never wrapped again; its row where the working line was', async ({ yap, main, shot }) => {
+  await script(yap, WRITES_A_LONG_ANSWER, 'writes-a-long-answer');
+  const before = (await agents(yap)).length;
+  await codeChat(main);
+  await send(main, 'Add a watering schedule to notes.md.');
+  const agent = await newAgent(yap, before);
+  const writing = thread(main).getByTestId('chat-agent-work-saying');
+  await expect(writing).toContainText('a wet day skips a watering.', { timeout: 20_000 });
+  // (Its words as they're written: the text's box, its lines, and the working line under it.)
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const t = range.getBoundingClientRect();
+    return { left: Math.round(t.left), top: Math.round(t.top), width: Math.round(r.width), height: Math.round(t.height), lines: range.getClientRects().length };
+  };
+  const live = await writing.locator('p').first().evaluate(box);
+  const leadTop = await thread(main).getByTestId('chat-lead-line').evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  await shot(main, '30b-its-answer-as-it-writes-it');
+  await ended(yap, agent.id, 40_000);
+  const card = thread(main).locator('.cbubble.assistant').last();
+  await expect(card).toContainText('a wet day skips a watering.');
+  await expect(writing).toHaveCount(0);
+  const done = await card.locator('.cbody p').first().evaluate(box);
+  // Where it was written, as wide, the same lines: nothing moved, nothing wrapped again.
+  expect(Math.abs(done.left - live.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(done.top - live.top)).toBeLessThanOrEqual(1);
+  expect(Math.abs(done.width - live.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(done.height - live.height)).toBeLessThanOrEqual(1);
+  // Its row (Copy, Read aloud, its time) where the working line was.
+  const rowTop = await thread(main).getByTestId('chat-answer-actions').last().evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  expect(Math.abs(rowTop - leadTop)).toBeLessThanOrEqual(2);
+  await shot(main, '30c-its-answer-in-its-card');
 });
 
 test('Claude Code’s own question is a card: an option answers it, several are sent together, or it is left to decide', async ({ yap, main, shot }) => {
