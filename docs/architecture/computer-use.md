@@ -476,7 +476,7 @@ goes, nothing over it, no other app) at any tier, since it's seeing as a screens
 is: the app named (`open::which`), else the allowed one in front, else the only one
 allowed; the window found on computer use's own desktop (`shot::desk`, a test
 run's stand-in). Claude acts with the other tools meanwhile; `stop_recording`
-stops it and hands back up to 12 stills spread over it (the first and the last)
+stops it and hands back up to 12 stills that differ most (the first and the last)
 as the next step's pictures, each captioned with its moment, and an index of every
 frame kept with its file (a Code chat's own `code-shots/` folder) and the MP4's
 path (`recording::code_line`). The frames are chat screenshots naming the
@@ -485,6 +485,9 @@ draws them as the video, in a Code chat's steps (`claude_live/eyes.rs`). The per
 sees "● Recording 0:12 ■" on the Yap bar, as for their own; their ■ or shortcut
 stops it and Claude's `stop_recording` still gets what was recorded (`recording::
 Done`, parked). One recording at a time, theirs or Claude's; 15 minutes at most.
+Claude's own clicks while it records count as the person's do (looked at after,
+a burst, ringed, listed "by Claude", placed in the window's frame), and the frames
+are kept by the same code as theirs (`frames::Sampler` / `Collector`).
 [recording.md](./recording.md) has the capture, the encoder and the frames.
 
 ## From any app: the Voice Assistant

@@ -59,6 +59,9 @@ pub struct Widget {
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SimWindow {
+    /// Its handle, kept as it's raised (as a real window's is): given in
+    /// the scene's order when it's set ([`set`]); 0: its place.
+    pub id: isize,
     pub x: i32,
     pub y: i32,
     pub w: i32,
@@ -108,7 +111,15 @@ pub fn scene() -> Option<Scene> {
 }
 
 /// Sets (or clears) the scene.
-pub fn set(scene: Option<Scene>) {
+pub fn set(mut scene: Option<Scene>) {
+    // Each window its handle for good (raising one moved every other's, 12 Dec 2026).
+    if let Some(s) = scene.as_mut() {
+        for (i, w) in s.windows.iter_mut().enumerate() {
+            if w.id == 0 {
+                w.id = i as isize + 1;
+            }
+        }
+    }
     *SCENE.lock().unwrap_or_else(|p| p.into_inner()) = scene;
 }
 
@@ -149,9 +160,23 @@ impl Scene {
         self.windows.iter().position(|w| contains(&Rect::new(w.x, w.y, w.w, w.h), x, y))
     }
 
+    /// Window `i`'s handle: its own, else its place.
+    fn hwnd_of(&self, i: usize) -> isize {
+        match self.windows[i].id {
+            0 => i as isize + 1,
+            id => id,
+        }
+    }
+
+    /// The window with handle `hwnd`: its place now.
+    fn index_of(&self, hwnd: isize) -> Option<usize> {
+        (0..self.windows.len()).find(|&i| self.hwnd_of(i) == hwnd)
+    }
+
     fn win(&self, i: usize) -> Win {
         let w = &self.windows[i];
-        Win { hwnd: (i + 1) as isize, pid: if w.own { std::process::id() } else { 1000 + i as u32 }, rect: Rect::new(w.x, w.y, w.w, w.h), class: w.class.clone(), exe: w.exe.to_lowercase(), aumid: w.aumid.to_lowercase(), own: w.own }
+        let hwnd = self.hwnd_of(i);
+        Win { hwnd, pid: if w.own { std::process::id() } else { 999 + hwnd as u32 }, rect: Rect::new(w.x, w.y, w.w, w.h), class: w.class.clone(), exe: w.exe.to_lowercase(), aumid: w.aumid.to_lowercase(), own: w.own }
     }
 
     /// The widget under a point in window `i`: its place.
@@ -399,8 +424,7 @@ impl Desk for Scene {
     }
 
     fn elevated(&self, w: &Win) -> bool {
-        let i = (w.hwnd - 1) as usize;
-        self.windows.get(i).is_some_and(|s| s.elevated)
+        self.index_of(w.hwnd).and_then(|i| self.windows.get(i)).is_some_and(|s| s.elevated)
     }
     fn tree(&self, w: &Win, max: usize) -> Result<Vec<crate::computer::elements::Node>, String> {
         self.elements_of(w, max)
@@ -485,7 +509,7 @@ impl Scene {
     /// window, then each widget, as UI Automation would list them.
     fn elements_of(&self, w: &Win, max: usize) -> Result<Vec<crate::computer::elements::Node>, String> {
         use crate::computer::elements::Node;
-        let i = (w.hwnd - 1) as usize;
+        let i = self.index_of(w.hwnd).ok_or("that window has closed")?;
         let win = self.windows.get(i).ok_or("that window has closed")?;
         let mut out = vec![Node { path: Vec::new(), role: "window".into(), name: win.title.clone(), enabled: true, rect: Rect::new(win.x, win.y, win.w, win.h), ..Default::default() }];
         for (j, g) in win.widgets.iter().enumerate().take(max.saturating_sub(1)) {
@@ -517,7 +541,7 @@ impl Scene {
     fn act_on_element(&mut self, w: &Win, node: &crate::computer::elements::Node, what: &crate::computer::elements::Do) -> Result<String, String> {
         use crate::computer::elements::Do;
         let changed = "The window changed since it was read: that element isn't there any more. Read the window again.".to_string();
-        let i = (w.hwnd - 1) as usize;
+        let i = self.index_of(w.hwnd).ok_or("that window has closed")?;
         let now = self.elements_of(w, usize::MAX)?;
         let found = now.iter().find(|n| n.path == node.path).ok_or(changed.clone())?;
         if found.role != node.role || found.name != node.name {

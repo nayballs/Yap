@@ -71,15 +71,35 @@ pub struct Pace {
     pub burst_until_ms: std::sync::atomic::AtomicU64,
 }
 
-/// A point on the virtual desktop in a monitor box's frame pixels (the
-/// video's size `vw` × `vh`), if it's in the box. Pure.
-pub fn to_frame(target: &Target, (sx, sy): (i32, i32), vw: u32, vh: u32) -> Option<(u32, u32)> {
-    let Target::Monitor { origin_x, origin_y, x, y, width, height, .. } = target else { return None };
-    let (lx, ly) = (sx - origin_x - *x as i32, sy - origin_y - *y as i32);
-    if lx < 0 || ly < 0 || lx >= *width as i32 || ly >= *height as i32 {
+/// A point on the virtual desktop in the frame's pixels (the video's size
+/// `vw` × `vh`), if it's in what's recorded: a monitor's box, or a window
+/// at `window` (its place and size on the desktop now, physical: `(x, y, w,
+/// h)`; its picture fitted into the frame and centred, as it's drawn). Pure.
+pub fn to_frame(target: &Target, (sx, sy): (i32, i32), vw: u32, vh: u32, window: Option<(i32, i32, u32, u32)>) -> Option<(u32, u32)> {
+    let (lx, ly, width, height, (fx, fy, fw, fh)) = match target {
+        Target::Monitor { origin_x, origin_y, x, y, width, height, .. } => (sx - origin_x - *x as i32, sy - origin_y - *y as i32, *width, *height, (0.0, 0.0, vw as f32, vh as f32)),
+        Target::Window { .. } => {
+            let (wx, wy, ww, wh) = window?;
+            (sx - wx, sy - wy, ww, wh, fitted(ww, wh, vw, vh))
+        }
+    };
+    if lx < 0 || ly < 0 || lx >= width as i32 || ly >= height as i32 || width == 0 || height == 0 {
         return None;
     }
-    Some(((lx as u64 * u64::from(vw) / u64::from(*width)) as u32, (ly as u64 * u64::from(vh) / u64::from(*height)) as u32))
+    let x = fx + lx as f32 * fw / width as f32;
+    let y = fy + ly as f32 * fh / height as f32;
+    Some(((x.round() as u32).min(vw.saturating_sub(1)), (y.round() as u32).min(vh.saturating_sub(1))))
+}
+
+/// A window's place and size on the desktop now (physical: its visible
+/// frame, `DWMWA_EXTENDED_FRAME_BOUNDS`, as a window recording's picture
+/// is), as [`to_frame`] takes it; a test run's stand-in desktop's when it
+/// has one.
+pub fn window_place(target: &Target) -> Option<(i32, i32, u32, u32)> {
+    let Target::Window { hwnd, .. } = target else { return None };
+    let desk = crate::computer::shot::desk().ok()?;
+    let w = desk.windows().into_iter().find(|w| w.hwnd == *hwnd)?;
+    Some((w.rect.x, w.rect.y, w.rect.w.max(0) as u32, w.rect.h.max(0) as u32))
 }
 
 /// How a recording ended.
@@ -607,8 +627,9 @@ float4 ps(V i) : SV_Target {
             if let Some((t_ms, clicked)) = sampler.look(now_ms, burst, latest_ms) {
                 if let Some((out, _, _)) = &latest {
                     if let Ok(bgra) = read_back(&gpu, out, &staging, vw, vh) {
-                        let cursor = cursor_now().and_then(|p| to_frame(&target, p, vw, vh));
-                        let click = clicked.and_then(|p| to_frame(&target, p, vw, vh));
+                        let place = window_place(&target);
+                        let cursor = cursor_now().and_then(|p| to_frame(&target, p, vw, vh, place));
+                        let click = clicked.and_then(|p| to_frame(&target, p, vw, vh, place));
                         let _ = samples.send(Sample { t_ms, width: vw, height: vh, bgra, cursor, burst, click });
                     }
                 }
@@ -618,7 +639,7 @@ float4 ps(V i) : SV_Target {
         if let Some((out, _, rel)) = &latest {
             if sampler.unseen((*rel / 10_000) as u64) {
                 if let Ok(bgra) = read_back(&gpu, out, &staging, vw, vh) {
-                    let cursor = cursor_now().and_then(|p| to_frame(&target, p, vw, vh));
+                    let cursor = cursor_now().and_then(|p| to_frame(&target, p, vw, vh, window_place(&target)));
                     let _ = samples.send(Sample { t_ms: (*rel / 10_000) as u64, width: vw, height: vh, bgra, cursor, burst: false, click: None });
                 }
             }
@@ -660,11 +681,18 @@ mod tests {
     #[test]
     fn a_point_on_the_screen_lands_in_the_frame_scaled() {
         let t = Target::Monitor { handle: 1, origin_x: 2560, origin_y: 0, x: 100, y: 200, width: 1000, height: 500, hdr: false, white_nits: 80.0 };
-        assert_eq!(to_frame(&t, (2660, 200), 500, 250), Some((0, 0)));
-        assert_eq!(to_frame(&t, (3160, 450), 500, 250), Some((250, 125)));
-        assert_eq!(to_frame(&t, (2659, 300), 500, 250), None, "left of the box");
-        assert_eq!(to_frame(&t, (3660, 300), 500, 250), None, "right of it");
-        assert_eq!(to_frame(&Target::Window { hwnd: 1, hdr: false, white_nits: 80.0 }, (0, 0), 500, 250), None);
+        assert_eq!(to_frame(&t, (2660, 200), 500, 250, None), Some((0, 0)));
+        assert_eq!(to_frame(&t, (3160, 450), 500, 250, None), Some((250, 125)));
+        assert_eq!(to_frame(&t, (2659, 300), 500, 250, None), None, "left of the box");
+        assert_eq!(to_frame(&t, (3660, 300), 500, 250, None), None, "right of it");
+        // A window: where it is now, its picture fitted into the frame (700 × 500 into 320 × 180: 252 wide, centred).
+        let w = Target::Window { hwnd: 1, hdr: false, white_nits: 80.0 };
+        assert_eq!(to_frame(&w, (0, 0), 500, 250, None), None, "nowhere known");
+        assert_eq!(to_frame(&w, (100, 80), 320, 180, Some((100, 80, 700, 500))), Some((34, 0)));
+        assert_eq!(to_frame(&w, (300, 300), 320, 180, Some((100, 80, 700, 500))), Some((106, 79)));
+        assert_eq!(to_frame(&w, (99, 300), 320, 180, Some((100, 80, 700, 500))), None, "left of the window");
+        // The same size as the frame: one to one.
+        assert_eq!(to_frame(&w, (1500, 300), 1578, 1108, Some((539, 156, 1578, 1108))), Some((961, 144)));
     }
 
     #[test]
