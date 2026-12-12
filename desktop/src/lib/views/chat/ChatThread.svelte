@@ -30,7 +30,7 @@
   // Code chat each turn's to-do card under its pill (AgentTodoCard), and a
   // running agent's permission prompts for this chat — each in a small chunk.
   import { agents, agentById } from '../../stores/agents.svelte.js';
-  import { pillsByAnswer, pillsByQuestion, answeredAfter, directLine, plainReport, directReport, agentOfReport, reportFolder, messageTurn, notesAfter, turnsOf, turnParts, cardPart, todoAtFoot } from '../../core/agents.js';
+  import { pillsByAnswer, pillsByQuestion, answeredAfter, directLine, plainReport, directReport, agentOfReport, turnOfReport, reportFolder, messageTurn, notesAfter, turnsOf, turnParts, cardPart, todoAtFoot } from '../../core/agents.js';
   import { picturesOnly } from './shares.js';
   import { proposalsAt } from '../../core/codeChats.js';
   import { isLive } from '../../core/agentNow.js';
@@ -120,6 +120,12 @@
   // words has no line of its own and no "Agent done" line — its answer is all there is, as in Claude Code's app.
   /** A report's marker with nothing to say (its turn a plain reply). */
   const quietReport = (m) => plainReport(m, agentOfReport(agents.list, m.id, chat.activeId, reportFolder(m.text)));
+  /** **A Code chat's report whose turn Yap's agents don't know yet** (its marker came before the agent's record, by a
+      moment): drawn as nothing until they do, then as what it is — the chat's own Claude's turn has no line — so a line
+      never flashes in under the answer and goes (12 Dec 2026: 26 px pushed and back, in a test of the answer coming
+      into its card). Only for a minute after it came: an older agent's report with no turn shows as before. */
+  const pendingReport = (m) =>
+    !!code?.current && !turnOfReport(agentOfReport(agents.list, m.id, chat.activeId, reportFolder(m.text)), m.id) && Date.now() / 1000 - (Number(m.ts) || 0) < 60;
   // **A turn the chat's own Claude did ends as the Claude app ends one** (6 Dec 2026): its answer, then "Edited N
   // files" under it (TurnChanges) — no "Agent done · … Changed …" line nor its file chips, nor the to-do list
   // (AgentWork). The pictures it made stay, where the line was.
@@ -476,7 +482,16 @@
     <!-- The thread scrolls (.msgs); what's in it (.msgsin, the readable
          column) is what grows. -->
     <div class="msgs" bind:this={chat.threadEl} bind:contentRect={msgsBox}>
-      <div class="msgsin" bind:this={contentEl} bind:contentRect={colBox} data-testid="chat-column">
+      <!-- (--yap-answer-width: an answer card's widest, 78 % of the column, so a Code chat's words as they're written wrap
+           as its card will; --answer-pull: its card up to where they were. AgentWork's .wsaid, ChatMessage's .cbubble.) -->
+      <div
+        class="msgsin"
+        bind:this={contentEl}
+        bind:contentRect={colBox}
+        style:--yap-answer-width={colWidth ? `${colWidth * 0.78}px` : null}
+        style:--answer-pull={code?.current ? '-4px' : null}
+        data-testid="chat-column"
+      >
         {#if from > 0}
           <!-- A long chat's earlier messages, drawn as you scroll up to them (threadWindow.js). -->
           <div class="earlier" data-testid="chat-earlier" data-from={from}>
@@ -523,7 +538,7 @@
               {/await}
             {/if}
           {:else if m.kind === 'agentReport'}
-            {#if !quietReport(m)}
+            {#if !quietReport(m) && !pendingReport(m)}
               {#await import('./AgentReportCard.svelte') then { default: AgentReportCard }}
                 <AgentReportCard {m} conversation={chat.activeId} onopen={openAgent} {room} onpicture={openShared} quiet={!!code?.current} elsewhere={chippedAway.get(i) ?? null} />
               {/await}

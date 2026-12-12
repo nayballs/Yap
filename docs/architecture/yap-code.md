@@ -2799,6 +2799,31 @@ characters are Yap's own.
   line of its own at the thread's foot ("Writing", "Thinking";
   `AgentWork.svelte` `wlead`). Its turn over, it's gone: the answer is all
   there is. Never in the Agent panel's rows, nor in Chat's own chats.
+- **Its answer comes into its card without moving** (12 Dec 2026; the
+  maintainer's recording, passed on by the Yap Claude over the bridge: the
+  finished reply "snaps into its card in one frame, re-wrapping and jumping",
+  525 → 490 px wide, 21 → 22 px lines, the view 130 px; the maintainer kept the card,
+  which the spoken reply needs). Claude's words in the work (`.wsaid`, the
+  ones being written and the ones said) are set exactly as an answer card sets
+  its words: the reading font, size and leading, its paragraphs, lists,
+  headings and code, the card's words' width (ChatThread's
+  `--yap-answer-width`, 78 % of the column; the work at least that wide), and
+  as far below what's above as the card's words will be (9 px, 3 px for the
+  first; the card up 4 px in a Code chat, `--answer-pull`). Under words being
+  written the working line sits in the answer's row's place at its height
+  (`.underwords`: 24 px a row, 6 px under where the card's foot will be), and
+  between the turn's end and the answer's arrival its place is kept, empty
+  (`holding`), so the line and the row swap once. The card's ground and edge
+  fade in round the words (`.cbubble.assistant.fresh`, 280 ms); new words fade
+  up from dim as they arrive (`ui/freshWords.js`, 420 ms, carried on across
+  pieces; off with reduced motion). A Code chat's report marker whose turn
+  Yap's agents don't know yet (it can come a moment before the agent's
+  record) is drawn as nothing until they do (`ChatThread` `pendingReport`,
+  for a minute after it came), so the chat's own Claude's turn never flashes
+  a report line in under the answer (26 px pushed, then back). e2e:
+  `agents-direct.spec.js`, "its answer comes into its card where it was
+  written" (its words' box within a pixel, its row where the working line
+  was; 8 runs in a row).
   Tests: `agents-direct.spec.js` (the lead and its clock while it works,
   gone after: `61-the-lead-at-work`), the crew sheet's row of leads.
 

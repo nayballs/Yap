@@ -88,6 +88,7 @@
   import { colourCode } from '../../ui/colourCode.js';
   import { codeCopy } from '../../ui/codeCopy.js';
   import { markdownVisuals } from '../../ui/markdownVisuals.js';
+  import { freshWords } from '../../ui/freshWords.js';
   import { getContext } from 'svelte';
   import { fileLinks, CODE_FILES } from '../../ui/fileLinks.js';
   import { agentLogs, watchAgentLog, watchSaying } from '../../stores/agentLogs.svelte.js';
@@ -171,6 +172,10 @@
     const tick = setInterval(() => (now = Date.now() / 1000), 1000);
     return () => clearInterval(tick);
   });
+  /** **The turn's over, its answer not in yet** (its words still the work's last, as they were written): the
+      lead's line keeps its place, empty, until the answer takes it — one swap, never a line gone and then the answer
+      half a second later (12 Dec 2026, the maintainer's recording). */
+  const holding = $derived(lead && !working && answered === false && items.at(-1)?.kind === 'said');
   /** "1m 12s": how long it's worked this turn. */
   const clock = $derived(lead && working && note ? workClock(turnSecs(note, now)) : '');
   /** Its step line is up now (the last item a stretch of steps): the lead's on it; else on a line of its own. */
@@ -259,16 +264,19 @@
       {/if}
     {/each}
     {#if saying}
-      <!-- (Its code is coloured once the message is whole: not at every piece.) -->
-      <div class="wsaid" data-testid="chat-agent-work-saying" aria-live="off">{@html renderMarkdown(saying)}</div>
+      <!-- (Its code is coloured once the message is whole: not at every piece. New words fade in: freshWords.) -->
+      <div class="wsaid" data-testid="chat-agent-work-saying" aria-live="off" use:freshWords={saying}>{@html renderMarkdown(saying)}</div>
     {/if}
     {#if lead && working && !stepUp}
-      <!-- The lead, writing or between steps: on a line of its own at the foot, as Claude Code's working line. -->
-      <div class="wlead" data-testid="chat-lead-line">
+      <!-- The lead, writing or between steps: on a line of its own at the foot, as Claude Code's working line.
+           Under its words it's where the answer's row will be, at its height (`underwords`). -->
+      <div class="wlead" class:underwords={!!saying} data-testid="chat-lead-line">
         <CrewAvatar character={leadName} prop="lead" pose="working" size={0.5} label="Claude is working" testid="chat-lead" />
         <span class="wtext">{saying ? 'Writing' : line || 'Thinking'}</span>
         {#if clock}<span class="wclock" data-testid="chat-lead-clock">{clock}</span>{/if}
       </div>
+    {:else if holding}
+      <div class="wlead underwords held" aria-hidden="true" data-testid="chat-lead-held"></div>
     {/if}
     {#if waitAsk}
       <!-- Waited long for its background work: keep waiting, or stop it (never stopped unasked). -->
@@ -294,7 +302,8 @@
     flex-direction: column;
     gap: 6px;
     box-sizing: border-box;
-    width: min(620px, 86%);
+    /* (Never narrower than an answer's card and its edge, so its words wrap as the card's: ChatThread's --yap-answer-width.) */
+    width: max(min(620px, 86%), calc(var(--yap-answer-width, 0px) + 15px));
     /* (In line with a bubble's words: its border and padding.) */
     padding: 2px 2px 2px 13px;
     color: var(--yap-fg);
@@ -307,34 +316,83 @@
     width: 100%;
     padding: 0;
   }
-  /* What it said: plain words, the thread's own text, no bubble. */
+  /* **What it said**: plain words, no bubble — set exactly as an answer's card sets its words (ChatMessage's
+     `.cbubble.assistant`: the reading font, size and leading, its paragraphs, lists, headings and code, the card's
+     words' width — its 78 % is its content box's — `--yap-answer-width` from ChatThread), and as far below what's above as the
+     card's words will be. So when the words being written become the answer, the card comes round them and nothing
+     moves or wraps again (12 Dec 2026: the maintainer's recording, the text "snaps into its card in one frame,
+     re-wrapping and jumping": 525 → 490 px wide, 21 → 22 px lines, the view 130 px). The sums: the card's words sit
+     1 + 8 + 4 px into it, the card 8 px (the column's gap) less --answer-pull (4 px in a Code chat) after the work,
+     whose foot is 2 px; so 9 px above words after a step (6 px of gap with it) and 3 px above the first (2 px of
+     padding, 8 px of gap before the work). */
   .wsaid {
     min-width: 0;
+    max-width: var(--yap-answer-width, 100000px);
+    margin-top: 9px;
     overflow-wrap: anywhere;
+    font-family: var(--yap-font-reading);
+    line-height: calc(1.6 * var(--yap-reading-leading, 1));
+  }
+  .wsaid:first-child {
+    margin-top: 3px;
+  }
+  .agentwork.wide .wsaid {
+    margin-top: 0;
   }
   .wsaid :global(p) {
-    margin: 0 0 6px;
-  }
-  .wsaid :global(p:last-child) {
-    margin-bottom: 0;
+    margin: 4px 0;
   }
   .wsaid :global(ul),
   .wsaid :global(ol) {
-    margin: 0 0 6px;
-    padding-left: 20px;
+    margin: 4px 0;
+    padding-left: 18px;
+  }
+  .wsaid :global(:is(h2, h3, h4, h5)) {
+    margin: 12px 0 4px;
+    font-weight: 650;
+    line-height: 1.3;
+  }
+  .wsaid :global(h2) {
+    font-size: calc(18px * var(--yap-reading-scale, 1));
+  }
+  .wsaid :global(h3) {
+    font-size: calc(15.5px * var(--yap-reading-scale, 1));
+  }
+  .wsaid :global(h4) {
+    font-size: calc(13.5px * var(--yap-reading-scale, 1));
+  }
+  .wsaid :global(h5) {
+    font-size: calc(12.5px * var(--yap-reading-scale, 1));
+  }
+  .wsaid > :global(:is(h2, h3, h4, h5):first-child) {
+    margin-top: 2px;
   }
   .wsaid :global(code) {
-    padding: 1px 4px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: calc(11.5px * var(--yap-reading-step, 1));
+    background: var(--yap-s1);
     border-radius: 4px;
-    background: var(--yap-s2);
-    font-size: 0.92em;
+    padding: 1px 5px;
   }
   .wsaid :global(pre) {
-    margin: 0 0 6px;
+    margin: 4px 0;
     padding: 8px 10px;
     border-radius: 8px;
     background: var(--yap-s2);
     overflow-x: auto;
+  }
+  .wsaid :global(pre code) {
+    padding: 0;
+    background: none;
+  }
+  /* A word just arrived: dim, brightening to full (freshWords.js). */
+  .wsaid :global(.fresh) {
+    animation: yap-fresh-word 420ms ease-out both;
+  }
+  @keyframes -global-yap-fresh-word {
+    from {
+      opacity: 0.3;
+    }
   }
   /* Its to-do list: in line with the thread's edge, not its words'. */
   .wcard {
@@ -457,6 +515,17 @@
     padding: 2px 0;
     color: var(--yap-muted);
     font-size: 12px;
+  }
+  /* Under its words: in the answer's row's place and at its height (ChatMessage's .msgfoot: 6 px under the card,
+     24 px a row), so the line and the row swap in one slot. */
+  .wlead.underwords {
+    box-sizing: border-box;
+    min-height: calc(24px * var(--yap-reading-scale, 1));
+    margin-top: 9px;
+    padding: 0;
+  }
+  .wlead.held {
+    visibility: hidden;
   }
   /* A quiet line of Yap's own (background work from before, stopped). */
   .wnotice {
