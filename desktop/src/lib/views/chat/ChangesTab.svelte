@@ -87,6 +87,11 @@
     });
     return out;
   }
+  // An open file out of view isn't drawn (`content-visibility: auto`, below): a turn of 49 files drew in 175 ms, 38
+  // with it. Until it's first drawn it holds the height its lines would take (a line 11.5 px at 1.65, its header and
+  // padding), so the scrollbar and a jump from the files' list land where they will; once drawn, its real height.
+  const HEAD_PX = 44;
+  const LINE_PX = 19;
   const digitsOf = (rows) => Math.max(2, ...rows.map((x) => Math.max(String(x.old ?? '').length, String(x.new ?? '').length)));
   /** A piece's classes: its colour's, and "chg" on the part that was replaced. */
   const pieceClass = (p) => [p.kind ? `syn-${p.kind}` : '', p.changed ? 'chg' : ''].filter(Boolean).join(' ') || undefined;
@@ -139,7 +144,14 @@
 {#snippet fileBlock(r)}
   {@const shut = isShut(r)}
   {@const rows = shut || !r.diffs.length ? [] : rowsOf(r)}
-  <section class="cf" data-testid="chat-changes-file" data-file={r.path} data-open={shut ? 'false' : 'true'} data-viewed={viewed[r.path] ? 'true' : 'false'}>
+  <section
+    class="cf"
+    data-testid="chat-changes-file"
+    data-file={r.path}
+    data-open={shut ? 'false' : 'true'}
+    data-viewed={viewed[r.path] ? 'true' : 'false'}
+    style:contain-intrinsic-size={shut ? undefined : `auto ${HEAD_PX + rows.length * LINE_PX}px`}
+  >
     <header class="cfh">
       <button type="button" class="cfold" aria-expanded={!shut} title={shut ? 'Show the changes' : 'Hide the changes'} onclick={() => (folded = { ...folded, [r.path]: !shut })}>
         <svg class="chev" class:down={!shut} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
@@ -412,6 +424,10 @@
   /* A file: flat, its header sticky while its diff scrolls by. */
   .cf {
     border-bottom: 1px solid var(--yap-paper-rule);
+  }
+  /* (Not drawn while out of view; its header still sticks, the scroll box being the panel's.) */
+  .cf[data-open='true'] {
+    content-visibility: auto;
   }
   .cfh {
     position: sticky;

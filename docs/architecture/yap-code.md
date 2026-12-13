@@ -3259,7 +3259,11 @@ what didn't was the person.
   the parts and above the first (`unmodifiedLines`: not expandable — Yap
   keeps the patch, not the file as it was; Open shows the whole file). A
   file a command made or changed has no diff Yap kept: said so. The
-  workspace's files first, then "Outside AddOns" (a scratch script). Steps,
+  workspace's files first, then "Outside AddOns" (a scratch script). An
+open file out of view isn't drawn (`content-visibility: auto`, 13 Dec
+2026: 49 files drew in 175 ms, 38 with it), holding the height its lines
+will take until it is (`contain-intrinsic-size`, then its real height), so
+the scrollbar and a jump from the files' list land true. Steps,
   commands and the to-do list stay in the thread; the turn's whole record
   (AgentTab) is an agent's that Chat sent, from the Agent panel. **Its report once**: a report written, then the
   next-step box, then the report again reworded (Claude Code ends a turn
