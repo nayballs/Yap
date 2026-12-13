@@ -23,6 +23,7 @@
   import { greetingFor } from '../../core/greeting.js';
   import yapMark from '../../../assets/yap-logo.svg';
   import ChatMessage from './ChatMessage.svelte';
+  import CompactedLine from './CompactedLine.svelte';
   import ActivityLine from './ActivityLine.svelte';
   import CodeEmpty from './CodeEmpty.svelte';
   // Yap Code (desktop/src-tauri/src/agents.rs): the pills of the agents an answer
@@ -237,6 +238,9 @@
   // started afresh there; everything above stays for the person, unseen by Claude.
   const clearAt = $derived(new Set(code?.current ? (codeMenu?.clears ?? []).map((c) => c.at) : []));
   const lastClear = $derived(Math.max(0, ...clearAt));
+  // **Its compactions while the person was away** (agents/away.rs, 13 Dec 2026): a quiet line above the message each
+  // came before, its summary on a click.
+  const compactAt = $derived(new Map(code?.current ? (codeMenu?.compacts ?? []).map((c) => [c.at, c]) : []));
 
   // The width a question's screenshots may take: a bubble's (78 % of the
   // messages' column). Settled a moment after a resize, so a window being
@@ -518,6 +522,9 @@
               <span class="rule"></span>
             </div>
           {/if}
+          {#if compactAt.has(i)}
+            <CompactedLine c={compactAt.get(i)} />
+          {/if}
           {#if chapterAt.has(`${i}:above`)}
             <!-- A new chapter starts at this question (mark_chapter), or at this answer pinned with no question of the
                  person's before it: its title, as a divider. -->
@@ -712,6 +719,10 @@
             <span class="ctitle">Context cleared · Claude doesn't see what's above</span>
             <span class="rule"></span>
           </div>
+        {/if}
+        {#if compactAt.has(chat.messages.length) && chat.messages.length}
+          <!-- Compacted while the person was away, after the latest message: at the thread's foot. -->
+          <CompactedLine c={compactAt.get(chat.messages.length)} />
         {/if}
         {#if asks.length || answeredRemote.length}
           <!-- A running agent of this chat asks to take a step: Allow once / Deny

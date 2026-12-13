@@ -187,6 +187,10 @@ export class CodeMenu {
 
   /** The chat's /clears (`{at, ts, agents}`): the thread's dividers. */
   clears = $state([]);
+  /** Its compactions while the person was away (`{at, ts, before, after, summary}`, agents/away.rs): the thread's lines. */
+  compacts = $state([]);
+  /** The Code chat compacting while the person was away now (its conversation; null: none), for the line over the box. */
+  awayCompacting = $state(null);
   #choiceSeq = 0;
 
   constructor() {
@@ -198,6 +202,13 @@ export class CodeMenu {
       this.loadChoices();
       if (this.loaded) this.load();
     }).then((u) => (this.#un = u));
+    // A compaction while the person was away (agents/away.rs): started, then done or not.
+    listen('yap-code-compact', (e) => {
+      const p = e.payload || {};
+      if (!p.away) return;
+      if (p.phase === 'start') this.awayCompacting = p.conversation ?? null;
+      else if (this.awayCompacting === p.conversation) this.awayCompacting = null;
+    });
   }
 
   /** The chat shown: its conversation (null: a new chat) and workspace path. Read again when it changes. */
@@ -210,6 +221,7 @@ export class CodeMenu {
     this.folders = [];
     this.serversOff = [];
     this.clears = [];
+    this.compacts = [];
     this.loaded = false;
     this.error = '';
     this.loadChoices();
@@ -225,6 +237,7 @@ export class CodeMenu {
       this.folders = c?.folders ?? [];
       this.serversOff = c?.serversOff ?? [];
       this.clears = c?.clears ?? [];
+      this.compacts = c?.compacts ?? [];
     } catch {
       /* an older Yap, or not a Code chat: nothing chosen */
     }

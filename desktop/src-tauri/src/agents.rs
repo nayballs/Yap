@@ -78,6 +78,7 @@
 //! ([`offered`]).
 
 pub mod approve_card;
+pub mod away;
 pub mod changes;
 pub mod code_chat;
 pub mod commands;

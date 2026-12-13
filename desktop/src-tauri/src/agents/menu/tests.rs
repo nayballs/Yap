@@ -137,7 +137,7 @@ fn a_chats_servers_off_and_folders_reach_its_runs_arguments() {
     let mut spec = Spec::new(r"C:\Users\imogen\Projects\garden-planner", Pay::Plan);
     // (A read-only turn's own, first: kept.)
     spec.disallowed_tools = vec!["Edit".into()];
-    let choices = Choices { folders: vec![r"D:\Shared\seeds".into(), r"D:\Gone".into()], servers_off: vec!["claude.ai Example Docs".into(), "issue-tracker".into()], clears: Vec::new() };
+    let choices = Choices { folders: vec![r"D:\Shared\seeds".into(), r"D:\Gone".into()], servers_off: vec!["claude.ai Example Docs".into(), "issue-tracker".into()], ..Default::default() };
     apply_choices(&mut spec, &choices, &|p| !p.ends_with("Gone"));
     let a = session::args(&spec, &no_files());
     let after = |flag: &str| a.iter().position(|x| x == flag).map(|i| a[i + 1].as_str());

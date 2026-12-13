@@ -1102,6 +1102,8 @@ pub fn run() {
             #[cfg(debug_assertions)]
             chat::auto_archive::e2e_chat_auto_archive,
             #[cfg(debug_assertions)]
+            agents::away::e2e_code_compact_away,
+            #[cfg(debug_assertions)]
             chat::auto_archive::e2e_chat_age,
             #[cfg(debug_assertions)]
             notices::policy::e2e_notice,
@@ -1357,6 +1359,8 @@ pub fn run() {
             dictation::lid::start(&handle);
             // Auto-fix: the pull requests Code chats watch, asked about every few minutes (agents/prs/watch.rs).
             agents::prs::watch::start();
+            // Long Code chats left alone, compacted while the person is away (agents/away.rs).
+            agents::away::start();
             // The stats (Home, Insights) loaded, history they haven't
             // counted counted, before any dictation (stats.rs).
             dictation::stats::init();

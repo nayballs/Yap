@@ -195,6 +195,18 @@ pub struct Compaction {
     pub ms: u64,
     /// Claude Code's own words when it didn't (an error result's).
     pub said: String,
+    /// **Its summary**: the synthetic message the session goes on from
+    /// (a compaction while the person was away shows it under its line).
+    pub summary: String,
+}
+
+/// A message's words: its `content` as a string, or its text blocks joined.
+fn message_text(v: &Value) -> String {
+    match v.get("message").and_then(|m| m.get("content")) {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(parts)) => parts.iter().filter_map(|p| p.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n\n"),
+        _ => String::new(),
+    }
 }
 
 /// **A compaction's output read** (stream-json lines). Pure.
@@ -220,6 +232,9 @@ pub fn parse_compaction(stdout: &str) -> Compaction {
                         out.said = why.chars().take(300).collect();
                     }
                 }
+            }
+            ("user", _) if v.get("isSynthetic").and_then(Value::as_bool) == Some(true) && out.summary.is_empty() => {
+                out.summary = message_text(&v).chars().take(super::menu::SUMMARY_MAX).collect();
             }
             ("result", _) if v.get("is_error").and_then(Value::as_bool) == Some(true) => {
                 out.ok = false;
@@ -249,6 +264,23 @@ pub fn compact_args(session: &str, model: Option<&str>, instructions: &str) -> V
 
 /// Chats compacting now.
 static COMPACTING: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+
+/// **Code chat `conversation` is compacting now** (a turn of its session
+/// waits for it: [`until_compacted`]).
+pub fn compacting(conversation: u64) -> bool {
+    COMPACTING.lock().unwrap_or_else(|p| p.into_inner()).contains(&conversation)
+}
+
+/// **Wait while Code chat `conversation` compacts** (`runner::turn`: a
+/// message sent while a compaction runs, one while the person was away
+/// above all, goes to the session once it's done — never into it at the same
+/// time). At most a compaction's own time and a little more.
+pub async fn until_compacted(conversation: u64) {
+    let until = std::time::Instant::now() + COMPACT_WAIT + Duration::from_secs(30);
+    while compacting(conversation) && std::time::Instant::now() < until {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
 
 fn emit(payload: Value) {
     if let Some(app) = super::runner::app() {
@@ -284,7 +316,13 @@ pub fn compact_ready(conversation: u64) -> Result<Agent, String> {
 
 /// **The chat's `/compact` itself** (its caller knows it works directly).
 pub async fn compact_chat(conversation: u64, instructions: Option<String>) -> Result<Done, String> {
-    let agent = compact_ready(conversation)?;
+    compact_chat_as(conversation, instructions, false).await
+}
+
+/// **A compaction**, the person's `/compact` or — `away` — one while they
+/// were away (`away.rs`): that one keeps its line and summary for the
+/// thread (`menu::add_compacted`), and every window hears `away: true`.
+pub async fn compact_chat_as(conversation: u64, instructions: Option<String>, away: bool) -> Result<Done, String> {
     {
         let mut going = COMPACTING.lock().unwrap_or_else(|p| p.into_inner());
         if going.contains(&conversation) {
@@ -292,7 +330,15 @@ pub async fn compact_chat(conversation: u64, instructions: Option<String>) -> Re
         }
         going.push(conversation);
     }
-    emit(serde_json::json!({ "conversation": conversation, "phase": "start" }));
+    // (Checked once it's marked: a turn starting now either is seen working here, or sees the mark and waits.)
+    let agent = match compact_ready(conversation) {
+        Ok(a) => a,
+        Err(e) => {
+            COMPACTING.lock().unwrap_or_else(|p| p.into_inner()).retain(|c| *c != conversation);
+            return Err(e);
+        }
+    };
+    emit(serde_json::json!({ "conversation": conversation, "phase": "start", "away": away }));
     let program = cli::find();
     let run = tauri::async_runtime::spawn_blocking({
         let agent = agent.clone();
@@ -317,13 +363,13 @@ pub async fn compact_chat(conversation: u64, instructions: Option<String>) -> Re
     let done = match run {
         Ok(c) if c.ok => c,
         Ok(c) => {
-            tracing::info!(conversation, "Code chat: Claude Code didn't compact");
-            emit(serde_json::json!({ "conversation": conversation, "phase": "failed" }));
+            tracing::info!(conversation, away, "Code chat: Claude Code didn't compact");
+            emit(serde_json::json!({ "conversation": conversation, "phase": "failed", "away": away }));
             return Err(if c.said.is_empty() { "Claude Code didn't compact the conversation.".into() } else { format!("Claude Code didn't compact the conversation: {}", c.said) });
         }
         Err(e) => {
-            tracing::info!(conversation, "Code chat: couldn't compact ({e})");
-            emit(serde_json::json!({ "conversation": conversation, "phase": "failed" }));
+            tracing::info!(conversation, away, "Code chat: couldn't compact ({e})");
+            emit(serde_json::json!({ "conversation": conversation, "phase": "failed", "away": away }));
             return Err(e);
         }
     };
@@ -338,8 +384,14 @@ pub async fn compact_chat(conversation: u64, instructions: Option<String>) -> Re
     if window > 0 {
         crate::ai::claude_plan::usage::note_context_now(conversation, crate::ai::claude_plan::usage::Fill { used: done.after, window, known: true });
     }
-    tracing::info!(conversation, before = done.before, after = done.after, ms = done.ms, "Code chat: compacted");
-    emit(serde_json::json!({ "conversation": conversation, "phase": "done", "before": done.before, "after": done.after }));
+    if away {
+        // Its line in the thread, under every message it has now.
+        let at = crate::chat::chats::get(conversation).map_or(0, |c| c.messages.len());
+        super::menu::add_compacted(conversation, at, done.before, done.after, &done.summary);
+        let _ = super::menu::saved();
+    }
+    tracing::info!(conversation, before = done.before, after = done.after, ms = done.ms, away, "Code chat: compacted");
+    emit(serde_json::json!({ "conversation": conversation, "phase": "done", "before": done.before, "after": done.after, "away": away }));
     Ok(Done { handled: true, before: Some(done.before), after: Some(done.after) })
 }
 
@@ -359,7 +411,12 @@ mod tests {
             r#"{"type":"result","subtype":"success","is_error":false,"num_turns":0,"result":"","session_id":"s-1","total_cost_usd":0.4}"#,
         ]
         .join("\n");
-        assert_eq!(parse_compaction(&ok), Compaction { ok: true, before: 54135, after: 2922, ms: 4276, said: String::new() });
+        assert_eq!(parse_compaction(&ok), Compaction { ok: true, before: 54135, after: 2922, ms: 4276, said: String::new(), summary: "This session is being continued…".into() });
+        // Its summary as text blocks too.
+        let blocks = r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Summary: the beds"},{"type":"text","text":"are watered."}]},"isSynthetic":true}"#;
+        assert_eq!(parse_compaction(blocks).summary, "Summary: the beds\n\nare watered.");
+        // Never the person's own message.
+        assert_eq!(parse_compaction(r#"{"type":"user","message":{"content":"mine"}}"#).summary, "");
         let failed = [
             r#"{"type":"system","subtype":"status","status":null,"compact_result":"failed","compact_error":"Not enough messages to compact."}"#,
             r#"{"type":"result","subtype":"success","is_error":false,"num_turns":0,"result":""}"#,

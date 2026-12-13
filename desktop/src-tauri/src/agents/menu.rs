@@ -159,6 +159,11 @@ pub struct Choices {
     /// **Its `/clear`s** (`slash.rs`, 17 Nov 2026), oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub clears: Vec<Clear>,
+    /// **Its compactions while the person was away** (`away.rs`, 13 Dec
+    /// 2026), oldest first: the thread's quiet lines. A new field: an older
+    /// Yap drops it on its save (the lines go; the compactions stay done).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub compacts: Vec<Compacted>,
 }
 
 /// **A `/clear` in a Code chat**: Claude starts afresh from message `at`.
@@ -173,9 +178,29 @@ pub struct Clear {
     pub agents: Vec<String>,
 }
 
+/// **A compaction while the person was away** (`away.rs`): Claude Code
+/// summarised the chat's session before message `at`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Compacted {
+    /// The thread's line goes above this message (how many there were).
+    pub at: usize,
+    /// Unix seconds.
+    pub ts: u64,
+    /// Its context before and after, in tokens.
+    pub before: u64,
+    pub after: u64,
+    /// Claude Code's summary, what Claude goes on from (at most
+    /// [`SUMMARY_MAX`] characters kept), shown under the line on a click.
+    pub summary: String,
+}
+
+/// How much of a compaction's summary is kept (characters).
+pub const SUMMARY_MAX: usize = 20_000;
+
 impl Choices {
     fn is_empty(&self) -> bool {
-        self.folders.is_empty() && self.servers_off.is_empty() && self.clears.is_empty()
+        self.folders.is_empty() && self.servers_off.is_empty() && self.clears.is_empty() && self.compacts.is_empty()
     }
 }
 
@@ -191,6 +216,19 @@ pub fn add_clear(conversation: u64, at: usize, agents: Vec<String>) {
     with_store(|s| {
         let ch = s.chats.entry(conversation).or_default();
         ch.clears.push(Clear { at, ts: super::store::now_secs(), agents });
+        save(s);
+    });
+    emit(None, Some(conversation));
+}
+
+/// **A compaction while the person was away, kept** for chat
+/// `conversation` (`away.rs`): its line above message `at`, its summary
+/// cut at [`SUMMARY_MAX`].
+pub fn add_compacted(conversation: u64, at: usize, before: u64, after: u64, summary: &str) {
+    let summary: String = summary.trim().chars().take(SUMMARY_MAX).collect();
+    with_store(|s| {
+        let ch = s.chats.entry(conversation).or_default();
+        ch.compacts.push(Compacted { at, ts: super::store::now_secs(), before, after, summary });
         save(s);
     });
     emit(None, Some(conversation));
@@ -918,8 +956,8 @@ pub fn chat_deleted(conversation: u64) {
 
 /// **A Fork from here**: the new chat starts with the original's choices.
 pub fn forked(from: u64, to: u64) {
-    // (Never its /clears: they're the original's thread and agents.)
-    let ch = Choices { clears: Vec::new(), ..choices(Some(from), None) };
+    // (Never its /clears nor its compactions: they're the original's thread and agents.)
+    let ch = Choices { clears: Vec::new(), compacts: Vec::new(), ..choices(Some(from), None) };
     if ch.is_empty() {
         return;
     }
@@ -1032,13 +1070,15 @@ pub async fn code_chat_folder_add(app: tauri::AppHandle, window: tauri::WebviewW
 }
 
 /// What a chat chose, read without looking at what Claude Code offers: the
-/// Code edge's "+N folders", the thread's `/clear` dividers.
+/// Code edge's "+N folders", the thread's `/clear` dividers and its lines
+/// for compactions while the person was away.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Chosen {
     pub folders: Vec<FolderRow>,
     pub servers_off: Vec<String>,
     pub clears: Vec<Clear>,
+    pub compacts: Vec<Compacted>,
 }
 
 /// **A chat's own choices** (`conversation`, or a new chat's `workspace`).
@@ -1046,7 +1086,7 @@ pub struct Chosen {
 pub fn code_chat_choices(conversation: Option<u64>, workspace: Option<String>) -> Chosen {
     let ws = workspace_of(conversation, workspace.as_deref()).ok();
     let ch = choices(conversation, ws.as_deref());
-    Chosen { folders: rows(&ch), servers_off: ch.servers_off, clears: ch.clears }
+    Chosen { folders: rows(&ch), servers_off: ch.servers_off, clears: ch.clears, compacts: ch.compacts }
 }
 
 /// **A folder taken off a chat** (the summary panel's ×).
