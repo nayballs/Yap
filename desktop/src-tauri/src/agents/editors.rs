@@ -552,6 +552,7 @@ pub fn start(e: &Editor, abs: &str, rel: &str, line: Option<u32>, workspace: &st
         return Ok(());
     }
     let mut cmd = std::process::Command::new(&e.program);
+    crate::shell::child_env::apply(&mut cmd);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

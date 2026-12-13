@@ -457,7 +457,8 @@ pub fn find_git_in(path: Option<&OsStr>, program_files: Option<&OsStr>) -> Optio
 fn git_env() -> Vec<(OsString, OsString)> {
     const OFF: [&str; 6] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES"];
     const SET: [(&str, &str); 4] = [("GIT_OPTIONAL_LOCKS", "0"), ("GIT_TERMINAL_PROMPT", "0"), ("GIT_LITERAL_PATHSPECS", "1"), ("GIT_PAGER", "cat")];
-    let mut env: Vec<(OsString, OsString)> = std::env::vars_os()
+    let mut env: Vec<(OsString, OsString)> = crate::shell::child_env::vars()
+        .into_iter()
         .filter(|(k, _)| {
             let k = k.to_string_lossy();
             !OFF.iter().chain(SET.iter().map(|(s, _)| s)).any(|s| k.eq_ignore_ascii_case(s))

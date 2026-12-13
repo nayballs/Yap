@@ -274,7 +274,7 @@ pub(super) fn start(launch: &Launch, cwd: &Path, title: &str) -> Result<Started,
     let wide = |s: &OsStr| -> Vec<u16> { s.encode_wide().chain(Some(0)).collect() };
     let app = wide(launch.app.as_os_str());
     let dir = wide(cwd.as_os_str());
-    let env = env_block(&super::clean_env(std::env::vars_os()));
+    let env = env_block(&super::clean_env(crate::shell::child_env::vars()));
     let mut flags = CREATE_UNICODE_ENVIRONMENT;
     if launch.console {
         flags |= CREATE_NEW_CONSOLE;

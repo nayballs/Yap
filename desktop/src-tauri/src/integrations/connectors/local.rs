@@ -276,6 +276,7 @@ pub fn spawn(program: &Program, stderr: Arc<Mutex<Ring>>) -> Result<rmcp::transp
         tracing::warn!(kind = ?e.kind(), "connectors: couldn't make a program's folder");
     }
     let mut cmd = tokio::process::Command::new(&program.path);
+    crate::shell::child_env::apply_tokio(&mut cmd);
     cmd.args(&program.args).current_dir(&program.cwd);
     for (name, _) in std::env::vars_os() {
         if name.to_string_lossy().to_ascii_uppercase().starts_with("YAP_") {

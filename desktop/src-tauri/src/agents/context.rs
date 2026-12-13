@@ -503,7 +503,7 @@ fn run(program: &Program, agent: &Agent) -> Result<Breakdown, String> {
     spec.conversation = Conversation::Resume(agent.session.clone());
     let files = RunFiles::write(&spec)?;
     let extra: Vec<(String, String)> = super::runner::TODO_ENV.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-    let env: Vec<(OsString, OsString)> = session::environment(std::env::vars_os(), &pay, &extra)?;
+    let env: Vec<(OsString, OsString)> = session::environment(crate::shell::child_env::vars(), &pay, &extra)?;
     let model = Some(agent.model.as_str());
     let a = args(&agent.session, model, files.files().settings.as_deref());
     let a: Vec<&str> = a.iter().map(String::as_str).collect();

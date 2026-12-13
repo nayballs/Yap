@@ -1884,7 +1884,9 @@ results, one `session_id`).
   it as `${YAP_RUN_KEY}` (the hook lists it in `allowedEnvVars`, as an http
   hook must). Claude Code fills it in itself. An inherited `YAP_RUN_KEY` (a
   Yap started from an agent's command) is taken off every run.
-- **Paying is never ambiguous** (`environment`): Yap's environment with every
+- **Paying is never ambiguous** (`environment`): Yap's environment (without a
+  dev run's own variables and `PATH` folders: `shell::child_env::vars`,
+  [app-shell.md](./app-shell.md#modules)) with every
   `CLAUDE…` and `ANTHROPIC_…` variable taken off (`cli::clean_env`;
   `CLAUDE_CONFIG_DIR` stays, and Yap's own `YAP_…` names), then
   `ANTHROPIC_API_KEY` set for a key run and absent for a plan run. A

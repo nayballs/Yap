@@ -7,6 +7,7 @@ pub mod autostart;
 pub mod awake;
 pub mod bench;
 pub mod browsers;
+pub mod child_env;
 pub mod com;
 pub mod commands;
 pub mod credentials;

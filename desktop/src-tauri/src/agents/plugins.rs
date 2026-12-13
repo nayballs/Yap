@@ -77,7 +77,7 @@ pub fn parse_list(stdout: &str) -> Option<Vec<Installed>> {
 
 /// `claude plugin list --json` run in `dir` (its project's plugins too).
 fn list_in(program: &Program, dir: &Path) -> Result<Vec<Installed>, String> {
-    let place = cli::Place { dir: dir.to_path_buf(), env: cli::clean_env(std::env::vars_os()), what: "Claude Code" };
+    let place = cli::Place { dir: dir.to_path_buf(), env: cli::clean_env(crate::shell::child_env::vars()), what: "Claude Code" };
     let out = cli::run_captured_at(program, &["plugin", "list", "--json"], place, PLUGIN_WAIT)?;
     parse_list(&out.stdout).ok_or_else(|| "Claude Code didn't list its plugins.".to_string())
 }

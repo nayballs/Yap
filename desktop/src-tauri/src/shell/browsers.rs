@@ -188,7 +188,7 @@ pub fn label() -> String {
 pub fn open(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
     let web = url.to_ascii_lowercase().starts_with("http");
     if let Some(b) = chosen().filter(|_| web) {
-        let started = std::process::Command::new(&b.exe)
+        let started = crate::shell::child_env::apply(&mut std::process::Command::new(&b.exe))
             .arg(url)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -215,7 +215,7 @@ pub fn open_file(app: &tauri::AppHandle, path: &Path) -> Result<(), String> {
     let url = url::Url::from_file_path(path).map_err(|_| "Couldn't open that page in your browser.".to_string())?.to_string();
     let exe = chosen().map(|b| b.exe).or_else(|| read().1);
     if let Some(exe) = exe {
-        let started = std::process::Command::new(&exe)
+        let started = crate::shell::child_env::apply(&mut std::process::Command::new(&exe))
             .arg(&url)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())

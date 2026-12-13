@@ -786,7 +786,7 @@ impl Session {
         }
         let files = RunFiles::write(&spec)?;
         let mut cmd = program.command(&args(&spec, &files.files))?;
-        let env = environment(std::env::vars_os(), &spec.pay, &spec.env)?;
+        let env = environment(crate::shell::child_env::vars(), &spec.pay, &spec.env)?;
         cmd.env_clear().envs(env).current_dir(&spec.cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(windows)]
         let since = crate::shell::procs::now_filetime();

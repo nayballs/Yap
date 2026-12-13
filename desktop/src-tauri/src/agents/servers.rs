@@ -548,6 +548,7 @@ pub async fn start(workspace: &Path, name: &str) -> Result<Info, String> {
     }
     let exe = resolve(&command, &dir).ok_or_else(|| format!("Yap couldn't find the command “{command}”: is it installed, and on PATH?"))?;
     let mut cmd = tokio::process::Command::new(&exe);
+    crate::shell::child_env::apply_tokio(&mut cmd);
     cmd.args(&args)
         .current_dir(&dir)
         .envs(&cfg.env)
