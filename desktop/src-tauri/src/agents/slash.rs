@@ -349,7 +349,7 @@ pub async fn compact_chat_as(conversation: u64, instructions: Option<String>, aw
             let key = cfg.provider_api_key("anthropic", "");
             let pay = if agent.pay == "key" && !key.trim().is_empty() { Pay::ApiKey(session::ApiKey::new(key)) } else { Pay::Plan };
             let extra: Vec<(String, String)> = super::runner::TODO_ENV.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-            let env: Vec<(OsString, OsString)> = session::environment(std::env::vars_os(), &pay, &extra)?;
+            let env: Vec<(OsString, OsString)> = session::environment(crate::shell::child_env::vars(), &pay, &extra)?;
             let args = compact_args(&agent.session, Some(&agent.model), &instructions);
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
             let out = cli::run_captured_at(&program, &args, Place { dir: agent.path.clone().into(), env, what: "Claude Code" }, COMPACT_WAIT)?;

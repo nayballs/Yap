@@ -264,7 +264,7 @@ pub fn open_llm_folder() -> Result<(), String> {
     let opener = "open";
     #[cfg(all(unix, not(target_os = "macos")))]
     let opener = "xdg-open";
-    std::process::Command::new(opener)
+    crate::shell::child_env::apply(&mut std::process::Command::new(opener))
         .arg(&dir)
         .spawn()
         .map(|_| ())

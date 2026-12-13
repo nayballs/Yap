@@ -312,6 +312,7 @@ pub async fn start(conversation: u64, block: &str, lang: &str, asked: bool) -> R
     }
     let (exe, ran_as, ran_in, note) = program(shell)?;
     let mut cmd = tokio::process::Command::new(&exe);
+    crate::shell::child_env::apply_tokio(&mut cmd);
     cmd.current_dir(&dir)
         .env("NO_COLOR", "1")
         .env("FORCE_COLOR", "0")

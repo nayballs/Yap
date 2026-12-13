@@ -275,6 +275,53 @@ re-exported by the module, except `local_llm`'s, which callers name
   swap the cloak for "park off-screen, show+hide, move back": DWM's close animation
   follows the window back on-screen — that flashed the "Welcome to Yap" window on
   every launch until 2026-09-25.
+- **What a program Yap starts inherits** (13 Dec 2026, `shell/child_env.rs`):
+  Yap's environment without what a dev run's launch chain set up for Yap
+  itself. Yap - Dev runs as `scripts/dev.bat` → npm → the Tauri CLI →
+  `cargo run`, and each one adds to Yap's environment:
+  - dev.bat: `CARGO_TARGET_DIR`, `WEBVIEW2_*` (a web view folder of its own,
+    a debugging port) and `YAP_DEV_*`;
+  - npm: `npm_*`, `INIT_CWD`, `NODE`, `COLOR`, `EDITOR`, and a
+    `node_modules\.bin` for every folder up to the drive's root;
+  - the Tauri CLI: `TAURI_*`;
+  - cargo and rustup: `CARGO_*`, `RUSTUP_TOOLCHAIN`, `RUST_RECURSION_COUNT`
+    and `LD_LIBRARY_PATH`, and on `PATH` the target folder, the toolchain's
+    and every native library folder a build script names (whisper-rs-sys
+    alone: about 200).
+
+  Passed on, these broke the person's own work in a Code chat on another
+  project:
+  - `PATH` was 26,805 characters, and cmd.exe reads only the first 8,191, so
+    `node` fell off the end and every `npm run` failed;
+  - their cargo builds went into Yap - Dev's own folder;
+  - another WebView2 app hung with no window, because it opened Yap's web
+    view folder with other arguments.
+
+  **How `child_env::vars()` cleans it:**
+  - Those variables are taken off. One the person's own Windows environment
+    sets keeps that value instead (the registry's, `HKCU\Environment` over
+    the system's, as Explorer gives it).
+  - `PATH` loses the chain's folders (one on the person's own `PATH` stays)
+    and its repeats.
+  - npm's and cargo's variables go only when npm or cargo is in the chain
+    (their own variables say so). So a Yap started from Explorer passes on
+    everything it has, except `WEBVIEW2_*`, which belong to Yap's own web
+    views.
+
+  **Where it's used:** `apply` / `apply_tokio` (called first on the command)
+  and `vars()` feed Claude Code (every `cli::clean_env` caller), dev servers,
+  ▶ Run, connectors' programs, Git, `gh`, editors, browsers and File
+  Explorer.
+
+  **Where it isn't:**
+  - Yap's own exe (`yap.exe diarize`…) and its sidecars (llama.cpp, the
+    voices), which may need what cargo set up.
+  - A file or app opened through Windows' shell (the opener plugin,
+    `ShellExecuteExW`), which still gets Yap's own environment.
+
+  Unit tests feed it a dev run's environment and check that a real `cmd.exe`
+  started with the result sees none of those variables and a `PATH` under
+  8,191 characters.
 - **Claude Code's processes** (2026-11-07, `ai/claude_code/`): each session
   Yap starts (a plan chat, a one-shot call, an agent) is in Yap's kill-on-close
   job (`procs::end_with_yap`): it ends when Yap does, and an agent is then marked

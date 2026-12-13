@@ -132,6 +132,7 @@ fn from_git(folder: &Path) -> Option<Vec<String>> {
         return None;
     }
     let mut cmd = std::process::Command::new("git");
+    crate::shell::child_env::apply(&mut cmd);
     cmd.args(["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).current_dir(folder).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     #[cfg(windows)]
     {

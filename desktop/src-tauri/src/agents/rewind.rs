@@ -241,7 +241,7 @@ fn rewind_session(program: &Program, agent: &Agent, session_id: &str, at: &str) 
     spec.conversation = Conversation::Resume(session_id.to_string());
     let files = RunFiles::write(&spec)?;
     let extra = vec![(runner::CHECKPOINT_ENV.0.to_string(), runner::CHECKPOINT_ENV.1.to_string())];
-    let env = session::environment(std::env::vars_os(), &Pay::Plan, &extra)?;
+    let env = session::environment(crate::shell::child_env::vars(), &Pay::Plan, &extra)?;
     let a = rewind_args(session_id, at, files.files().settings.as_deref());
     let a: Vec<&str> = a.iter().map(String::as_str).collect();
     let out = cli::run_captured_at(program, &a, Place { dir: agent.path.clone().into(), env, what: "Claude Code" }, REWIND_TIMEOUT)?;

@@ -243,6 +243,7 @@ One line per module: what it is, and at most the one or two facts to know before
 - `shell/window.rs` / `settings.rs` / `autostart.rs` / `logging.rs` / `commands.rs` — the main window (`show_quietly`), config applied, launch at sign-in, the log, links.
 - `shell/tray.rs` / `context_menu.rs` / `guide.rs` / `help.rs` — the tray; WebView2's menu cut down; getting started; the shortcut sheet.
 - `shell/procs.rs` / `com.rs` / `awake.rs` — helpers never outlive Yap; COM kept up; the PC kept awake for Remote Control.
+- `shell/child_env.rs` — what every program Yap starts inherits: a dev run's own variables (`CARGO_*`, `npm_*`, `TAURI_*`, `WEBVIEW2_*`) and `PATH` folders taken off.
 - `shell/browsers.rs` / `download.rs` / `file_drop.rs` / `webview_memory.rs` / `theme.rs` / `portable.rs` — link browser, downloads, dropped files, hidden webviews' memory, theme, portable mode.
 - `shell/view_fit.rs` / `page_watch.rs` / `webview_gone.rs` — the page refitted to its window; a blank or crashed page reloaded; WebView2 gone → restart once nothing would be lost.
 - `shell/bench.rs` / `e2e.rs` / `realtest.rs` / `lab.rs` — `yap.exe bench`; test mode, robot mode, Yap Lab ([lab.md](./docs/lab.md)).

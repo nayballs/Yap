@@ -359,7 +359,7 @@ pub(crate) struct Captured {
 /// Run `program args` to the end (at most `timeout`), its output captured:
 /// no window, Yap's cleaned environment, in the temp folder, tied to Yap.
 pub(crate) fn run_captured(program: &Program, args: &[&str], timeout: Duration) -> Result<Captured, String> {
-    let place = Place { dir: std::env::temp_dir(), env: clean_env(std::env::vars_os()), what: "Claude Code" };
+    let place = Place { dir: std::env::temp_dir(), env: clean_env(crate::shell::child_env::vars()), what: "Claude Code" };
     run_captured_at(program, args, place, timeout)
 }
 
