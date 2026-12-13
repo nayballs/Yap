@@ -663,7 +663,9 @@ on an element that also has a `settings.css` class (`set-note`,
   line, scope and version, a switch running `claude plugin enable|disable`;
   none for a synced or managed one; with Yap Code off, one line and Claude
   Code isn't asked: [yap-code.md](./yap-code.md#a-code-chats--menu-2026-11-17));
-  **Animate Code chats**, `agentsAnimate`,
+  **Compact long chats while you're away** (`agentsCompactAway`, 2026-12-13,
+  under Work directly: `agents/away.rs`, yap-code.md "Compacted while you were
+  away"); **Animate Code chats**, `agentsAnimate`,
   yap-code.md "Code chats"); **Ask before sending an agent** (`agentsAsk`: When it
   matters, the default — a workspace agents haven't used yet, or after the chat
   read the web —, Always, Never) and **Read agent reports aloud** (`agentsSpeak`); the limits ("One agent at a time per

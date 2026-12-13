@@ -997,6 +997,12 @@
       {#if !compactLine.done}<span class="cmddots" aria-hidden="true"><span></span><span></span><span></span></span>{/if}
       <span>{compactLine.text}</span>
     </div>
+  {:else if chat.activeId != null && codeMenu?.awayCompacting === chat.activeId}
+    <!-- Compacting while the person was away (agents/away.rs): a message sent now waits for it. -->
+    <div class="cmdline" aria-live="polite" data-testid="code-compact-line">
+      <span class="cmddots" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span>Compacting the conversation while you were away… a message sent now goes to Claude once it's done</span>
+    </div>
   {/if}
   <div class="inputbar">
     <CodeEdge {code} conversation={chat.activeId} folders={codeMenu.folders} />

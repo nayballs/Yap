@@ -1421,6 +1421,13 @@ pub struct YapConfig {
     /// Chat's model hands each request to an agent, as before.
     #[serde(default = "default_true")]
     pub agents_direct: bool,
+    /// **"Compact long chats while you're away"** (Settings → Yap Code, 13 Dec
+    /// 2026, the Claude app's "Compacted session while you were away"): a Code
+    /// chat that works directly, grown long and left alone, is compacted in the
+    /// background by Claude Code's own `/compact` (`agents/away.rs`). On by
+    /// default. A new field: an older Yap drops it on its save (on again).
+    #[serde(default = "default_true")]
+    pub agents_compact_away: bool,
     /// **"Open file links in"** (Settings → Yap Code, 16 Nov 2026,
     /// `agents/editors.rs`): where a file link in a Code chat opens on a
     /// click — "yap" (Yap's file view beside the chat, the default),
@@ -1882,6 +1889,7 @@ impl Default for YapConfig {
             agents_animate: true,
             agents_clean_speech: true,
             agents_direct: true,
+            agents_compact_away: true,
             agents_open_files: default_agents_open_files(),
             memory_search_chats: true,
             memory_learn_chats: true,
@@ -3928,7 +3936,7 @@ mod tests {
         assert!(back.agents_enabled && back.agents_pay == "key" && back.agents_max == 1);
         // A new install: Yap Code's defaults, off.
         let fresh: YapConfig = serde_json::from_str("{}").unwrap();
-        assert!(!fresh.agents_enabled && fresh.agents_animate && fresh.agents_clean_speech && fresh.agents_direct);
+        assert!(!fresh.agents_enabled && fresh.agents_animate && fresh.agents_clean_speech && fresh.agents_direct && fresh.agents_compact_away);
     }
 
     #[test]

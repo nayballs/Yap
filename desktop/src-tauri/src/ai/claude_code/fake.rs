@@ -98,7 +98,7 @@
 //!   `{"commands": …}` and `mcp_status` with `{"mcpServers": …}`, as 2.1.296
 //!   answers them, until stdin closes; `dump`: a line appended there with its
 //!   arguments and folder. Without `_offers`, both are refused.
-//! - `{"_compact":{"before":N,"after":N,"fail":"…","dump":"<file>"}}`
+//! - `{"_compact":{"before":N,"after":N,"fail":"…","dump":"<file>","sleep_ms":N}}`
 //!   (anywhere in the script): **`-p "/compact …" --resume <session>`** (a
 //!   Code chat's `/compact`, `agents/slash.rs`) prints what 2.1.296 prints
 //!   for a compaction — `status` compacting, `compact_result`, an init, a
@@ -330,12 +330,16 @@ fn dump_line(file: Option<&str>, line: &Value) {
     }
 }
 
-/// **`/compact`** from the script's `_compact` (`{before, after, fail?, dump?}`), as 2.1.296 answers it: the status
-/// lines, its init, the boundary with its sizes, the summary and an empty result — or, with `fail`, a failed one.
+/// **`/compact`** from the script's `_compact` (`{before, after, fail?, dump?, sleep_ms?}`), as 2.1.296 answers it: the
+/// status lines, its init, the boundary with its sizes, the summary and an empty result — or, with `fail`, a failed
+/// one; `sleep_ms` first, a compaction that takes its time.
 fn compact_answer(script: &str, args: &[String]) -> i32 {
     let rule = rule_of(script, "_compact");
     let ctx = Ctx::from_args(args).unwrap_or_default();
     dump_line(rule.get("dump").and_then(Value::as_str), &json!({"args": args, "cwd": ctx.cwd, "persist": ctx.persist}));
+    if let Some(ms) = rule.get("sleep_ms").and_then(Value::as_u64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
     let session = ctx.session_id.as_str();
     let mut lines = vec![json!({"type": "system", "subtype": "status", "status": "compacting", "session_id": session})];
     if let Some(why) = rule.get("fail").and_then(Value::as_str) {

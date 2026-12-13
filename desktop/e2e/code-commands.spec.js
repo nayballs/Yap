@@ -126,7 +126,7 @@ test.beforeEach(async ({ yap, main }) => {
   freshFolders();
   await yap.invoke('e2e_claude_script', { script: writeScript('turns', TURNS) });
   await yap.invoke('e2e_claude_approve_auto', { allow: true });
-  await setConfig(yap, main, { agentsEnabled: true, agentsDirect: true, agentsAsk: 'new-or-web', agentsSpeak: 'never', agentsMode: 'auto', webSearch: false, speakReplies: false, assistantScreen: false, theme: 'light' });
+  await setConfig(yap, main, { agentsEnabled: true, agentsDirect: true, agentsCompactAway: true, agentsAsk: 'new-or-web', agentsSpeak: 'never', agentsMode: 'auto', webSearch: false, speakReplies: false, assistantScreen: false, theme: 'light' });
   if (!(await yap.invoke('workspaces_list')).some((f) => f.name === 'garden-planner')) await yap.invoke('workspaces_add', { path: GARDEN });
 });
 
@@ -309,6 +309,74 @@ test('/compact: Claude Code compacts the session itself, a quiet line while it r
   await expect(line).toContainText('Compacted', { timeout: 20_000 });
   await shot(main, '05-compacted-dark');
   await theme(yap, main, 'light');
+});
+
+// **Compacted while you were away** (13 Dec 2026, agents/away.rs: the Claude app's "Compacted session while you were
+// away · from 422.5K tokens"): a long Code chat left alone, compacted in the background by Claude Code's own /compact.
+// A pass's time rules are met in a test run (`e2e_code_compact_away`); its size is the stand-in's (a turn of ~30k).
+test('a long chat left alone is compacted while you are away: its line in the thread, the summary on a click, once a turn, never switched off', async ({ yap, main, shot }) => {
+  await codeChat(main);
+  const first = await send(yap, main, 'When are the beds watered?');
+  await idle(yap);
+  const conversation = (await agents(yap)).find((a) => a.session === after(first, '--session-id'))?.conversation;
+  expect(conversation).toBeTruthy();
+  // Not long enough: left alone.
+  expect(await yap.invoke('e2e_code_compact_away', { conversation, atLeast: 40_000 })).toEqual([]);
+  // "Compact long chats while you're away" off: never.
+  await setConfig(yap, main, { agentsCompactAway: false });
+  expect(await yap.invoke('e2e_code_compact_away', { conversation, atLeast: 20_000 })).toEqual([]);
+  expect(jsonLines(COMPACTS)).toEqual([]);
+  await setConfig(yap, main, { agentsCompactAway: true });
+  // Long enough, left alone: Claude Code's own /compact on the chat's session and model, saved into it.
+  expect(await yap.invoke('e2e_code_compact_away', { conversation, atLeast: 20_000 })).toEqual([conversation]);
+  const run = jsonLines(COMPACTS).at(-1);
+  expect(run.args.slice(0, 2)).toEqual(['-p', '/compact']);
+  expect(after(run.args, '--resume')).toBe(after(first, '--session-id'));
+  expect(after(run.args, '--model')).toBe('claude-haiku-5-5');
+  expect(run.persist).toBe(true);
+  // Its line at the thread's foot, how full it was; the summary Claude goes on from on a click.
+  const line = main.getByTestId('chat-compacted');
+  await expect(line).toHaveText(/^Compacted while you were away · from 54k tokens/, { timeout: 10_000 });
+  await expect(main.getByTestId('chat-compacted-summary')).toHaveCount(0);
+  await line.getByRole('button').click();
+  await expect(main.getByTestId('chat-compacted-summary')).toContainText('This session is being continued from a previous conversation');
+  // The chat's ring: the compacted size.
+  await expect.poll(async () => (await yap.invoke('claude_plan_usage', {})).contexts?.[String(conversation)]?.used, { timeout: 10_000 }).toBe(3_000);
+  await shot(main, '06-compacted-while-away-light');
+  // Each turn tried once: another pass leaves it.
+  expect(await yap.invoke('e2e_code_compact_away', { conversation, atLeast: 1 })).toEqual([]);
+  expect(jsonLines(COMPACTS)).toHaveLength(1);
+  // The next message carries on the same session; the line stays above it.
+  const next = await send(yap, main, 'And the herbs?');
+  expect(after(next, '--resume')).toBe(after(first, '--session-id'));
+  await idle(yap);
+  await expect(line).toHaveCount(1);
+  await theme(yap, main, 'dark');
+  await shot(main, '07-compacted-while-away-dark');
+  await theme(yap, main, 'light');
+});
+
+test('a message sent while a chat compacts in the background waits for it: never into the session at the same time', async ({ yap, main }) => {
+  await yap.invoke('e2e_claude_script', { script: writeScript('slow-compact', TURNS.map((l) => (l._compact ? { _compact: { ...l._compact, sleep_ms: 4_000 } } : l))) });
+  await codeChat(main);
+  const first = await send(yap, main, 'When are the beds watered?');
+  await idle(yap);
+  const conversation = (await agents(yap)).find((a) => a.session === after(first, '--session-id'))?.conversation;
+  const compacting = yap.invoke('e2e_code_compact_away', { conversation, atLeast: 20_000 });
+  // Over the box while it runs.
+  await expect(main.getByTestId('code-compact-line')).toContainText('while you were away', { timeout: 10_000 });
+  const before = argsSeen().length;
+  await box(main).fill('And the herbs?');
+  await main.getByRole('button', { name: 'Send', exact: true }).click();
+  // Its run waits for the compaction…
+  await main.waitForTimeout(1_500);
+  expect(argsSeen()).toHaveLength(before);
+  expect((await compacting).length).toBe(1);
+  // …then goes to the same session, from the summary.
+  await expect.poll(() => argsSeen().length, { timeout: 20_000 }).toBe(before + 1);
+  expect(after(argsSeen().at(-1), '--resume')).toBe(after(first, '--session-id'));
+  await idle(yap);
+  await expect(main.getByTestId('code-compact-line')).toHaveCount(0);
 });
 
 test('/model: the chat model chip switched, its effort kept; alone, the picker opens; one it has no such model for is said', async ({ yap, main, shot }) => {

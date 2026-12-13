@@ -262,6 +262,15 @@
       desc="On your Claude plan, what you type in a {CODE_NAME} chat goes straight to Claude Code in that workspace. It does the work itself and answers in its own words, as Claude Code's own app does. Off: Chat hands each request to an agent and tells you what came of it."
     />
   </Row>
+  <!-- A long Code chat left alone, compacted in the background (agents/away.rs, 13 Dec 2026): the Claude app's
+       "Compacted session while you were away". -->
+  <Row setting="yap-code-compact-away">
+    <Toggle
+      bind:checked={cfg.agentsCompactAway}
+      label="Compact long chats while you're away"
+      desc="When a {CODE_NAME} chat that works directly has grown long and you've left it for a while, Claude Code summarises it in the background, so your next message doesn't wait for that. It uses a little of your plan. A line in the chat says when it happened, with the summary."
+    />
+  </Row>
   <!-- What's said into a Code chat, cleaned up as an AI prompt, word for
        word (ai/cleanup_styles.rs `cleans_question`); plain chats have their
        own switch in Settings → Voice Assistant. -->

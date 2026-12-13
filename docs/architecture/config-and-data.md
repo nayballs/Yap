@@ -381,6 +381,11 @@
   a slow light round a Code chat's box while its agent runs; on) +
   agents_clean_speech ("Clean up what you say in Code chats": chat_clean_speech's
   twin for a Code chat's spoken questions, its own switch; on, 2026-11-07) +
+  agents_compact_away (`agentsCompactAway`, "Compact long chats while you're
+  away", Settings → Yap Code, 2026-12-13, `agents/away.rs`: a long Code chat
+  that works directly, left alone while the person is away, compacted in the
+  background by Claude Code's own `/compact`; on. A new field: an older Yap
+  drops it on its save, on again) +
   agents_open_files (`agentsOpenFiles`, "Open file links in", Settings → Yap
   Code → Files in Code chats, 2026-11-16, `agents/editors.rs`: where a Code
   chat's file link opens on a click — "yap", Yap's file view, the default;
@@ -1033,7 +1038,9 @@
   skills with their lines, its MCP servers, its plugins; from a run's init or a
   look), and per chat the folders it added (`--add-dir`), the servers it
   switched off and its `/clear`s (where the thread's divider goes, the agents
-  set aside: `agents/slash.rs`).
+  set aside: `agents/slash.rs`) and its compactions while the person was away
+  (`compacts`: where the thread's line goes, when, the sizes, Claude Code's
+  summary up to 20,000 characters: `agents/away.rs`).
   `%APPDATA%/yap/code_links.json` (`agents/linked.rs`, 7 Dec 2026) — Code chats
   that work together: which chat started which side chat (`started`), the side
   chats a chat's Claude proposed (`proposals`: their cards, started or

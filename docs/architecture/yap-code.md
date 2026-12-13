@@ -1390,6 +1390,61 @@ in a run), so a workspace's menu stayed bare for a day — a mostly bare
 list is now looked at again at the next menu (`menu::bare`); and the
 "Compacted" line never went away.
 
+## Compacted while you were away (2026-12-13)
+
+The maintainer noticed the Claude app compacts a conversation by itself
+when nothing is going on ("Compacted session while you were away · from
+422.5K tokens ›" in its thread) and asked for the same. Without it a long
+Code chat is compacted only by Claude Code itself, near the model's context
+limit, in the middle of a turn while the person waits — and every turn of a
+long chat reads its whole context again. How the Claude app decides when
+isn't documented (and its code isn't ours to read), so Yap's rules are its
+own (`agents/away.rs`, `away::due`, pure):
+
+- **"Compact long chats while you're away"** on (Settings → Assistant → Yap
+  Code, `agentsCompactAway`, on by default), Yap Code on, the chat works
+  directly;
+- **long**: its latest turn's context at least `away::threshold` — 60 % of
+  the model's window, at most 200k tokens (120k of a 200k window, 200k of
+  1M; 150k where the window isn't known);
+- **left alone**: nothing of it working or queued, no Rewind waiting
+  (`slash::compact_ready`), its latest turn over 15 minutes ago;
+- **the person away from it**: nobody has touched this PC for 10 minutes
+  (Windows' last input, `input_hook::idle_ms`), or Chat doesn't show this
+  chat;
+- **once a turn**: each turn is tried once, whatever came of it (a failed
+  compaction waits for the chat's next turn; a done one leaves it short).
+
+Looked at every minute while Yap runs (`away::start`), one chat a pass;
+never in a test run, where `e2e_code_compact_away` runs one pass (its time
+rules met, a size of the test's). The compaction is `/compact`'s own
+(`slash::compact_chat_as`, `away`): Claude Code's compaction run headless on
+the session, saved into it, paid as the chat is; every window hears
+`yap-code-compact` with `away: true`. A message sent while it runs **waits
+for it** (`runner::turn` → `slash::until_compacted`: never into the session
+at the same time; the line over the box says so — "Compacting the
+conversation while you were away… a message sent now goes to Claude once
+it's done"). A compaction is marked before it checks the chat is free, and a
+turn marked working before it checks for a compaction, so the two never
+miss each other.
+
+**Its line in the thread** (`CompactedLine.svelte`): "Compacted while you
+were away · from 422k tokens ›", above the message it came before (at the
+foot until the next one), in the working line's size and colour; a click
+shows Claude Code's summary — what Claude goes on from — under it (rendered
+markdown, scrolled past 320 px). Kept with the chat's choices in
+`code_menu.json` (`menu::Compacted`: where, when, the sizes, the summary
+up to 20,000 characters), never copied into a fork. The person's own
+`/compact` shows its quiet line over the box as before, no line in the
+thread.
+
+**Tests**: `away.rs`' (the threshold, when it's due, once a turn),
+`slash.rs`' (the summary read, as a string or text blocks, never the
+person's own message), `code-commands.spec.js` (too short, switched off,
+then Claude Code's `/compact` on the session; its line, the summary on a
+click, the ring's size, once a turn, the next message on the same session,
+light and dark; and a message sent during a slow compaction waits for it).
+
 ## /agents: the Agent panel (2026-11-18)
 
 The maintainer typed `/agents` in a Code chat to see its Agent panel and got

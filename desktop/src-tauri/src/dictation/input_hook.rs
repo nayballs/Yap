@@ -1334,6 +1334,25 @@ fn format_binding(key_type: u8, key_code: u32, mods: u8) -> String {
 
 // ---- Windows-specific hooks ----
 
+/// **How long since anyone touched this PC** (Windows' own last input, keys
+/// and mouse, in ms): how long the person has been away (`agents/away.rs`).
+/// `None` where Windows can't say, or off Windows.
+pub fn idle_ms() -> Option<u64> {
+    #[cfg(target_os = "windows")]
+    {
+        let mut input = win32::LASTINPUTINFO { size: std::mem::size_of::<win32::LASTINPUTINFO>() as u32, time: 0 };
+        if unsafe { win32::GetLastInputInfo(&mut input) } == 0 {
+            return None;
+        }
+        // (Tick counts wrap after 49.7 days: the difference as such.)
+        Some(u64::from(unsafe { win32::GetTickCount() }.wrapping_sub(input.time)))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod win32 {
     use std::ffi::c_int;

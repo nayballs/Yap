@@ -1454,6 +1454,16 @@ pub fn agent_spec(
 async fn turn(id: &str, message: Option<String>) -> (Status, u32) {
     // Its turns kept from now on (an agent from before them: one, its brief).
     let Some(agent) = store::update(id, Agent::keep_turns) else { return (Status::Failed, 0) };
+    // **Its chat compacting** (the person's /compact, or one while they were away: `away.rs`): the turn goes to the
+    // session once that's done, never into it at the same time.
+    let agent = match agent.conversation.filter(|c| super::slash::compacting(*c)) {
+        Some(c) => {
+            tracing::info!(id, conversation = c, "Agents: its turn waits for the chat's compaction");
+            super::slash::until_compacted(c).await;
+            store::get(id).unwrap_or(agent)
+        }
+        None => agent,
+    };
     let n = agent.turn_list.last().map_or(1, |t| t.n);
     // **The workspace as the turn found it** (`changes.rs`), read while
     // Claude Code's status is checked: what its commands make or change is
