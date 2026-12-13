@@ -53,6 +53,11 @@ jobs:
           fi
           node --test scripts/privacy-guard.test.mjs
 
+      # CLAUDE.md is read by every Claude session before it starts: it stays an
+      # index (40 KB at most, a list line at most 300 characters; 13 Dec 2026).
+      - name: CLAUDE.md stays an index
+        run: node scripts/claude-md-check.mjs && node --test scripts/claude-md-check.test.mjs
+
       # The issue-labels workflow's areas against the bug form's "Which part of
       # Yap?" options (an option renamed in one but not the other would leave
       # new issues unlabelled), and its script on made-up events.

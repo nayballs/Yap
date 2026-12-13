@@ -1,6 +1,6 @@
 # Updates and releases
 
-How a running Yap finds and installs updates, the installer, the stable and nightly channels, and how to cut a nightly. The dev → nightly → stable workflow itself is in [CLAUDE.md](../../CLAUDE.md).
+How a running Yap finds and installs updates, the installer, the stable and nightly channels, and how to cut a nightly. The dev → nightly → stable workflow itself is in [build-and-test.md](./build-and-test.md#the-dev--nightly--stable-workflow-agreed-2026-10-05).
 
 [Architecture index](./README.md) · [CLAUDE.md](../../CLAUDE.md)
 

@@ -1,6 +1,6 @@
 # Build and test
 
-Feature flags, running in dev, CI, the end-to-end UI suite and the real-app robot tests, plus test mode (`shell/e2e.rs`) and robot mode (`shell/realtest.rs`). The guides are [`docs/e2e-tests.md`](../e2e-tests.md) and [`docs/model-evals.md`](../model-evals.md); the speaker engine's tests are in [speakers.md](./speakers.md).
+Feature flags, running in dev, the dev → nightly → stable workflow, CI, the end-to-end UI suite and the real-app robot tests, plus test mode (`shell/e2e.rs`) and robot mode (`shell/realtest.rs`). The guides are [`docs/e2e-tests.md`](../e2e-tests.md) and [`docs/model-evals.md`](../model-evals.md); the speaker engine's tests are in [speakers.md](./speakers.md).
 
 [Architecture index](./README.md) · [CLAUDE.md](../../CLAUDE.md)
 
@@ -213,6 +213,42 @@ one cache of compiled crates they all share:
   the crates that use a build script's output with the ones built on them (the
   138 misses).
 
+## The dev → nightly → stable workflow (agreed 2026-10-05)
+
+**Dev first, nightly for batches.** Every change goes through these steps in order
+(CLAUDE.md keeps the short version):
+
+1. **Claude builds it and tests it.** `npm run build` + `cargo clippy --all-targets
+   --locked -- -D warnings` + `cargo test`, then **the e2e specs the change touches**
+   (`npx playwright test -c desktop/e2e <spec>` after `npm run test:app:build`; add or
+   extend a spec for anything new); the full suite only for a batch or before a nightly.
+   For **pasting, inserting text, the clipboard, terminals/chat apps, the mic path or
+   STT**, also the robot tests (`npm run test:real`, + `npm run test:real:build --
+   --engines` for real STT), so Claude checks it itself instead of handing over a
+   checklist (they take the keyboard focus ~1.5 min). For **speech-to-text or cleanup**,
+   also the maintainer's own dictations (`yap.exe dictation-check collect`, then
+   `run … --cleanup`: nothing flagged or worse than the baseline). Push to main: CI, the
+   E2E workflow and the pre-push privacy guard re-check every push.
+2. **The maintainer tries it in the dev build** ("Yap - Dev" = `scripts\dev.bat`, the
+   real GPU pipeline from this checkout). Anything visual or about how it feels is
+   checked HERE: Vite hot-reloads `desktop/src/` in seconds; Rust edits need a restart
+   (a minute or two). Something off → Claude fixes it → it shows straight away. Never
+   burn a 15-min nightly on something dev shows in seconds. Hand it over with exact
+   steps (the private `docs/maintainer.md` says how).
+3. **Nightly, once a batch feels right.** Claude dispatches it (or the 05:00 UTC cron
+   picks up main) and the maintainer uses it day to day. Nightlies catch what only the
+   installed release build shows: the updater, the installer, Windows notifications
+   under Yap's own name (dev builds borrow PowerShell's), `com.contextmirror.yap://`
+   deep links, start on login — those go straight to a nightly check; everything else
+   goes through dev first. How to cut one:
+   [updates-and-release.md](./updates-and-release.md#how-to-run--cut-a-nightly-its-all-ci--no-local-build-needed).
+4. **Stable** — tag `v*` deliberately for curated milestones, when the maintainer is
+   happy (a draft GitHub Release; polish its notes by hand).
+
+The dev build skips the single-instance lock and shares `%APPDATA%\yap` with the
+installed app: quit the installed Yap before starting Yap - Dev, or one hotkey press
+starts two dictations.
+
 ## CI on every push
 `.github/workflows/ci.yml` runs on every push/PR to `main`: `npm run build` (frontend,
 also produces the `desktop/dist/` that `generate_context!` needs) + `cargo clippy --locked
@@ -253,6 +289,13 @@ the one deprecation warning left). **jsdom stays on 26** (the Node-side specs:
 (24.11) Playwright's loader can't load it (`ERR_VM_MODULE_LINK_FAILURE`, "module is not
 linked", from its `require()` of an ES module): move it once the PC's Node is 24.15 or
 later.
+
+CI also checks that **CLAUDE.md stays an index** (2026-12-13, `scripts/claude-md-check.mjs`,
+`npm run check:claude-md`): at most 40 KB, and no list line over 300 characters of
+visible text (a link's target isn't counted, nor a code block). Every Claude session
+in the repo reads the whole file before it starts; it had crept from 48 KB (the 8 Nov
+trim) back to 80 KB in five weeks, each change adding a little to its module's line.
+Shorten it, moving detail into the area's doc; don't raise the limits.
 
 ## Issue labels (`issue-labels.yml`, 2026-11-04)
 `.github/workflows/issue-labels.yml` runs when an issue is opened or edited and
