@@ -30,7 +30,15 @@
   width: 72px;
   height: 64px;
 }
-/* On a line of text (the lead on a Code chat's working line): a square a pixel. */
+/* On a line of text (the lead on a Code chat's working line): a square 1.5 px, as tall as the answer's row
+   (13 Dec 2026: at a pixel a square, half this, the maintainer found it "really small compared to the rest";
+   the Claude app's working line is at the size of its words). */
+.crew.size-line {
+  width: 27px;
+  height: 24px;
+  vertical-align: middle;
+}
+/* A compact row (the Agent panel's): a square a pixel. */
 .crew.size-half {
   width: 18px;
   height: 16px;
