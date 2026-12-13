@@ -922,11 +922,15 @@
   }
   /* The panel beside the conversation, its width the split's from its first
      frame; its content fades in once as it opens (nothing moves). */
+  /* (Its size never comes from what's in it: its width is set, its height the chat's. `contain: size` says so,
+     or every word typed or streamed into the chat measured the whole panel again: a turn's 49 files of diffs
+     made each keystroke 120 ms, 12 with it. Only size: `strict` would clip a menu that opens out of the panel.) */
   .docslot {
     flex: 0 0 auto;
     display: flex;
     min-width: 0;
     min-height: 0;
+    contain: size;
     animation: yap-panel-in 140ms ease-out;
   }
   .docslot.ground {

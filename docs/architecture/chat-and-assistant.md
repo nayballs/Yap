@@ -4333,6 +4333,14 @@ Chat and the rail are measured together (they always add up to the same,
 so a glide never flips a rule half-way). At 1,920 px nothing gives way; at
 1,400 the rail does; at 1,280 the list too; at 860 (the window's least) the
 panel narrows to 450; it covers only below that.
+**The panel never slows the chat** (13 Dec 2026, the maintainer: "Yap seems
+to be 'lagging' when I have a big list like this open"): the panel's slot
+(ChatView's `.docslot`) has `contain: size` — its width is set and its
+height is the chat's, so nothing in it is measured when the chat moves.
+Without it every word typed (the box growing) or streamed into the thread
+measured the whole panel again: with a turn's 49 files of diffs open, a
+keystroke took 120 ms a frame and a streamed word 60; with it, 12 and 10.
+Only size: `strict` would clip a menu that opens out of the panel.
 **The readable column** (2026-11-07): in a wide thread the messages and the
 composer sit on one centred column at most `--yap-thread-width` wide
 (app.css: 768 px, the Claude app's and ChatGPT's 48rem, × the Text size so
