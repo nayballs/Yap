@@ -2794,9 +2794,12 @@ characters are Yap's own.
   **conductor's baton** on the beat — standing, never walking, where the
   agents in the Agent panel walk with their Mode's tool (`sprites.js`
   `LEAD`, `prop: 'lead'`, not one of the Modes' `PROP_IDS`; `crew.css`
-  `.pr-lead`). On the step it's on, in the spinner's place, at a pixel a
-  square (`size: 0.5`, 18 × 16 px), with how long it's worked this turn
-  after the words ("3m 44s": `core/agents.js` `workClock`; its tokens
+  `.pr-lead`). On the step it's on, in the spinner's place, at 1.5 px a
+  square (`size: 0.75`, 27 × 24 px: as tall as the answer's row, laid out
+  as a line of words so a step's end moves nothing; 13 Dec 2026, half that
+  was "really small" beside the rest), the line's words at the answer's
+  own size (12.5 px × the Text size, as the Claude app's working line),
+  with how long it's worked this turn after the words ("3m 44s": `core/agents.js` `workClock`; its tokens
   aren't on the line — the maintainer: the context ring under the message box
   has them); writing or between steps, on a
   line of its own at the thread's foot ("Writing", "Thinking";

@@ -1,6 +1,6 @@
 // **Yap's crew, drawn** (core/crew.js says who a model is): each character a
 // pixel grid, 18 × 16 squares drawn 2 CSS px each (36 × 32 px; 4 px each at
-// `size: 2`), an SVG of merged <rect>s with classes, never an image file.
+// `size: 2`, 1.5 at `size: 0.75`, 1 at `size: 0.5`), an SVG of merged <rect>s with classes, never an image file.
 // The colours are Yap's tokens (`--yap-crew-*` in app.css, light and dark),
 // the motion CSS only (crew.css): nothing here runs on a timer. Pure — no
 // Svelte, no Tauri — so the e2e suite draws the crew sheet with the very same
@@ -419,8 +419,8 @@ const cache = new Map();
  * **An avatar's markup**: the character `character` holding its Mode's
  * `prop`, in `pose` (working, needs, done, stopped, failed, queued), with
  * its badge; `label` its accessible name ("Opus, working, Auto mode");
- * `size` 2 for twice as big (the crew sheet), 0.5 for a line of text (the
- * lead on a Code chat's working line). The same string for the same
+ * `size` 2 for twice as big (the crew sheet), 0.75 on a line of text (the
+ * lead on a Code chat's working line), 0.5 for a compact row. The same string for the same
  * arguments, so a row redrawn every second never restarts its steps.
  */
 export function crewMarkup({ character = 'sonnet', prop = 'auto', pose = 'working', label = '', size = 1, testid = '' } = {}) {
@@ -430,7 +430,7 @@ export function crewMarkup({ character = 'sonnet', prop = 'auto', pose = 'workin
   const hit = cache.get(key);
   if (hit) return hit;
   const ch = CHARACTERS[id];
-  const classes = ['crew', `ch-${id}`, `pr-${p}`, `po-${pose}`, ch.calm ? 'calm' : '', size === 2 ? 'size-2' : size === 0.5 ? 'size-half' : ''].filter(Boolean).join(' ');
+  const classes = ['crew', `ch-${id}`, `pr-${p}`, `po-${pose}`, ch.calm ? 'calm' : '', size === 2 ? 'size-2' : size === 0.75 ? 'size-line' : size === 0.5 ? 'size-half' : ''].filter(Boolean).join(' ');
   const html =
     `<span class="${classes}" role="img" aria-label="${esc(label)}" data-character="${id}" data-prop="${p}" data-pose="${esc(pose)}" style="--t0: ${ch.t0}s"` +
     `${testid ? ` data-testid="${esc(testid)}"` : ''}>${crewSvg(id, p)}${BADGES[pose] ?? ''}</span>`;

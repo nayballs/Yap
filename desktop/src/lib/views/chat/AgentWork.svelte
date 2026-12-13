@@ -249,7 +249,7 @@
         <div class="wgroup" data-testid="chat-agent-work-steps" data-open={open ? 'true' : 'false'} data-busy={busy ? 'true' : 'false'}>
           <div class="wrow">
             <button type="button" class="wline" aria-expanded={open} onclick={() => toggle(key)} title={open ? 'Hide the steps' : 'Show the steps'}>
-              {#if busy && lead}<CrewAvatar character={leadName} prop="lead" pose="working" size={0.5} label="Claude is working" testid="chat-lead" />{:else if busy}<span class="spin" aria-hidden="true"></span>{/if}
+              {#if busy && lead}<CrewAvatar character={leadName} prop="lead" pose="working" size={0.75} label="Claude is working" testid="chat-lead" />{:else if busy}<span class="spin" aria-hidden="true"></span>{/if}
               <span class="wtext">
                 {#each summary as p, k (k)}{k ? ', ' : ''}{p.text}{#if p.added}<span class="plus">+{p.added}</span>{/if}{#if p.removed}<span class="minus">−{p.removed}</span>{/if}{/each}
               </span>
@@ -272,7 +272,7 @@
            Under its words — being written, or just written and now thinking — it's where the answer's row will be,
            at its height (`underwords`). -->
       <div class="wlead" class:underwords={!!saying || items.at(-1)?.kind === 'said'} data-testid="chat-lead-line">
-        <CrewAvatar character={leadName} prop="lead" pose="working" size={0.5} label="Claude is working" testid="chat-lead" />
+        <CrewAvatar character={leadName} prop="lead" pose="working" size={0.75} label="Claude is working" testid="chat-lead" />
         <span class="wtext">{saying ? 'Writing' : line || 'Thinking'}</span>
         {#if clock}<span class="wclock" data-testid="chat-lead-clock">{clock}</span>{/if}
       </div>
@@ -463,9 +463,13 @@
     background: none;
     color: var(--yap-muted);
     font: inherit;
-    font-size: 12px;
     text-align: left;
     cursor: pointer;
+  }
+  /* The lead, taller than a line of words: drawn whole, laid out as the words' line, so a step's end moves nothing. */
+  .wline :global(.crew.size-line),
+  .wlead :global(.crew.size-line) {
+    margin: -4px 0;
   }
   .wline:hover {
     color: var(--yap-fg-80);
@@ -494,8 +498,8 @@
   }
   .chev {
     flex: 0 0 auto;
-    width: 12px;
-    height: 12px;
+    width: 13px;
+    height: 13px;
     opacity: 0.8;
     transition: transform 120ms ease;
   }
@@ -515,7 +519,6 @@
     gap: 7px;
     padding: 2px 0;
     color: var(--yap-muted);
-    font-size: 12px;
   }
   /* Under its words: in the answer's row's place and at its height (ChatMessage's .msgfoot: 6 px under the card,
      24 px a row), so the line and the row swap in one slot. */
@@ -589,8 +592,8 @@
   }
   .spin {
     flex: 0 0 auto;
-    width: 10px;
-    height: 10px;
+    width: 12px;
+    height: 12px;
     border: 1.5px solid color-mix(in srgb, var(--yap-code) 30%, transparent);
     border-top-color: var(--yap-code);
     border-radius: 50%;
