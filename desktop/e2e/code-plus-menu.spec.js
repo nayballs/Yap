@@ -253,6 +253,8 @@ test("a Code chat's + menu lists what its Claude Code offers before its first me
   await expect(menu(main).locator(':scope > .mrow, :scope > .optsub > .mrow').locator('.mlabel')).toHaveText([
     'Add files or photos',
     'Take a screenshot',
+    // (Recording the screen into Chat, #251.)
+    'Record the screen',
     'Add folder',
     'Slash commands',
     'Plugins',
