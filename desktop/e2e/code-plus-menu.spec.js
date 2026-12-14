@@ -21,7 +21,7 @@ import { test as base, expect, openView, setConfig, settingsDialog, closeSetting
 import { fakeClaude, planConfig } from './support/claude-plan.js';
 import { RUNS } from './support/yap.js';
 import { newCodeChat } from './support/code-chats.js';
-import { commandQuery, matchCommands, commandGroups, pluginRows, serverRows } from '../src/lib/views/chat/codeMenu.svelte.js';
+import { commandQuery, matchCommands, commandGroups, pluginRows, serverRows, serverName, serverSummary } from '../src/lib/views/chat/codeMenu.svelte.js';
 
 const HERE = path.join(RUNS, `code-plus-menu-spec-w${process.env.TEST_WORKER_INDEX ?? 0}`);
 const SCRIPTS = path.join(HERE, 'scripts');
@@ -232,6 +232,15 @@ test('the "/" list matches names (a plugin skill by its own part too), groups yo
     ['issue-tracker', false],
   ]);
   expect(serverRows(offered, [], 'docs').map((s) => s.label)).toEqual(['Example Docs']);
+  // The summary's Connectors: a name all in small letters made a name, one with its own capitals as it is, Yap's own by
+  // what it does; a word only when it isn't simply connected, the chat's own "off" first.
+  expect(serverName({ name: 'issue-tracker', label: 'issue-tracker' })).toBe('Issue tracker');
+  expect(serverName({ name: 'claude.ai Example Docs', label: 'Example Docs' })).toBe('Example Docs');
+  expect(serverName({ name: 'yap-computer', label: 'yap-computer' })).toBe('Yap computer use');
+  expect(serverSummary({ name: 'issue-tracker', label: 'issue-tracker', status: 'connected', source: 'user' })).toMatchObject({ note: '', live: true, tip: 'Issue tracker: yours, in every folder' });
+  expect(serverSummary({ name: 'issue-tracker', label: 'issue-tracker', status: 'connected' }, ['issue-tracker'])).toMatchObject({ note: 'Off in this chat', live: false });
+  expect(serverSummary({ name: 'plugin:garden-tools:garden', label: 'garden', status: 'needs-auth', source: 'plugin' })).toMatchObject({ name: 'Garden', note: 'Needs sign-in', live: false });
+  expect(serverSummary({ name: 'claude.ai Example Docs', label: 'Example Docs', status: 'needs-auth', source: 'claudeai' }).tip).toContain('on claude.ai');
 });
 
 test("a Code chat's + menu lists what its Claude Code offers before its first message: commands, servers with switches, plugins with skills", async ({ yap, main, shot }) => {
@@ -244,6 +253,8 @@ test("a Code chat's + menu lists what its Claude Code offers before its first me
   await expect(menu(main).locator(':scope > .mrow, :scope > .optsub > .mrow').locator('.mlabel')).toHaveText([
     'Add files or photos',
     'Take a screenshot',
+    // (Recording the screen into Chat, #251.)
+    'Record the screen',
     'Add folder',
     'Slash commands',
     'Plugins',
@@ -375,7 +386,7 @@ test('"/" at the start of the box opens the same commands: typing narrows them, 
   await theme(yap, main, 'light');
 });
 
-test("a server switched off in the + menu is disallowed on the chat's runs, and stays off for that chat", async ({ yap, main }) => {
+test("a server switched off in the + menu is disallowed on the chat's runs, and stays off for that chat; the summary lists the servers", async ({ yap, main, shot }) => {
   await codeChat(main);
   await plus(main).click();
   await menu(main).getByRole('button', { name: 'Plugins' }).click();
@@ -398,6 +409,21 @@ test("a server switched off in the + menu is disallowed on the chat's runs, and 
   expect(after(first, '--disallowedTools')).not.toContain('Example_Docs');
   const conversation = (await agents(yap))[0].conversation;
   expect((await yap.invoke('code_menu', { conversation })).serversOff).toEqual(['issue-tracker']);
+  // The summary's Connectors (the Claude app's): the same servers, by name, each with its mark or initial; the tracker
+  // off in this chat, the plugin's server waiting for a sign-in; never Yap's own endpoint.
+  await main.getByTestId('chat-summary-button').click();
+  const connectors = main.getByTestId('chat-summary-connectors');
+  const rows = connectors.getByTestId('chat-summary-connector');
+  await expect(rows.locator('.sv')).toHaveText(['Example Docs', 'Issue tracker', 'Garden']);
+  await expect(rows.filter({ hasText: 'Issue tracker' })).toContainText('Off in this chat');
+  await expect(rows.filter({ hasText: 'Garden' })).toHaveAttribute('data-status', 'needs-auth');
+  await expect(rows.filter({ hasText: 'Garden' })).toContainText('Needs sign-in');
+  await expect(rows.filter({ hasText: 'Example Docs' }).locator('.right')).toHaveCount(0);
+  await expect(rows.locator('.tile')).toHaveCount(3);
+  await expect(connectors).not.toContainText('None in this chat');
+  await connectors.scrollIntoViewIfNeeded();
+  await shot(main, '12-servers-in-the-summary');
+  await main.getByRole('button', { name: 'Close the panel' }).first().click();
   // The next turn too; switched back on, gone from the one after.
   const second = await send(yap, main, 'And again');
   expect(after(second, '--disallowedTools')?.split(',')).toContain('mcp__issue-tracker');

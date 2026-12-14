@@ -24,7 +24,10 @@
   //   what Yap already knows — its own Claude's latest turn (agents/usage.rs),
   //   else the plan's count for the chat, else the context ring's
   //   (`chat_context`);
-  // - **Connectors**: the chat's own, on or off (Connectors preview);
+  // - **Connectors** (14 Dec 2026, the Claude app's): Yap's connectors in the chat (Connectors preview), then the MCP
+  //   servers and claude.ai connectors its Claude Code has in the workspace — the + menu's list (codeMenu.svelte.js,
+  //   agents/menu.rs: every run's init keeps it fresh) — each with its mark (catalog.js `serverLogo`, else its
+  //   initial), a word when it isn't simply connected ("Needs sign-in", "Off in this chat"), eight then "Show N more";
   // - **Outputs**: the files its work changed and the files it shared
   //   (outputs.js, OutputsList.svelte: one list, any kind adds its rows),
   //   each with a right-click menu (outputsOpen.js `outputMenuItems`);
@@ -35,7 +38,7 @@
   //
   // Context and Changes are read when it opens and again when a turn ends.
   import { invoke } from '@tauri-apps/api/core';
-  import { onMount, untrack, getContext } from 'svelte';
+  import { onMount, onDestroy, untrack, getContext } from 'svelte';
   import { agents as agentsStore } from '../../stores/agents.svelte.js';
   import { agentLogs, watchAgentLog } from '../../stores/agentLogs.svelte.js';
   import { planUsage } from '../../stores/claudePlanUsage.svelte.js';
@@ -52,6 +55,9 @@
   import { openExternalLink } from '../../core/externalLinks.js';
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte';
   import OutputsList from './OutputsList.svelte';
+  import ConnectorLogo from '../../settings/connectors/ConnectorLogo.svelte';
+  import { serverLogo } from '../../settings/connectors/catalog.js';
+  import { CodeMenu, serverSummary } from './codeMenu.svelte.js';
   import { outputMenuItems, outputPath, outputRefs } from './outputsOpen.js';
   import { contextView, fmtTokens, CATEGORY_TIPS, PR_STATE, PR_CHECKS, prChecks, prsNote, autofixOf, autofixOn, autofixNote, AUTOFIX_TIP } from './contextBreakdown.js';
   import { REMOTE_ASK, remoteStatus, remoteOn, toggleRemote, remoteOnEverywhere } from './remoteControl.js';
@@ -75,6 +81,9 @@
   let askingRemote = $state(false);
   /** The chat's agents as they stood (a turn's end reads Context and Changes again). */
   let lastTurns = null;
+  /** What the chat's Claude Code has in its workspace (its servers: Connectors), read again as runs learn more. */
+  const codeMenu = new CodeMenu();
+  onDestroy(() => codeMenu.destroy());
 
   onMount(() => {
     const t = setInterval(() => (now = Date.now() / 1000), 1000);
@@ -196,6 +205,8 @@
     loadRemote();
     loadPrs(false);
     loadBreakdown();
+    codeMenu.follow(conv ?? null, workspace ?? null);
+    codeMenu.load();
     try {
       connectors = await invoke('connector_chat_list', { conversationId: conv ?? null });
     } catch {
@@ -347,7 +358,24 @@
   /** A row Stop can end now: its turn at work (a helper's: the turn that sent it). */
   const canStop = (r) => (r.kind === 'helper' ? !!r.agent?.active : rowActions(r).stop);
 
-  const connectorList = $derived(connectors?.shown ? connectors.connectors || [] : []);
+  // Connectors: Yap's in the chat, then its Claude Code's servers (see above), eight then "Show N more".
+  const CONNECTORS_MAX = 8;
+  let allConnectors = $state(false);
+  const connectorRows = $derived([
+    ...(connectors?.shown ? connectors.connectors || [] : []).map((c) => ({
+      key: `yap:${c.id}`,
+      kind: 'yap',
+      name: c.name,
+      logo: c.logo,
+      color: c.color,
+      note: c.on ? '' : 'Off in this chat',
+      tip: `${c.name}: one of Yap's connectors${c.on ? '' : ', off in this chat'}`,
+      live: !!c.on,
+      status: c.on ? 'on' : 'off',
+    })),
+    ...(codeMenu.offered?.servers ?? []).map((s) => ({ key: `code:${s.name}`, kind: 'code', logo: serverLogo(s), color: null, status: s.status, ...serverSummary(s, codeMenu.serversOff) })),
+  ]);
+  const connectorsShown = $derived(allConnectors ? connectorRows : connectorRows.slice(0, CONNECTORS_MAX));
 </script>
 
 <section class="summarytab" aria-label="Summary" data-testid="chat-summary">
@@ -556,16 +584,17 @@
 
     <section class="sec" data-testid="chat-summary-connectors">
       <h3 class="sh">Connectors</h3>
-      {#if connectorList.length}
-        {#each connectorList as c (c.id)}
-          <div class="srow">
-            <span class="cmark" aria-hidden="true" style:background={c.color || undefined}>{(c.name || '?').slice(0, 1).toUpperCase()}</span>
-            <span class="sv">{c.name}</span>
-            <span class="sdim right">{c.on ? 'On' : 'Off in this chat'}</span>
-          </div>
-        {/each}
+      {#each connectorsShown as c (c.key)}
+        <div class="srow" data-testid="chat-summary-connector" data-kind={c.kind} data-status={c.status} title={c.tip}>
+          <ConnectorLogo logo={c.logo} name={c.name} color={c.color} size={18} />
+          <span class="sv" class:sdim={!c.live}>{c.name}</span>
+          {#if c.note}<span class="sdim right">{c.note}</span>{/if}
+        </div>
       {:else}
-        <p class="snote">None in this chat.</p>
+        <p class="snote">{codeMenu.looking ? 'Looking at what Claude Code has here…' : 'None in this chat.'}</p>
+      {/each}
+      {#if connectorRows.length > CONNECTORS_MAX}
+        <button type="button" class="slink" data-testid="chat-summary-connectors-more" onclick={() => (allConnectors = !allConnectors)}>{allConnectors ? 'Show fewer' : `Show ${connectorRows.length - CONNECTORS_MAX} more`}</button>
       {/if}
       {#if files?.openSettings}
         <button type="button" class="slink" onclick={() => files.openSettings('connectors')}>Manage connectors…</button>
@@ -871,22 +900,10 @@
     font-variant-numeric: tabular-nums;
     color: var(--yap-paper-text-2);
   }
-  .cmark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    background: var(--yap-paper-s2);
-    color: var(--yap-paper-ink);
-    font-size: 10px;
-    font-weight: 700;
-  }
+  /* (Each on its own line: "Show N more", then "Manage connectors…".) */
   .slink,
   .tfinished {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 8px;
     margin-top: 4px;
