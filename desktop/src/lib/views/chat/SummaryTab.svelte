@@ -586,7 +586,7 @@
       <h3 class="sh">Connectors</h3>
       {#each connectorsShown as c (c.key)}
         <div class="srow" data-testid="chat-summary-connector" data-kind={c.kind} data-status={c.status} title={c.tip}>
-          <ConnectorLogo logo={c.logo} name={c.name} color={c.color} size={18} />
+          <ConnectorLogo logo={c.logo} name={c.name} color={c.color} size={16} bare />
           <span class="sv" class:sdim={!c.live}>{c.name}</span>
           {#if c.note}<span class="sdim right">{c.note}</span>{/if}
         </div>
