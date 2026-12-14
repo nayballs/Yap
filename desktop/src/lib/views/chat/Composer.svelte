@@ -1249,7 +1249,7 @@
           <div class="pluspop subpop" role="group" aria-label="Connectors in this chat" data-testid="chat-connectors-menu">
             {#each chat.connectors.list as c (c.id)}
               <button class="mrow" data-mi="sub" aria-pressed={c.on} aria-label={c.name} title={c.on ? `${c.name} is on in this chat` : `${c.name} is off in this chat`} onclick={() => flipConnector(c)}>
-                <ConnectorLogo logo={c.logo} name={c.name} color={c.color} size={18} />
+                <ConnectorLogo logo={c.logo} name={c.name} color={c.color} size={16} bare />
                 <span class="mlabel">{c.name}</span>
                 {#if c.on}{@render tick_()}{/if}
               </button>

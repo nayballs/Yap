@@ -1,7 +1,9 @@
 // Connectors' marks (Settings → Connectors): a catalogue entry's `logo` names
 // a file in desktop/src/assets/connectors/ (Simple Icons' marks, CC0, each in
-// its brand's colour on a light tile in both themes, as the AI apps' logos
-// are; `yap.svg` is Yap's own, for its servers in a Code chat); without one,
+// its brand's colour; Google's, Gmail's, Calendar's, Drive's and Spotify's in
+// full colour, from gilbarbara/logos, CC0; `yap.svg` is Yap's own, for its
+// servers in a Code chat), on a light tile in both themes as the AI apps'
+// logos are, or bare in a list's rows (ConnectorLogo's `bare`); without one,
 // its initial on a tile of its `color`. A connector the person added by hand
 // gets its initial too. Pure, no Svelte state.
 
@@ -9,6 +11,15 @@ const FILES = import.meta.glob('../../../assets/connectors/*.svg', { eager: true
 
 /** name → the mark's URL. */
 export const LOGOS = Object.fromEntries(Object.entries(FILES).map(([path, url]) => [path.split('/').pop().replace(/\.svg$/, ''), url]));
+
+// Marks in one dark colour: drawn bare, they take the text's colour, else the
+// dark theme would hide them.
+const MONO_LOGOS = new Set(['github', 'notion', 'intercom', 'sentry']);
+
+/** Whether a mark is one dark colour (drawn bare in the text's colour). */
+export function isMonoLogo(name) {
+  return MONO_LOGOS.has(name);
+}
 
 /** A mark's URL, or null for one Yap doesn't have. */
 export function logoUrl(name) {

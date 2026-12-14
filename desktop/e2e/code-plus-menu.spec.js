@@ -49,6 +49,9 @@ const SERVERS = [
   { name: 'claude.ai Example Docs', status: 'connected', scope: 'claudeai', source: 'claudeai' },
   { name: 'issue-tracker', status: 'connected', scope: 'user', source: 'user' },
   { name: 'plugin:garden-tools:garden', status: 'needs-auth', scope: 'dynamic', source: 'plugin' },
+  // Two with marks of their own: one in full colour, one in one dark colour.
+  { name: 'claude.ai Google Calendar', status: 'connected', scope: 'claudeai', source: 'claudeai' },
+  { name: 'github', status: 'connected', scope: 'user', source: 'user' },
   // Yap's own endpoint's name: never one to switch off.
   { name: 'yap', status: 'connected', scope: 'user', source: 'user' },
 ];
@@ -288,7 +291,7 @@ test("a Code chat's + menu lists what its Claude Code offers before its first me
   await expect(plugins).toBeVisible();
   await expect(plugins.getByRole('searchbox', { name: 'Search plugins' })).toBeVisible();
   const servers = plugins.getByTestId('code-plus-server');
-  await expect(servers.locator('.mlabel')).toHaveText(['Example Docs', 'issue-tracker', 'garden · Needs sign-in']);
+  await expect(servers.locator('.mlabel')).toHaveText(['Example Docs', 'issue-tracker', 'garden · Needs sign-in', 'Google Calendar', 'github']);
   for (const s of await servers.all()) await expect(s).toHaveAttribute('aria-checked', 'true');
   const rows = plugins.getByTestId('code-plus-plugin');
   await expect(rows).toHaveCount(3);
@@ -325,7 +328,7 @@ test("a Code chat's + menu lists what its Claude Code offers before its first me
   await theme(yap, main, 'dark');
   await plus(main).click();
   await menu(main).getByRole('button', { name: 'Plugins' }).hover();
-  await expect(plugins.getByTestId('code-plus-server')).toHaveCount(3);
+  await expect(plugins.getByTestId('code-plus-server')).toHaveCount(5);
   await plugins.getByTestId('code-plus-plugin').first().hover();
   await expect(main.getByTestId('code-plus-plugin-skills')).toBeVisible();
   await shot(main, '04-plugins-and-their-skills-dark');
@@ -414,15 +417,25 @@ test("a server switched off in the + menu is disallowed on the chat's runs, and 
   await main.getByTestId('chat-summary-button').click();
   const connectors = main.getByTestId('chat-summary-connectors');
   const rows = connectors.getByTestId('chat-summary-connector');
-  await expect(rows.locator('.sv')).toHaveText(['Example Docs', 'Issue tracker', 'Garden']);
+  await expect(rows.locator('.sv')).toHaveText(['Example Docs', 'Issue tracker', 'Garden', 'Google Calendar', 'Github']);
   await expect(rows.filter({ hasText: 'Issue tracker' })).toContainText('Off in this chat');
   await expect(rows.filter({ hasText: 'Garden' })).toHaveAttribute('data-status', 'needs-auth');
   await expect(rows.filter({ hasText: 'Garden' })).toContainText('Needs sign-in');
   await expect(rows.filter({ hasText: 'Example Docs' }).locator('.right')).toHaveCount(0);
-  await expect(rows.locator('.tile')).toHaveCount(3);
+  // Marks drawn bare at their full size (the Claude app's): a full-colour one as it is, a one-colour dark one in the
+  // text's colour (a mask), none its initial on a quiet square.
+  await expect(rows.locator('.tile.bare')).toHaveCount(5);
+  await expect(rows.filter({ hasText: 'Google Calendar' }).locator('.tile.bare img')).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Github' }).locator('.tile.bare .monomark')).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Example Docs' }).locator('.tile.bare.ini-sq')).toHaveText('E');
+  expect(await rows.filter({ hasText: 'Google Calendar' }).locator('img').evaluate((i) => [i.complete && i.naturalWidth > 0, i.getBoundingClientRect().width])).toEqual([true, 16]);
   await expect(connectors).not.toContainText('None in this chat');
   await connectors.scrollIntoViewIfNeeded();
   await shot(main, '12-servers-in-the-summary');
+  await theme(yap, main, 'dark');
+  await connectors.scrollIntoViewIfNeeded();
+  await shot(main, '13-servers-in-the-summary-dark');
+  await theme(yap, main, 'light');
   await main.getByRole('button', { name: 'Close the panel' }).first().click();
   // The next turn too; switched back on, gone from the one after.
   const second = await send(yap, main, 'And again');
