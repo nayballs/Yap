@@ -1,8 +1,9 @@
 // Connectors' marks (Settings → Connectors): a catalogue entry's `logo` names
 // a file in desktop/src/assets/connectors/ (Simple Icons' marks, CC0, each in
 // its brand's colour on a light tile in both themes, as the AI apps' logos
-// are); without one, its initial on a tile of its `color`. A connector the
-// person added by hand gets its initial too. Pure, no Svelte state.
+// are; `yap.svg` is Yap's own, for its servers in a Code chat); without one,
+// its initial on a tile of its `color`. A connector the person added by hand
+// gets its initial too. Pure, no Svelte state.
 
 const FILES = import.meta.glob('../../../assets/connectors/*.svg', { eager: true, query: '?url', import: 'default' });
 
@@ -12,6 +13,30 @@ export const LOGOS = Object.fromEntries(Object.entries(FILES).map(([path, url]) 
 /** A mark's URL, or null for one Yap doesn't have. */
 export function logoUrl(name) {
   return (name && LOGOS[name]) || null;
+}
+
+// A Code chat's servers by another name than their mark's ("claude.ai Claude Docs", a plugin's "jira").
+const LOGO_LIKE = [
+  [/^(jira|confluence)/, 'atlassian'],
+  [/^claude/, 'claude'],
+  [/^yap/, 'yap'],
+  [/^gcal/, 'googlecalendar'],
+  [/^google/, 'google'],
+];
+
+/**
+ * **The mark for one of a Code chat's MCP servers** (14 Dec 2026, its summary's Connectors): by its name as shown,
+ * letters and digits only ("Google Calendar" → googlecalendar, a plugin's `stripe`), else a name it's known by; null
+ * for one Yap has no mark of (its initial, then).
+ */
+export function serverLogo(server, logos = LOGOS) {
+  const key = String(server?.label || server?.name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  if (!key) return null;
+  if (logos[key]) return key;
+  const like = LOGO_LIKE.find(([re, name]) => re.test(key) && logos[name]);
+  return like ? like[1] : null;
 }
 
 /** The first letter or digit of a name, upper case ("?" for none). */

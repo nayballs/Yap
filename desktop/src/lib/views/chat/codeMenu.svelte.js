@@ -167,6 +167,48 @@ export function serverRows(offered, off, query = '') {
 /** A server's state in a word or two, when it isn't simply connected. */
 export const SERVER_STATUS = { 'needs-auth': 'Needs sign-in', failed: 'Failed', pending: 'Starting', disabled: 'Off in Claude Code' };
 
+/** Yap's own servers in a Code chat's session (`claude_live/computer.rs`), by the names Claude Code knows them by. */
+const YAP_SERVERS = { 'yap-computer': 'Yap computer use' };
+
+/**
+ * **A server's name as the summary shows it** (14 Dec 2026, as the Claude app shows its own): a name all in small
+ * letters with dashes made a name ("voice-mirror" → "Voice mirror", "rea" → "Rea"); one with capitals or spaces of its
+ * own ("Google Calendar", a claude.ai connector's) as it is. Pure.
+ */
+export function serverName(s) {
+  if (YAP_SERVERS[s?.name]) return YAP_SERVERS[s.name];
+  const label = String(s?.label || s?.name || '').trim();
+  if (!/^[a-z0-9]+(?:[-_.][a-z0-9]+)*$/.test(label)) return label;
+  const words = label.replace(/[-_.]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Where a server comes from, as its row's tip says it. */
+const SERVER_FROM = {
+  claudeai: 'a connector on your Claude account',
+  user: 'yours, in every folder',
+  local: 'yours, in this folder',
+  project: "this folder's own",
+  plugin: 'from a plugin',
+  dynamic: "Yap's own",
+};
+
+/**
+ * **A server's row in the summary's Connectors** (14 Dec 2026, the Claude app's): its name, a word when it isn't simply
+ * connected (off in this chat first: the chat's own choice), and a tip saying where it comes from or how to sign in.
+ * `off`: the chat's servers switched off. Pure.
+ */
+export function serverSummary(s, off = []) {
+  const name = serverName(s);
+  const isOff = (off ?? []).includes(s?.name);
+  const note = isOff ? 'Off in this chat' : SERVER_STATUS[s?.status] || '';
+  let tip = SERVER_FROM[s?.source] ? `${name}: ${SERVER_FROM[s.source]}` : name;
+  if (isOff) tip = `${name} is off in this chat: the + menu's Plugins › switches it on`;
+  else if (s?.status === 'needs-auth') tip = s?.source === 'claudeai' ? `${name} needs you to connect it on claude.ai (Settings › Connectors)` : `${name} needs you to sign in: /mcp in Claude Code, in a terminal`;
+  else if (s?.status === 'failed') tip = `${name} didn't start: /mcp in Claude Code, in a terminal, says why`;
+  return { name, note, tip, live: !isOff && (s?.status === 'connected' || !s?.status) };
+}
+
 const sameSpot = (a, b) => String(a || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase() === String(b || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
 
 /**
