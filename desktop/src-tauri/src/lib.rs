@@ -685,6 +685,7 @@ pub fn run() {
             agents::menu::code_chat_choices,
             agents::slash::code_chat_clear,
             agents::slash::code_chat_compact,
+            agents::carry_on::code_carry_on_cancel,
             agents::plugins::claude_plugins,
             agents::plugins::claude_plugin_set,
             agents::files::code_file_reveal,
@@ -1104,6 +1105,8 @@ pub fn run() {
             #[cfg(debug_assertions)]
             agents::away::e2e_code_compact_away,
             #[cfg(debug_assertions)]
+            agents::carry_on::e2e_code_carry_on,
+            #[cfg(debug_assertions)]
             chat::auto_archive::e2e_chat_age,
             #[cfg(debug_assertions)]
             notices::policy::e2e_notice,
@@ -1361,6 +1364,8 @@ pub fn run() {
             agents::prs::watch::start();
             // Long Code chats left alone, compacted while the person is away (agents/away.rs).
             agents::away::start();
+            // Code chats stopped at the plan's limit, carried on once it resets (agents/carry_on.rs).
+            agents::carry_on::start();
             // The stats (Home, Insights) loaded, history they haven't
             // counted counted, before any dictation (stats.rs).
             dictation::stats::init();

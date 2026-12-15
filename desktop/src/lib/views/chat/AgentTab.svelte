@@ -94,7 +94,7 @@
   // The turn working now (or the newest): open unless folded.
   const current = $derived([...turns].reverse().find((t) => !waiting(t))?.n ?? turns.at(-1)?.n);
   // (No Continue here: the main chat carries it on.)
-  const problem = $derived(problemWords(shown?.problem, { carryOn: 'ask Claude in the chat to carry on' }));
+  const problem = $derived(problemWords(shown?.problem, { carryOn: 'ask Claude in the chat to carry on', carryOnAt: shown?.carryOnAt ?? null }));
   // How long it has worked: its turns added up (not the time between them).
   const ran = $derived(shown ? workedFor(shown, now) : '');
 

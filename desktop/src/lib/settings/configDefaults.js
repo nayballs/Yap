@@ -132,6 +132,7 @@ export const FIELD_DEFAULTS = {
   agentsCleanSpeech: true,
   agentsDirect: true,
   agentsCompactAway: true,
+  agentsCarryOn: true,
   // "Open file links in" (agents/editors.rs): 'yap' (Yap's file view), 'default' (Windows' default app) or an editor's id.
   agentsOpenFiles: 'yap',
   // Memory (MemorySection.svelte, memory.rs): the switches only.

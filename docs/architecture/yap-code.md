@@ -1445,6 +1445,63 @@ then Claude Code's `/compact` on the session; its line, the summary on a
 click, the ring's size, once a turn, the next message on the same session,
 light and dark; and a message sent during a slow compaction waits for it).
 
+## Carrying on when the plan's limit resets (2026-12-15)
+
+The maintainer came back to a Code chat that had stopped at the Claude
+plan's limit hours before ("You've hit your session limit · resets 11:10am
+(Europe/London)", then "Waiting for background work 10h 24m") and asked:
+"if a plan hits limits and I'm away I'd like for it to keep continuing when
+it resets". Two things were wrong first:
+
+- **The reset was lost**: Claude Code's `rate_limit_event` says when the
+  limit resets, and the error that follows it a moment later (an assistant
+  message with `error: rate_limit`, a 429 result) doesn't; the runner kept
+  the last, so the chat said "It resets in a few hours". Now a limit with no
+  reset keeps the one before it (`runner`'s `Event::Problem`), and a result
+  whose words say one ("resets 11:10am (Europe/London)", "resets 4pm") gives
+  it when no event did (`events::resets_in_words`, the zone named or this
+  PC's; a day is never guessed: `runner::limit_from_words`).
+- **Nothing ever woke it**: at the limit every helper failed, but Claude Code
+  still listed work, so the turn kept waiting.
+
+**What happens now** (`agents/carry_on.rs`): a Code chat that works directly
+and is stopped by the limit, its reset known, is set to carry on a minute
+after it (`carry_on_at` on the agent, so it outlives a restart; a reset
+already past: five minutes on). A look every 20 s by this PC's clock (a PC
+asleep at the reset carries on when it wakes) finds it due, and Yap tells the
+chat's Claude to carry on (`carry_on::MESSAGE`: the limit reset; these are
+Yap's words, not the user's, who may well be away; redo what the limit cut
+short — a helper that failed with a rate-limit error — and check what's still
+running first), through `direct::send`, as if the person had typed it: the
+next turn on `--resume` of a session that ended, or handed to one still
+waiting for its background work. The message is the chat's own
+(`kind: "carryOn"`), drawn as a divider — "Your plan's limit reset · Yap told
+Claude to carry on", its words the tooltip — never the person's bubble (on a
+phone: a quiet note). The answer comes under it as any turn's.
+
+- **Above the box while it waits** (`CarryOnLine.svelte`): "Carries on by
+  itself at 11:11 am, when your Claude plan's limit resets." ("tomorrow at",
+  "on Wed at": `agents.js` `carryOnWhen`) and **Don't carry on**
+  (`code_carry_on_cancel`). The Agent tab's limit says "Yap carries on then by
+  itself." (`problemWords`' `carryOnAt`).
+- **Never over the person**: anything sent to the chat's Claude first — the
+  person's message, another chat's — clears it (`runner::follow_up`, a turn's
+  start); a reset missed by more than 12 hours (Yap closed) is let go.
+- **Not for ever**: three carry-ons in a row with the limit still there (a
+  weekly limit past the session's reset) and it stops; a turn that ends with
+  no limit starts the count again (`carry_ons`). Never for a plan out of
+  usage credits: that waits for the person.
+- **"Carry on when your plan's limit resets"** (Settings → Yap Code,
+  `agentsCarryOn`, on by default), with Yap Code on and the chat working
+  directly. Yap has to be running then.
+
+**Tests**: `carry_on.rs`' (when, due, its words), `events.rs`'
+(`resets_in_words`: zones, past times, noon and midnight, never a day),
+`code-carry-on.spec.js` (the reset kept over the error's, the line and its
+time, the carry-on on `--resume` with Yap's words and its answer under the
+divider, light and dark; the words' reset; Don't carry on; the person's
+message first; the setting off).
+
 ## /agents: the Agent panel (2026-11-18)
 
 The maintainer typed `/agents` in a Code chat to see its Agent panel and got

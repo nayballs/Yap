@@ -79,6 +79,7 @@
 
 pub mod approve_card;
 pub mod away;
+pub mod carry_on;
 pub mod changes;
 pub mod code_chat;
 pub mod commands;

@@ -386,6 +386,12 @@
   that works directly, left alone while the person is away, compacted in the
   background by Claude Code's own `/compact`; on. A new field: an older Yap
   drops it on its save, on again) +
+  agents_carry_on (`agentsCarryOn`, "Carry on when your plan's limit resets",
+  Settings → Yap Code, 2026-12-15, `agents/carry_on.rs`: a Code chat stopped
+  at the Claude plan's limit is told to carry on once it resets — the agent's
+  `carryOnAt` and `carryOns` in agents.json, the message a `kind: "carryOn"`
+  one in chats.json; on. A new field: an older Yap drops it on its save, on
+  again) +
   agents_open_files (`agentsOpenFiles`, "Open file links in", Settings → Yap
   Code → Files in Code chats, 2026-11-16, `agents/editors.rs`: where a Code
   chat's file link opens on a click — "yap", Yap's file view, the default;

@@ -665,7 +665,9 @@ on an element that also has a `settings.css` class (`set-note`,
   Code isn't asked: [yap-code.md](./yap-code.md#a-code-chats--menu-2026-11-17));
   **Compact long chats while you're away** (`agentsCompactAway`, 2026-12-13,
   under Work directly: `agents/away.rs`, yap-code.md "Compacted while you were
-  away"); **Animate Code chats**, `agentsAnimate`,
+  away"); **Carry on when your plan's limit resets** (`agentsCarryOn`,
+  2026-12-15, under it: `agents/carry_on.rs`, yap-code.md "Carrying on when
+  the plan's limit resets"); **Animate Code chats**, `agentsAnimate`,
   yap-code.md "Code chats"); **Ask before sending an agent** (`agentsAsk`: When it
   matters, the default — a workspace agents haven't used yet, or after the chat
   read the web —, Always, Never) and **Read agent reports aloud** (`agentsSpeak`); the limits ("One agent at a time per
