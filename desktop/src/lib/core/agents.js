@@ -1436,27 +1436,51 @@ function clock(unixSecs) {
 }
 
 /**
+ * **When a Code chat carries on after the plan's limit** (agents/carry_on.rs
+ * `carry_on_at`, unix seconds), as a time from `now` (unix seconds): "at
+ * 11:11 am" today, "tomorrow at 11:11 am", "on Wed at 11:11 am" within the
+ * week, else "on 18 Dec at 11:11 am"; "in a moment" once it's due. Pure but
+ * for the PC's own way of saying a time.
+ */
+export function carryOnWhen(at, now = Date.now() / 1000) {
+  if (!Number.isFinite(at)) return '';
+  if (at <= now) return 'in a moment';
+  const when = new Date(at * 1000);
+  const today = new Date(now * 1000);
+  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(when) - day(today)) / 86_400_000);
+  const time = `at ${clock(at)}`;
+  if (days <= 0) return time;
+  if (days === 1) return `tomorrow ${time}`;
+  if (days < 7) return `on ${when.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
+  return `on ${when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${time}`;
+}
+
+/**
  * **A problem with Claude Code itself** (`problem`: `{kind, message,
  * resetsAt?}`) in plain words, and its one button: `{line, check, action}`
  * — `action` 'signIn' (Claude Code's own sign-in, in a terminal) or null;
  * `check` what to look at. `carryOn`: how the person carries it on where
  * this is shown — the phone's Continue (the default), or the desktop's
  * "ask Claude in the chat to carry on" (21 Nov 2026: its Agent tab has no
- * Continue; the main chat steers it).
+ * Continue; the main chat steers it). `carryOnAt`: Yap carries it on by
+ * itself then (agents/carry_on.rs, 15 Dec 2026): said instead.
  */
-export function problemWords(problem, { carryOn = 'press Continue' } = {}) {
+export function problemWords(problem, { carryOn = 'press Continue', carryOnAt = null } = {}) {
   if (!problem?.kind) return null;
   const line = problem.message || '';
   const Then = carryOn.charAt(0).toUpperCase() + carryOn.slice(1);
   switch (problem.kind) {
     case 'notSignedIn':
       return { line: line || "Claude Code isn't signed in.", check: `Sign in to Claude Code, then ${carryOn}.`, action: 'signIn' };
-    case 'rateLimited':
+    case 'rateLimited': {
+      const then = Number.isFinite(carryOnAt) ? 'Yap carries on then by itself.' : `${Then} then.`;
       return {
         line: line || "You've reached your Claude plan's limit.",
-        check: problem.resetsAt ? `It resets at ${clock(problem.resetsAt)}. ${Then} then.` : `It resets in a few hours. ${Then} then.`,
+        check: problem.resetsAt ? `It resets at ${clock(problem.resetsAt)}. ${then}` : `It resets in a few hours. ${then}`,
         action: null,
       };
+    }
     case 'billing':
       return { line: line || "Claude couldn't bill this account.", check: `Check your billing in your Claude account settings, then ${carryOn}.`, action: null };
     case 'account':

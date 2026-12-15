@@ -1428,6 +1428,14 @@ pub struct YapConfig {
     /// default. A new field: an older Yap drops it on its save (on again).
     #[serde(default = "default_true")]
     pub agents_compact_away: bool,
+    /// **"Carry on when your plan's limit resets"** (Settings → Yap Code, 15
+    /// Dec 2026, the maintainer: "if a plan hits limits and I'm away I'd like
+    /// for it to keep continuing when it resets"): a Code chat stopped at the
+    /// Claude plan's limit is told to carry on once it resets
+    /// (`agents/carry_on.rs`). On by default. A new field: an older Yap drops
+    /// it on its save (on again).
+    #[serde(default = "default_true")]
+    pub agents_carry_on: bool,
     /// **"Open file links in"** (Settings → Yap Code, 16 Nov 2026,
     /// `agents/editors.rs`): where a file link in a Code chat opens on a
     /// click — "yap" (Yap's file view beside the chat, the default),
@@ -1890,6 +1898,7 @@ impl Default for YapConfig {
             agents_clean_speech: true,
             agents_direct: true,
             agents_compact_away: true,
+            agents_carry_on: true,
             agents_open_files: default_agents_open_files(),
             memory_search_chats: true,
             memory_learn_chats: true,
@@ -3936,7 +3945,7 @@ mod tests {
         assert!(back.agents_enabled && back.agents_pay == "key" && back.agents_max == 1);
         // A new install: Yap Code's defaults, off.
         let fresh: YapConfig = serde_json::from_str("{}").unwrap();
-        assert!(!fresh.agents_enabled && fresh.agents_animate && fresh.agents_clean_speech && fresh.agents_direct && fresh.agents_compact_away);
+        assert!(!fresh.agents_enabled && fresh.agents_animate && fresh.agents_clean_speech && fresh.agents_direct && fresh.agents_compact_away && fresh.agents_carry_on);
     }
 
     #[test]

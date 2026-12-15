@@ -647,6 +647,57 @@ where
     }
 }
 
+/// **When a limit resets, from Claude Code's own words** (15 Dec 2026): "You've
+/// hit your session limit · resets 11:10am (Europe/London)", "… · resets 4pm" —
+/// the next such time after `now`, in the zone named, else this PC's, as unix
+/// seconds. For a limit no `rate_limit_event` gave a time for (the runner's
+/// `on_result`: a result's words only). `None` for words with no time of day
+/// in them ("resets Mon 4pm", "resets 18 Dec": a day is never guessed). Pure
+/// but for this PC's zone where none is named.
+pub fn resets_in_words(text: &str, now: chrono::DateTime<chrono::Utc>) -> Option<i64> {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| regex::Regex::new(r"(?i)\bresets\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:\(\s*([A-Za-z]+(?:/[A-Za-z0-9_+\-]+)+|UTC)\s*\))?").expect("a valid pattern"));
+    let c = re.captures(text)?;
+    let mut hour: u32 = c[1].parse().ok()?;
+    let minute: u32 = match c.get(2) {
+        Some(m) => m.as_str().parse().ok()?,
+        None => 0,
+    };
+    match c.get(3).map(|m| m.as_str().to_ascii_lowercase()) {
+        Some(half) => {
+            if !(1..=12).contains(&hour) {
+                return None;
+            }
+            hour %= 12;
+            if half == "pm" {
+                hour += 12;
+            }
+        }
+        // "resets 4" alone isn't a time of day.
+        None if c.get(2).is_none() => return None,
+        None if hour > 23 => return None,
+        None => {}
+    }
+    if minute > 59 {
+        return None;
+    }
+    match c.get(4).and_then(|m| m.as_str().parse::<chrono_tz::Tz>().ok()) {
+        Some(zone) => next_at(&now.with_timezone(&zone), hour, minute),
+        None => next_at(&now.with_timezone(&chrono::Local), hour, minute),
+    }
+}
+
+/// The next `hour:minute` in `now`'s zone after `now` (a minute's grace:
+/// "resets 11:10" read at 11:10:30 is now, not tomorrow). Pure.
+fn next_at<Tz: chrono::TimeZone>(now: &chrono::DateTime<Tz>, hour: u32, minute: u32) -> Option<i64> {
+    let on = |day: chrono::NaiveDate| day.and_hms_opt(hour, minute, 0).and_then(|t| now.timezone().from_local_datetime(&t).earliest()).map(|t| t.timestamp());
+    let today = on(now.date_naive())?;
+    if today > now.timestamp() - 60 {
+        return Some(today);
+    }
+    on(now.date_naive().succ_opt()?)
+}
+
 // ---- Parsing ----
 
 /// One output line → its event. `None` for a blank line.
@@ -1359,6 +1410,36 @@ pub(crate) mod tests {
         assert_eq!(problem_in(&e), Some(Problem::RateLimited { resets_at: Some(1_794_067_200), credits_required: true }));
         let warn = from_value(serde_json::json!({"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","utilization":0.9}}));
         assert_eq!(problem_in(&warn), None, "a warning isn't a stop");
+    }
+
+    #[test]
+    fn a_limits_reset_is_read_from_claude_codes_words() {
+        use chrono::TimeZone;
+        // 15 Dec 2026, 07:38 in London (GMT, so UTC too).
+        let now = chrono::Utc.with_ymd_and_hms(2026, 12, 15, 7, 38, 9).unwrap();
+        let at = |h, m| chrono::Utc.with_ymd_and_hms(2026, 12, 15, h, m, 0).unwrap().timestamp();
+        let words = "You've hit your session limit · resets 11:10am (Europe/London)";
+        assert_eq!(resets_in_words(words, now), Some(at(11, 10)));
+        // A helper's report says it in the middle of its own words.
+        let helper = "Agent terminated early due to an API error: You've hit your session limit · resets 11:10am (Europe/London) (error type rate_limit, HTTP 429)";
+        assert_eq!(resets_in_words(helper, now), Some(at(11, 10)));
+        // Another zone: New York's 4 pm is 21:00 in London in December.
+        assert_eq!(resets_in_words("resets 4pm (America/New_York)", now), Some(at(21, 0)));
+        assert_eq!(resets_in_words("Limit reached · resets at 9:30 PM (UTC)", now), Some(at(21, 30)));
+        // Already past today: tomorrow's. Within the minute: now.
+        assert_eq!(resets_in_words("resets 7am (Europe/London)", now), Some(at(7, 0) + 86_400));
+        assert_eq!(resets_in_words("resets 7:38am (Europe/London)", now), Some(at(7, 38)));
+        assert_eq!(resets_in_words("resets 12am (Europe/London)", now), Some(at(0, 0) + 86_400), "midnight");
+        assert_eq!(resets_in_words("resets 12pm (Europe/London)", now), Some(at(12, 0)), "noon");
+        assert_eq!(resets_in_words("resets 18:45 (Europe/London)", now), Some(at(18, 45)));
+        // No zone named: this PC's (the same moment whichever zone it's in, read the same way).
+        let local = resets_in_words("You've hit your limit · resets 4pm", now).expect("a time");
+        let back = chrono::DateTime::from_timestamp(local, 0).unwrap().with_timezone(&chrono::Local);
+        assert_eq!(back.format("%H:%M").to_string(), "16:00");
+        // A day, or no time: never guessed.
+        for none in ["resets Mon 4pm", "resets 18 Dec, 4pm", "resets soon", "resets 4", "resets 13pm", "resets 9:75am", "You've reached your limit."] {
+            assert_eq!(resets_in_words(none, now), None, "{none}");
+        }
     }
 
     #[test]

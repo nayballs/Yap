@@ -1681,6 +1681,8 @@ async fn turn(id: &str, message: Option<String>) -> (Status, u32) {
         j.reported = false;
         j.error = None;
         j.problem = None;
+        // (A turn of its own now: nothing waits to carry it on. `carry_on.rs`)
+        j.carry_on_at = None;
         j.step = start_line(direct).into();
         let (model, effort) = (j.model.clone(), j.effort.clone());
         if let Some(t) = j.turn_mut(n) {
@@ -2587,7 +2589,18 @@ impl Follow {
                 }
             }
             Event::Problem(p) => {
-                let note = ProblemNote::of(&p);
+                let mut note = ProblemNote::of(&p);
+                // **A limit's reset kept** (15 Dec 2026): the `rate_limit_event` says when it resets, and the error
+                // right after it doesn't — it said "resets in a few hours" over Claude Code's "resets 11:10am".
+                if matches!(p, Problem::RateLimited { resets_at: None, credits_required: false }) {
+                    if let Some(kept) = self.problem.as_ref().filter(|q| q.kind == "rateLimited" && q.resets_at.is_some()) {
+                        note = kept.clone();
+                    }
+                }
+                // Stopped at the plan's limit, its reset known: carried on then (`carry_on.rs`).
+                if let (true, Problem::RateLimited { credits_required: false, .. }, Some(at)) = (self.direct, &p, note.resets_at) {
+                    super::carry_on::on_limit(&self.id, at);
+                }
                 self.problem = Some(note.clone());
                 tracing::info!(id = %self.id, kind = %note.kind, "Agents: a problem with Claude Code");
                 if let Some(agent) = store::touch(&self.id, |j| j.problem = Some(note.clone())) {
@@ -2758,6 +2771,7 @@ impl Follow {
         }
         let stopping = with_state(|s| s.live.get(&self.id).is_some_and(|l| l.stopping.is_some()));
         let text = if r.text.trim().is_empty() { self.last_text.clone() } else { r.text.trim().to_string() };
+        self.limit_from_words(&text);
         let outcome = outcome_of(r, stopping, self.problem.as_ref());
         // (A plan sent back with comments isn't a denial: `revised_plan`.)
         let before: Vec<store::PlanBefore> = store::get(&self.id).and_then(|j| j.turn_list.iter().find(|t| t.n == self.n).map(|t| t.plans_before.clone())).unwrap_or_default();
@@ -2856,6 +2870,27 @@ impl Follow {
             self.wait_for_background();
         }
         after
+    }
+
+    /// **A limit with no reset time, its result's words saying one** (15 Dec
+    /// 2026: "You've hit your session limit · resets 11:10am (Europe/London)"
+    /// when no `rate_limit_event` gave it): the reset read from them
+    /// (`events::resets_in_words`), so the chat says when, and carries on then.
+    fn limit_from_words(&mut self, text: &str) {
+        let limited = self.problem.as_ref().is_some_and(|p| p.kind == "rateLimited" && p.resets_at.is_none() && !p.message.contains("usage credits"));
+        if !limited {
+            return;
+        }
+        let Some(at) = crate::ai::claude_code::events::resets_in_words(text, chrono::Utc::now()) else { return };
+        let note = ProblemNote::of(&Problem::RateLimited { resets_at: Some(at), credits_required: false });
+        self.problem = Some(note.clone());
+        tracing::info!(id = %self.id, "Agents: a limit's reset read from Claude Code's words");
+        if let Some(agent) = store::touch(&self.id, |j| j.problem = Some(note.clone())) {
+            emit(&AgentEvent { problem: Some(note), ..self.event(&agent) });
+        }
+        if self.direct {
+            super::carry_on::on_limit(&self.id, at);
+        }
     }
 
     /// Every half second: a permission card waiting, a stop taking too
@@ -3059,6 +3094,10 @@ impl Follow {
             }
         });
         tracing::info!(id = %self.id, turn = n, status = status.word(), plan, plan_allowed, asks, todos_stopped = stopped_todos.is_some(), "Agents: ended");
+        // Over with no limit in the way: carrying it on after one counts from nothing again.
+        if !self.problem.as_ref().is_some_and(|p| p.kind == "rateLimited") {
+            super::carry_on::went_on(&self.id);
+        }
         if let Some(agent) = agent {
             // Its turn's own words (never an earlier turn's).
             let note = agent.turn_list.iter().find(|t| t.n == n);
@@ -3495,6 +3534,8 @@ pub fn follow_up(id: &str, ask: Ask) -> Result<(Agent, FollowedUp), String> {
         tracing::info!(id, how = ?how, phone = ask.phone.is_some(), "Agents: one of Yap's own commands for a Code chat's session, done by Yap");
         return Ok((store::get(id).ok_or("There's no such agent.")?, how));
     }
+    // Words for its Claude: whatever waited to carry it on after a limit goes (they came first: `carry_on.rs`).
+    super::carry_on::sent(id);
     // A phone's words never join a turn that runs above Auto: they wait for
     // a turn of their own (at most Auto), as a request while it works does.
     let joins = ask.phone.is_none() || modes::or_auto(&current.mode) <= super::remote::PHONE_MAX;

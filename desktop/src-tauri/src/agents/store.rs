@@ -214,6 +214,16 @@ pub struct Agent {
     pub session_total: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<ProblemNote>,
+    /// **When Yap carries it on by itself** (15 Dec 2026, `carry_on.rs`), in
+    /// unix seconds: a Code chat stopped at the plan's limit, told to carry on
+    /// once the limit resets. Cleared by any message it's sent, and by Don't
+    /// carry on. A new field: an older Yap drops it (nothing carries on).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub carry_on_at: Option<i64>,
+    /// Times in a row Yap carried it on and the limit was still there
+    /// (`carry_on::MOST`); a turn that ends with no limit starts it again.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub carry_ons: u32,
     /// What else went wrong, in plain words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,

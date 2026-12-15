@@ -271,6 +271,14 @@
       desc="When a {CODE_NAME} chat that works directly has grown long and you've left it for a while, Claude Code summarises it in the background, so your next message doesn't wait for that. It uses a little of your plan. A line in the chat says when it happened, with the summary."
     />
   </Row>
+  <!-- A Code chat stopped at the Claude plan's limit, carried on once it resets (agents/carry_on.rs, 15 Dec 2026). -->
+  <Row setting="yap-code-carry-on">
+    <Toggle
+      bind:checked={cfg.agentsCarryOn}
+      label="Carry on when your plan's limit resets"
+      desc="When your Claude plan's limit stops a {CODE_NAME} chat's work, Yap tells its Claude to carry on once the limit resets, so it keeps going while you're away. A line above the box says when, with Don't carry on. Yap needs to be running then."
+    />
+  </Row>
   <!-- What's said into a Code chat, cleaned up as an AI prompt, word for
        word (ai/cleanup_styles.rs `cleans_question`); plain chats have their
        own switch in Settings → Voice Assistant. -->

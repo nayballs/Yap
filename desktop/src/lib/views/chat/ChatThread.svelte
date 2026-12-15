@@ -40,6 +40,7 @@
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte';
   import { chatStatus } from '../../stores/chatStatus.svelte.js';
   import QueuedMessage from './QueuedMessage.svelte';
+  import CarryOnLine from './CarryOnLine.svelte';
   // A long chat's chapters (chat/cards/chapters.rs): a divider above the question each starts at (one pinned under
   // an answer: under its question, above the answer's turn), and the floating contents (ChatChapters, its own chunk)
   // to jump between them.
@@ -133,6 +134,8 @@
   /** Marker `m`'s turn when the chat's own Claude did it in a Code chat (`directReport`), else null. */
   /** Side chats this chat's Claude proposed, by the message their card follows (agents/linked.rs). */
   const sideCards = $derived(code?.current && code.proposals?.length ? proposalsAt(chat.messages, code.proposals, chat.activeId) : new Map());
+  /** When this Code chat carries on by itself after the plan's limit (agents/carry_on.rs), else null. */
+  const carryOnAt = $derived(code?.current ? (agents.list.find((a) => a.conversation === chat.activeId && Number.isFinite(a.carryOnAt))?.carryOnAt ?? null) : null);
   const ownReport = (m) => (code?.current && m?.kind === 'agentReport' ? directReport(m, agentOfReport(agents.list, m.id, chat.activeId, reportFolder(m.text))) : null);
   /** The answer at `i`'s "Edited N files": `{agent, n}` when it answers a marker of the chat's own Claude that changed files. */
   function changesOf(i) {
@@ -530,7 +533,15 @@
                  person's before it: its title, as a divider. -->
             {@render chapterDivider(chapterAt.get(`${i}:above`))}
           {/if}
-          {#if m.kind === 'chatBrief' || m.kind === 'chatEvent' || m.kind === 'prEvent'}
+          {#if m.kind === 'carryOn'}
+            <!-- Yap told the chat's Claude to carry on once the plan's limit reset (agents/carry_on.rs): Yap's words, never
+                 the person's bubble; what was said is the line's tooltip. -->
+            <div class="cleareddiv carried" role="separator" aria-label="Carried on after your plan's limit" title={m.text} data-testid="chat-carried-on">
+              <span class="rule"></span>
+              <span class="ctitle">Your plan's limit reset · Yap told Claude to carry on</span>
+              <span class="rule"></span>
+            </div>
+          {:else if m.kind === 'chatBrief' || m.kind === 'chatEvent' || m.kind === 'prEvent'}
             <!-- A side chat's brief, or what other Code chats sent as this turn (agents/linked.rs), or GitHub's news about
                  its pull request (Auto-fix): theirs, never the person's bubble; a click on a chat's name opens it. -->
             {#await import('./LinkedMessage.svelte') then { default: LinkedMessage }}
@@ -751,6 +762,10 @@
             <div class="todofoot" data-testid="chat-todo-foot"><AgentTodoCard agent={p} turn={p.turn ?? 1} line={agents.steps[p.id] || ''} foot /></div>
           {/await}
         {/each}
+        {#if carryOnAt != null}
+          <!-- Stopped at the plan's limit: when Yap carries it on by itself, and Don't carry on (agents/carry_on.rs). -->
+          <CarryOnLine at={carryOnAt} conversation={chat.activeId} />
+        {/if}
       </div>
     </div>
     {#if chapters.length}

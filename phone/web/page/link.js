@@ -230,6 +230,8 @@ function loadThread() {
         files: sharedFiles(t.files),
         // An agent's report (Yap Code) and where each part sits in its chat.
         ...(t.report ? { report: true, marker: String(t.marker || t.q || '') } : {}),
+        // Yap's own words to the chat's Claude (a carry-on after the plan's limit): a note, never a bubble.
+        ...(t.yapNote ? { yapNote: true } : {}),
         qAt: Number.isInteger(t.qAt) ? t.qAt : -1,
         aAt: Number.isInteger(t.aAt) ? t.aAt : -1,
         // Its versions' ‹ k/n › (the question's, the answer's) and the answer's time in Chat.
@@ -1249,6 +1251,9 @@ function versionOf(v) {
   return { at, shown, count };
 }
 
+/** Yap's words to a Code chat's Claude once the plan's limit reset (agents/carry_on.rs), as the thread's note says them. */
+const CARRIED_ON = "Your plan's limit reset · Yap told Claude to carry on";
+
 /**
  * **A question's time in Chat** where the PC says ✎ may edit it from here
  * (a thread message's or a checked answer's `edit`), or 0: no ✎. Pure.
@@ -1274,6 +1279,11 @@ function turnsOf(messages, more = false) {
       // first line as a quiet note above the answer that follows it (a
       // report card in a Code chat, Remote Control on).
       turns.push({ ...blank, q: String(m.text).split('\n')[0], report: true, marker: m.text, files: sharedFiles(m.files, m.fileSizes), qAt: at[i] });
+    } else if (m.role === 'user' && m.kind === 'carryOn') {
+      // Yap told the chat's Claude to carry on once the plan's limit reset
+      // (agents/carry_on.rs): Yap's words, never the person's bubble; a quiet
+      // note above the answer that follows, as on the PC.
+      turns.push({ ...blank, q: CARRIED_ON, yapNote: true, qAt: at[i] });
     } else if (m.role === 'user') {
       // (An edited question's versions: ‹ k/n › under its bubble; ✎ where the PC says it may be edited from here.)
       turns.push({ ...blank, q: m.text, typed: !m.voice, pictures: Math.max(0, Number(m.pictures) || 0), qAt: at[i], qv: versionOf(m.version), edit: chatTime(m.edit) });
@@ -2005,9 +2015,10 @@ function onChatMessage(m) {
   const last = Math.max(-1, ...S.turns.map((t) => Math.max(t.qAt ?? -1, t.aAt ?? -1)));
   if (msg.role === 'user') {
     const report = msg.kind === 'agentReport';
+    const yapNote = msg.kind === 'carryOn';
     const t = {
       id: ++S.turnId,
-      q: report ? msg.text.split('\n')[0] : msg.text,
+      q: yapNote ? CARRIED_ON : report ? msg.text.split('\n')[0] : msg.text,
       a: '',
       final: true,
       cancelled: false,
@@ -2018,6 +2029,7 @@ function onChatMessage(m) {
       qAt: last >= 0 ? last + 1 : -1,
       aAt: -1,
       ...(report ? { report: true, marker: msg.text } : {}),
+      ...(yapNote ? { yapNote: true } : {}),
     };
     // (Before a question of this phone's still being answered: that stays the latest.)
     const cur = S.turns[S.turns.length - 1];
@@ -2448,7 +2460,14 @@ function renderConvo() {
       chip.append(icon('', PHOTO), document.createTextNode(t.pictures === 1 ? '1 picture' : `${t.pictures} pictures`));
       li.appendChild(chip);
     }
-    if (t.report && coding) {
+    if (t.yapNote) {
+      // Yap's own words to the chat's Claude (agents/carry_on.rs): a quiet note, not the person's bubble.
+      const r = document.createElement('p');
+      r.className = 'report';
+      r.dataset.testid = 'yap-note';
+      r.textContent = t.q;
+      li.appendChild(r);
+    } else if (t.report && coding) {
       li.appendChild(reportCard(t, agents, conv));
     } else if (t.report) {
       // An agent's report (its marker): a note, not the person's bubble.
