@@ -27,8 +27,7 @@
   }
 </script>
 
-<!-- (Polite, but not a `status`: that's a toast's role, and toasts are closed by it.) -->
-<div class="carryon" aria-live="polite" data-testid="chat-carry-on" data-at={at}>
+<div class="carryon" role="status" data-testid="chat-carry-on" data-at={at}>
   <svg class="cicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v5h-5" /><path d="M12 8v4l2.5 1.5" />
   </svg>

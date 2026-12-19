@@ -293,12 +293,8 @@ It didn't finish: {why}")
 }
 
 /// Who answered a direct turn: the session's model, on the person's plan
-/// (or their key, when agents pay with it) — Codex's on their ChatGPT plan
-/// (19 Dec 2026: it said "Your Claude plan").
+/// (or their key, when agents pay with it).
 fn session_model(agent: &Agent) -> crate::chat::chats::ChatModel {
-    if agent.engine == crate::agents::codex_run::ENGINE {
-        return crate::ai::ai_model::describe(crate::ai::chatgpt::PROVIDER, &agent.model, crate::ai::chatgpt::BASE_URL, "").chat_model();
-    }
     let (provider, base_url) = if agent.pay == "key" { ("anthropic", "https://api.anthropic.com") } else { (crate::ai::claude_plan::PROVIDER, crate::ai::claude_plan::BASE_URL) };
     crate::ai::ai_model::describe(provider, &agent.model, base_url, "").chat_model()
 }

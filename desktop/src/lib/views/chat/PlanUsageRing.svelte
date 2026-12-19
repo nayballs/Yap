@@ -16,16 +16,13 @@
   import { onMount, tick } from 'svelte';
   import PlanUsageRows from '../../components/PlanUsageRows.svelte';
   import { planUsage, watchPlanUsage } from '../../stores/claudePlanUsage.svelte.js';
-  import { chatgptLimits, watchChatgptLimits } from '../../stores/chatgptPlanLimits.svelte.js';
   import { ringOf, ringName, severityColor, contextLine } from '../../core/planUsage.js';
   import { openExternalLink } from '../../core/externalLinks.js';
 
-  /** `conversationId`: the open conversation (its context line). `usageUrl`: See all. `plan`: whose — 'claude', or
-   * 'chatgpt' (19 Dec 2026: the ChatGPT plan's limits as the person's Codex reports them, chatgptPlanLimits). */
-  let { conversationId = null, usageUrl = 'https://claude.ai/settings/usage', plan = 'claude' } = $props();
+  /** `conversationId`: the open conversation (its context line). `usageUrl`: See all. */
+  let { conversationId = null, usageUrl = 'https://claude.ai/settings/usage' } = $props();
 
-  const usage = $derived(plan === 'chatgpt' ? chatgptLimits.usage : planUsage.usage);
-  const ring = $derived(ringOf(usage));
+  const ring = $derived(ringOf(planUsage.usage));
   const ctx = $derived(conversationId == null ? '' : contextLine(planUsage.contexts?.[String(conversationId)]));
   // The ring: r 7 in an 18 px box, as Chat's context ring.
   const R = 7;
@@ -39,16 +36,6 @@
   let ringEl = $state(null);
   let popEl = $state(null);
   let leaveTimer = 0;
-  // No room on the right (the ring near the window's edge — on ChatGPT, after Manage usage): it opens leftwards.
-  let flip = $state(false);
-  $effect(() => {
-    if (!open || !popEl) {
-      flip = false;
-      return;
-    }
-    const r = popEl.getBoundingClientRect();
-    if (!flip && r.right > window.innerWidth - 8) flip = true;
-  });
 
   function enter() {
     clearTimeout(leaveTimer);
@@ -93,7 +80,7 @@
   }
 
   onMount(() => {
-    const unwatch = plan === 'chatgpt' ? watchChatgptLimits() : watchPlanUsage();
+    const unwatch = watchPlanUsage();
     return () => {
       unwatch();
       clearTimeout(leaveTimer);
@@ -109,7 +96,6 @@
     class="planring"
     bind:this={wrapEl}
     data-testid="plan-usage-ring"
-    data-plan={plan}
     data-percent={ring.percent}
     data-severity={ring.severity}
     onpointerenter={enter}
@@ -138,7 +124,6 @@
     {#if open}
       <div
         class="pop"
-        class:flip
         role="dialog"
         aria-label="Plan usage limits"
         tabindex="-1"
@@ -146,7 +131,7 @@
         data-testid="plan-usage-popover"
       >
         <h3>Plan usage limits</h3>
-        <PlanUsageRows {usage} />
+        <PlanUsageRows usage={planUsage.usage} />
         <footer>
           {#if ctx}
             <span class="ctx" data-testid="plan-usage-context">{ctx}</span>
@@ -211,10 +196,6 @@
   }
   :global([data-yap-motion='reduced']) .fill {
     transition: none;
-  }
-  .pop.flip {
-    left: auto;
-    right: -6px;
   }
   /* Above the ring, from its left edge (the chip's row is on the left). */
   .pop {

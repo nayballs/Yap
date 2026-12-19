@@ -747,24 +747,6 @@ pub fn e2e_claude_script(script: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// Test mode only: Codex is, from now on, this build's own stand-in playing
-/// `script` (`yap.exe fake-codex <script>`, `ai/codex/fake.rs`) — a Codex
-/// agent's next turn runs it. `None`: back to `YAP_CODEX_EXE`, or no Codex.
-#[cfg(debug_assertions)]
-#[tauri::command]
-pub fn e2e_codex_script(script: Option<String>) -> Result<(), String> {
-    if !active() {
-        return Err("Only in e2e test mode".to_string());
-    }
-    let program = match script {
-        Some(s) => Some(crate::ai::codex::cli::Program { path: std::env::current_exe().map_err(|e| e.to_string())?, prefix: vec!["fake-codex".into(), s] }),
-        None => None,
-    };
-    tracing::info!(on = program.is_some(), "e2e: Codex's stand-in");
-    crate::ai::codex::cli::set_test_program(program);
-    Ok(())
-}
-
 /// Test mode only: **every pull request Auto-fix watches, looked at now**
 /// (`agents/prs/watch.rs`: a test run never polls by itself). How many
 /// pieces of news went to the chats' Claude.

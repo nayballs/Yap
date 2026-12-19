@@ -9,7 +9,6 @@
 pub mod about_you;
 pub mod ai_model;
 pub mod chatgpt;
-pub mod codex;
 pub mod claude_code;
 pub mod claude_plan;
 pub mod cleanup_context;

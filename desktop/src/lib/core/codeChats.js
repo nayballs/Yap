@@ -199,24 +199,6 @@ export function pickerRows(workspaces, current) {
 /** What a Code chat is for, in one line. */
 export const CODE_INTRO = 'Ask for a change, a fix or an explanation. Agents run your own Claude Code here, and you can follow each step beside the chat.';
 
-/** **On ChatGPT** (19 Dec 2026, agents/codex_run.rs): the chat's Codex does the work. */
-export const CODE_INTRO_CODEX = 'Ask for a change, a fix or an explanation. Your own Codex works here on your ChatGPT plan, and you can follow each step beside the chat.';
-
-/** Where to get Codex (OpenAI's own repository: its install line, its sign-in). */
-export const CODEX_INSTALL_URL = 'https://github.com/openai/codex';
-
-/**
- * **What stands between this PC and Codex** (`codex_status`: `{installed, version, tooOld, signedIn}`), for a Code
- * chat on ChatGPT: nothing (null, also before it's known), or a line and its link. Pure.
- */
-export function codexHint(cx) {
-  if (!cx) return null;
-  if (!cx.installed) return { state: 'missing', text: 'Code chats on ChatGPT run your own Codex, and it isn\'t on this PC yet.', label: 'Get Codex' };
-  if (cx.tooOld) return { state: 'old', text: `Codex ${cx.version || ''} is too old for ${FEATURE_NAME}: update it, then try again.`.replace('  ', ' '), label: 'How to update' };
-  if (!cx.signedIn) return { state: 'signed-out', text: "Codex isn't signed in on this PC: run codex login in a terminal and sign in with ChatGPT.", label: 'How to sign in' };
-  return null;
-}
-
 /** The one-tap prompts: each fills the box, never sent by itself (a request here can send an agent). */
 export const CODE_PROMPTS = ['Explain how this project is laid out', "Find and fix what's failing", 'What changed here recently?'];
 

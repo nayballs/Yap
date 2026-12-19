@@ -224,13 +224,6 @@ pub struct Agent {
     /// (`carry_on::MOST`); a turn that ends with no limit starts it again.
     #[serde(skip_serializing_if = "is_zero")]
     pub carry_ons: u32,
-    /// **What works its turns** (19 Dec 2026): "" the person's Claude Code, as
-    /// ever; "codex" the person's Codex (`codex_run.rs`: a Code chat on
-    /// ChatGPT, or an agent a ChatGPT chat sent). Its `session` is then a
-    /// Codex thread's id. A new field: an older Yap drops it on its save, and
-    /// the agent's next turn then goes to Claude Code as a new session.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub engine: String,
     /// What else went wrong, in plain words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
