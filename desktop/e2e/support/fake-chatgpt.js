@@ -48,6 +48,7 @@ export async function startFakeChatGpt({ email = 'sam@example.com', name = 'Sam 
   const revoked = [];
   const responses = []; // every /v1/responses body
   const scripted = []; // [{ when, reply }]: script()
+  let limitedAll = false; // setLimited(): every answer the plan's usage limit
   const problems = []; // anything a real OpenAI would refuse
   let base = '';
 
@@ -128,13 +129,14 @@ export async function startFakeChatGpt({ email = 'sam@example.com', name = 'Sam 
     const lastUser = [...input].reverse().find((i) => i.role === 'user');
     const asked = typeof lastUser?.content === 'string' ? lastUser.content : (lastUser?.content || []).map((p) => p.text || '').join(' ');
     const usage = { input_tokens: 1200, output_tokens: 40, total_tokens: 1240 };
-    if (/limit/i.test(asked)) {
-      return json(res, 429, { error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Usage limit reached', param: null } });
-    }
+    const limited = () => json(res, 429, { error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Usage limit reached', param: null } });
+    if (limitedAll) return limited();
+    // (A scripted answer first: its own words may say "limit".)
     const s = scripted.find((x) => x.when(body, asked));
     if (s) {
       return Promise.resolve(s.reply(body, asked)).then((output) => play(res, output, usage), (e) => json(res, 500, { error: { message: String(e) } }));
     }
+    if (/limit/i.test(asked)) return limited();
     const result = input.find((i) => i.type === 'function_call_output');
     if (/notes/i.test(asked) && tools.some((t) => t.type === 'namespace' && t.name === 'yap') && !result) {
       const reasoning = { id: 'rs_e2e', type: 'reasoning', summary: [{ type: 'summary_text', text: 'Look in the notes.' }], encrypted_content: 'gAAAA-e2e-opaque' };
@@ -240,6 +242,10 @@ export async function startFakeChatGpt({ email = 'sam@example.com', name = 'Sam 
     /** A scripted answer (see the top): `when(body, asked)` picks it, `reply(body)` its output items (or a promise of them). */
     script: (when, reply) => scripted.push({ when, reply }),
     unscript: () => scripted.splice(0),
+    /** The plan over its usage limit (every answer a 429), or not. */
+    setLimited: (on) => {
+      limitedAll = on;
+    },
     problems,
     close: () => new Promise((r) => server.close(r)),
   };

@@ -142,6 +142,12 @@ pub fn user(text: &str, pictures: &[crate::ai::claude_code::session::Image]) -> 
     json!({ "role": "user", "content": parts })
 }
 
+/// **How many tokens `messages` come to**, roughly (4 characters a token, a
+/// picture ~750). Pure.
+pub fn tokens(messages: &[Value]) -> u64 {
+    (messages.iter().map(size).sum::<usize>() / 4) as u64
+}
+
 /// A message's size in characters, roughly as the model reads it (a
 /// picture counted as ~3,000 characters). Pure.
 fn size(m: &Value) -> usize {

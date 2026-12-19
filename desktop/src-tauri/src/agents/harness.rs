@@ -34,6 +34,13 @@
 //!   shown_beside`), kept for the answer. After outside content (a page,
 //!   the screen, another chat's words) a command asks in every Mode but
 //!   Bypass. Computer use stays Claude's.
+//! - **Phase 4c, compaction and carry-on** (`harness/compact.rs`,
+//!   `carry_on.rs`): past 80% of the model's window a turn first summarises
+//!   the conversation before it and starts again from the summary; `/compact`
+//!   and compaction while away do the same. At the ChatGPT plan's usage limit
+//!   (its error gives no reset time) it's tried again every 30 minutes, up to
+//!   8 hours ([`limit_gone`] checks with a tiny call first, so a try still
+//!   over the limit leaves nothing in the chat).
 //! - **Phase 4b, helpers** (`harness/helpers.rs`): `spawn_helper` hands part
 //!   of the work to another loop of the same model with a fresh context,
 //!   read only (reads and commands that look), its report the call's result;
@@ -59,6 +66,7 @@
 //!
 //! The log has ids, counts and outcomes, never the words.
 
+pub mod compact;
 pub mod exec;
 pub mod helpers;
 pub mod patch;
@@ -298,6 +306,29 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
         tauri::async_runtime::spawn_blocking(move || session::instructions(&f, &model, may)).await.unwrap_or_default()
     };
     let window = crate::chat::budget::context_window(&cfg, &agent.provider, &agent.model, &base_url).await.0;
+    // **Compacted first** (phase 4c): past `compact::AT` of the model's window, the conversation before this turn
+    // summarised by its own model and started again from the summary (this turn's message after it).
+    if resuming && window > 0 {
+        let at = saved.turns.iter().find(|t| t.n == n).map_or(saved.messages.len(), |t| t.at).min(saved.messages.len());
+        if session::tokens(&saved.messages[..at]) as f64 > window as f64 * compact::AT {
+            let line = "Compacting the conversation".to_string();
+            if let Some(a) = store::touch(id, |j| j.step = line.clone()) {
+                runner::emit(&AgentEvent { step: Some(line), ..AgentEvent::at(&a, n) });
+            }
+            let earlier = session::Saved { messages: saved.messages[..at].to_vec(), ..Default::default() };
+            match compact::summarised(&agent, &base_url, &api_key, window, &earlier, "").await {
+                Ok((mut fresh, done)) => {
+                    let current = saved.messages[at..].to_vec();
+                    fresh.begin(n);
+                    fresh.messages.extend(current);
+                    saved = fresh;
+                    session::save(id, &saved);
+                    tracing::info!(id, turn = n, before = done.before, after = done.after, "Harness: compacted before its turn");
+                }
+                Err(why) => tracing::info!(id, turn = n, "Harness: couldn't compact ({why}); its oldest turns are left out of what's sent instead"),
+            }
+        }
+    }
     let mut defs = tools::definitions(edits);
     // Helpers (phase 4b), read only: in every turn.
     if let Value::Array(list) = &mut defs {
@@ -503,7 +534,39 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
     // (Its run unregistered: a card still waiting lapses.)
     drop(editing);
     drop(run);
-    finish(id, n, end, Some(usage), plan)
+    // **At the plan's usage limit** (phase 4c): tried again every `carry_on::RETRY_SECS` while it lasts (the
+    // ChatGPT plan's error says no reset time); over with no limit, the tries start again from nothing.
+    let limited = end.status == Status::Failed && end.error.as_deref().is_some_and(plan_limit);
+    let why = end.error.clone().unwrap_or_default();
+    let ended = finish(id, n, end, Some(usage), plan);
+    if limited {
+        let at = i64::try_from(store::now_secs()).unwrap_or(i64::MAX) + super::carry_on::RETRY_SECS;
+        store::touch(id, |j| j.problem = Some(store::ProblemNote { kind: "rateLimited".into(), message: why.clone(), resets_at: Some(at) }));
+        super::carry_on::on_limit(id, at);
+    } else if ended.0 == Status::Done {
+        super::carry_on::went_on(id);
+    }
+    ended
+}
+
+/// **The plan's usage limit** in a call's error (the ChatGPT plan's own words, `responses::usage_limit`). Pure.
+pub fn plan_limit(why: &str) -> bool {
+    why.contains(&crate::ai::llm::responses::usage_limit()) || why.contains("plan's usage limit")
+}
+
+/// **Has agent `agent`'s plan limit gone?** (`carry_on.rs`, before carrying a harness chat on): a tiny call on its
+/// model — over the limit still (or failing), `false`, and nothing reaches the chat. Blocking.
+pub fn limit_gone(agent: &Agent) -> bool {
+    let cfg = crate::config::load();
+    let Ok((base_url, key)) = endpoint(&cfg, &agent.provider) else { return false };
+    let req = crate::ai::llm::ChatRequest::chat(&base_url, &key, &agent.model, &agent.provider, 0.2, json!([{ "role": "user", "content": "Reply with the word OK." }]), None, None);
+    match tauri::async_runtime::block_on(crate::privacy::net::within(crate::privacy::net::Feature::Chat, crate::ai::llm::post_whole(&req))) {
+        Ok(_) => true,
+        Err(why) => {
+            tracing::info!(id = %agent.id, limited = plan_limit(&why), "Harness: the plan's limit checked; not gone yet");
+            false
+        }
+    }
 }
 
 /// **A turn's edits**: where, at what Mode, the card that asks (a Manual

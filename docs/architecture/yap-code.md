@@ -1529,7 +1529,8 @@ design is the private repo's `docs/yap-code-agent-harness.md`, in phases:
 **phase 1** (#283) a Code chat on the person's **ChatGPT plan** works
 directly through Yap's own tool loop, reading; **phase 2** (#284) it edits
 files too; **phase 3** (#285) it runs commands; **phase 4** gives it Yap's
-own tools (#286) and helpers (19 Dec 2026). Never another vendor's CLI; the Claude
+own tools (#286), helpers (#288), compaction and carry-on (19 Dec 2026).
+Never another vendor's CLI; the Claude
 plan stays on the person's own Claude Code. (Why not hand ChatGPT to the
 Codex CLI: every open-source harness read in its source — Codex itself,
 OpenCode, Cline, Goose, OpenHands, Gemini CLI, Aider, mini-swe-agent —
@@ -1701,14 +1702,38 @@ option, without permission prompts. The private design doc, §11b.)
   part of it to a helper · <description>", the helper's own steps `under`
   it (its calls named `<call>/<its id>`), its end `helper` "back" or
   "failed" with its `report`.
+- **Compaction** (phase 4c; `harness/compact.rs`): a session summarised by
+  its own model into a handoff for itself, and started again from it (the
+  summary as its first message, "I'll carry on from that summary" after it;
+  where turns began and what it had seen of each file forgotten). The
+  conversation goes to the summary call **as text** (`compact::transcript`:
+  each side's words, each call and the start of its result, newest kept
+  within 60% of the window) — never the encrypted reasoning or call items a
+  call with no tools could refuse. Three ways in, as a Claude Code chat's:
+  by itself at a turn's start once the conversation before it passes 80% of
+  the window (`compact::AT`; a step "Compacting the conversation"; failing,
+  the oldest turns are left out of what's sent as before); the person's
+  `/compact [instructions]` and compaction while away (`slash::
+  compact_chat_as` hands a harness chat to `compact::compact` instead of
+  Claude Code's `/compact`; its line and sizes are the same).
+- **Carry-on after the ChatGPT plan's limit** (phase 4c; `carry_on.rs`): its
+  usage-limit error says no reset time, so — the maintainer's pick, 19 Dec
+  2026 — it's **tried again every 30 minutes, 16 times at most (8 hours)**
+  (`RETRY_SECS`, `RETRIES`): the turn's problem `rateLimited` with the next
+  try's time, the carry-on line "Tries again by itself at 11:41 am, in case
+  your ChatGPT plan's limit has reset." with Don't carry on. A due try first
+  checks with a tiny call (`harness::limit_gone`): still over the limit, the
+  next try is set and nothing reaches the chat; through, Yap tells it to
+  carry on in `message_for`'s words ("Your ChatGPT plan's usage limit has
+  reset…"), the divider "Yap told ChatGPT to carry on". Anything sent first
+  cancels it; a turn that ends with no limit starts the count again.
 - **Outside content locks commands**: after the browser, the screen or
   another chat's words (`eyes::is_one`, `linked::NAMES`), anything but a
   look asks first in every Mode but Bypass (the design's rule, as Chat's).
-- **Not yet** (`harness::not_yet`, said when asked): Fork from here and
-  `/compact`; the Context breakdown shows none. Compaction (and while
-  away), carry-on after the plan's limit and other models are the design's
-  later parts; so are helpers that edit and taking a note in at the next
-  step.
+- **Not yet** (`harness::not_yet`, said when asked): Fork from here; the
+  Context breakdown shows none. Other models (an OpenAI or Anthropic key,
+  Gemini…) and recordings' whole video are phase 5; so are helpers that
+  edit and taking a note in at the next step.
 
 **Tests**: `harness/tools.rs`' (paging and numbering, paths kept inside,
 globs, grep's lines and context, build output left out, the plan, the cut),
@@ -1735,7 +1760,11 @@ output's end kept; a real command's exit code, a long one going on in the
 background and killed with the turn); the harness run's tools listed and
 called in-process, never `approve` (`claude_live/tests.rs`); Yap's tools as
 function tools (`harness.rs`); a helper's tools and words (`helpers.rs`);
-in the spec, two helpers in one step (their own loops, read-only tools,
+`compact.rs`' (the transcript, never the reasoning; what it goes on from); in
+the spec, `/compact` (asked as text with the person's words, the next message
+going on from the summary), the plan's limit (a try still over it leaving
+nothing in the chat, one after it carrying on, the line and divider naming
+ChatGPT), two helpers in one step (their own loops, read-only tools,
 steps under their calls, reports as the results, a command of theirs
 refused), Yap's tools offered, a chapter
 and the next-step box in the thread and kept with the answer, and a command

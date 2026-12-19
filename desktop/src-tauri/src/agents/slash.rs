@@ -305,7 +305,6 @@ pub async fn code_chat_compact(conversation: u64, instructions: Option<String>) 
 pub fn compact_ready(conversation: u64) -> Result<Agent, String> {
     let folder = super::code_chat::folder_of(Some(conversation)).ok_or("That isn't a Code chat any more.")?;
     let agent = crate::chat::tools::agents::chats_agent_in(Some(conversation), &folder).filter(|a| a.started_ts > 0 && !a.session.is_empty()).ok_or("There's nothing to compact yet: Claude hasn't answered here since it last started afresh.")?;
-    super::harness::not_yet(&agent, "/compact")?;
     if matches!(agent.status, Status::Queued | Status::Running | Status::Asking) || super::runner::active(&agent.id) {
         return Err("Claude is working: compact once this turn is done.".into());
     }
@@ -340,8 +339,20 @@ pub async fn compact_chat_as(conversation: u64, instructions: Option<String>, aw
         }
     };
     emit(serde_json::json!({ "conversation": conversation, "phase": "start", "away": away }));
+    // **Yap's own harness** (phase 4c): its session summarised by its own model, never Claude Code's /compact.
+    let run = if agent.engine == super::harness::ENGINE {
+        super::harness::compact::compact(&agent, instructions.as_deref().unwrap_or("")).await
+    } else {
+        claude_compact(&agent, instructions).await
+    };
+    COMPACTING.lock().unwrap_or_else(|p| p.into_inner()).retain(|c| *c != conversation);
+    compaction_done(conversation, agent, run, away).await
+}
+
+/// **Claude Code's own `/compact`** of agent `agent`'s session (the person's `instructions` for its summary).
+async fn claude_compact(agent: &Agent, instructions: Option<String>) -> Result<Compaction, String> {
     let program = cli::find();
-    let run = tauri::async_runtime::spawn_blocking({
+    tauri::async_runtime::spawn_blocking({
         let agent = agent.clone();
         let instructions = instructions.unwrap_or_default();
         move || -> Result<Compaction, String> {
@@ -359,8 +370,11 @@ pub async fn compact_chat_as(conversation: u64, instructions: Option<String>, aw
     })
     .await
     .map_err(|e| e.to_string())
-    .and_then(|r| r);
-    COMPACTING.lock().unwrap_or_else(|p| p.into_inner()).retain(|c| *c != conversation);
+    .and_then(|r| r)
+}
+
+/// The rest of a compaction, whoever compacted (Claude Code, or Yap's own harness).
+async fn compaction_done(conversation: u64, agent: Agent, run: Result<Compaction, String>, away: bool) -> Result<Done, String> {
     let done = match run {
         Ok(c) if c.ok => c,
         Ok(c) => {

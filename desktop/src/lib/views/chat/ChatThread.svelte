@@ -136,7 +136,10 @@
   /** Side chats this chat's Claude proposed, by the message their card follows (agents/linked.rs). */
   const sideCards = $derived(code?.current && code.proposals?.length ? proposalsAt(chat.messages, code.proposals, chat.activeId) : new Map());
   /** When this Code chat carries on by itself after the plan's limit (agents/carry_on.rs), else null. */
-  const carryOnAt = $derived(code?.current ? (agents.list.find((a) => a.conversation === chat.activeId && Number.isFinite(a.carryOnAt))?.carryOnAt ?? null) : null);
+  const carryOnAgent = $derived(code?.current ? (agents.list.find((a) => a.conversation === chat.activeId && Number.isFinite(a.carryOnAt)) ?? null) : null);
+  const carryOnAt = $derived(carryOnAgent?.carryOnAt ?? null);
+  /** Whose plan a carry-on message names ("Your ChatGPT plan's usage limit has reset…": agents/carry_on.rs `message_for`). */
+  const carriedWho = (text) => /^Your (.+?) plan's usage limit/.exec(String(text || ''))?.[1] || 'Claude';
   const ownReport = (m) => (code?.current && m?.kind === 'agentReport' ? directReport(m, agentOfReport(agents.list, m.id, chat.activeId, reportFolder(m.text))) : null);
   /** The answer at `i`'s "Edited N files": `{agent, n}` when it answers a marker of the chat's own Claude that changed files. */
   function changesOf(i) {
@@ -540,7 +543,7 @@
                  the person's bubble; what was said is the line's tooltip. -->
             <div class="cleareddiv carried" role="separator" aria-label="Carried on after your plan's limit" title={m.text} data-testid="chat-carried-on">
               <span class="rule"></span>
-              <span class="ctitle">Your plan's limit reset · Yap told Claude to carry on</span>
+              <span class="ctitle">Your plan's limit reset · Yap told {carriedWho(m.text)} to carry on</span>
               <span class="rule"></span>
             </div>
           {:else if m.kind === 'chatBrief' || m.kind === 'chatEvent' || m.kind === 'prEvent'}
@@ -766,7 +769,7 @@
         {/each}
         {#if carryOnAt != null}
           <!-- Stopped at the plan's limit: when Yap carries it on by itself, and Don't carry on (agents/carry_on.rs). -->
-          <CarryOnLine at={carryOnAt} conversation={chat.activeId} />
+          <CarryOnLine at={carryOnAt} conversation={chat.activeId} who={workerName(carryOnAgent)} />
         {/if}
       </div>
     </div>

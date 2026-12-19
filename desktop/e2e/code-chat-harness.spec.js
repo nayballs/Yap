@@ -29,6 +29,11 @@
 //   with a fresh context and read-only tools, their steps under their calls
 //   (the crew), their reports the calls' results; a helper's command that
 //   would change something refused.
+// - Phase 4c: /compact summarises the session with its own model (as text,
+//   never its encrypted reasoning) and the next message goes on from the
+//   summary; at the ChatGPT plan's usage limit it tries again every 30
+//   minutes — a try still over the limit leaves nothing in the chat (a tiny
+//   check call first), one after the limit lifts carries on.
 // - Stop ends a call at once.
 // - The preview off: a Code chat on ChatGPT is Chat's model's, as before.
 import fs from 'node:fs';
@@ -622,6 +627,95 @@ test('helpers: two in one step, each its own loop with read-only tools, its step
   // The thread's row for them, as a Claude Code chat's.
   await expect(thread(main).getByTestId('chat-agent-work').last()).toHaveText('Handed parts of it to 2 helpers');
   await shot(main, '10-harness-helpers');
+  gpt.unscript();
+});
+
+test('/compact: the session summarised by its own model, and the next message goes on from the summary', async ({ yap, main, gpt }) => {
+  test.setTimeout(90_000);
+  const agent = await backToChat(yap, main);
+  const SUMMARY = 'The user is planning garden beds in notes.md: carrots north, beans south; a seed list was written.';
+  let summaryAsk = null;
+  gpt.script(
+    (b, asked) => /Write a handoff summary/.test(asked),
+    (b) => {
+      summaryAsk = b;
+      return [message(SUMMARY)];
+    },
+  );
+  gpt.script(
+    (b, asked) => /after the summary/i.test(asked) && outputs(b).length === 0,
+    () => [message('Carrying on from the summary.')],
+  );
+  const done = await yap.invoke('code_chat_compact', { conversation: agent.conversation, instructions: 'keep the bed names' });
+  expect(done.handled).toBe(true);
+  expect(done.after).toBeLessThan(done.before);
+  // Asked as text (each side's words, each call), never its encrypted reasoning; the person's words for it with it.
+  const asked = lastAsked(summaryAsk);
+  expect(asked).toContain('User: What is in the beds?');
+  expect(asked).toContain('You called apply_patch(');
+  expect(asked).toContain('The user asked the summary to: keep the bed names');
+  expect(JSON.stringify(summaryAsk)).not.toContain('gAAAA-r1');
+  expect(summaryAsk.tools).toBeUndefined();
+  // Its session starts again from the summary.
+  const kept = JSON.parse(fs.readFileSync(path.join(yap.dataDir, 'agents', agent.id, 'session.json'), 'utf8'));
+  expect(kept.messages).toHaveLength(2);
+  expect(kept.messages[0].content).toContain(SUMMARY);
+  // The next message: the summary, then it — none of the conversation before.
+  const before = gpt.responses.length;
+  await backToChat(yap, main);
+  await send(main, 'Go on after the summary.');
+  await expect(thread(main)).toContainText('Carrying on from the summary.', { timeout: 30_000 });
+  await ended(yap, agent.id);
+  const next = JSON.stringify(gpt.responses[before].input);
+  expect(next).toContain(SUMMARY);
+  expect(next).not.toContain('What is in the beds?');
+  gpt.unscript();
+});
+
+test('at the plan\'s usage limit it tries again every 30 minutes: a try still over the limit leaves nothing, one after it carries on', async ({ yap, main, gpt, shot }) => {
+  test.setTimeout(120_000);
+  const agent = await backToChat(yap, main);
+  const { conversation } = agent;
+  gpt.setLimited(true);
+  await send(main, 'Plant tulips.');
+  await expect.poll(async () => (await agents(yap)).find((a) => a.id === agent.id)?.status, { timeout: 30_000 }).toBe('failed');
+  // Stopped at the limit: the problem said, a try set for half an hour on.
+  let a = (await agents(yap)).find((x) => x.id === agent.id);
+  expect(a.problem).toMatchObject({ kind: 'rateLimited' });
+  const now = Math.floor(Date.now() / 1000);
+  expect(a.carryOnAt).toBeGreaterThan(now + 29 * 60);
+  expect(a.carryOnAt).toBeLessThan(now + 32 * 60);
+  const line = main.getByTestId('chat-carry-on');
+  await expect(line).toContainText("Tries again by itself");
+  await expect(line).toContainText("in case your ChatGPT plan's limit has reset");
+  await shot(main, '11-harness-limit-tries-again');
+  // (Its answer says the limit first: the chat as it stands once that's in.)
+  await expect(thread(main)).toContainText('usage limit', { timeout: 30_000 });
+  // A try while it's still over the limit: a tiny check call, nothing in the chat, the next try later.
+  const messagesBefore = (await yap.invoke('chat_get', { id: conversation })).messages.length;
+  expect(await yap.invoke('e2e_code_carry_on', { conversation })).toEqual([]);
+  a = (await agents(yap)).find((x) => x.id === agent.id);
+  expect(a.carryOns).toBe(1);
+  expect(a.carryOnAt).toBeGreaterThan(Math.floor(Date.now() / 1000) + 29 * 60);
+  expect((await yap.invoke('chat_get', { id: conversation })).messages).toHaveLength(messagesBefore);
+  // The limit lifted: the check goes through, Yap tells it to carry on, it does.
+  gpt.setLimited(false);
+  gpt.script(
+    (b, asked) => /usage limit has reset/.test(asked) && outputs(b).length === 0,
+    () => [message('Carrying on: the tulips are planted.')],
+  );
+  expect(await yap.invoke('e2e_code_carry_on', { conversation })).toEqual([conversation]);
+  await expect(thread(main).getByTestId('chat-carried-on').last()).toContainText('Yap told ChatGPT to carry on');
+  await expect(thread(main)).toContainText('Carrying on: the tulips are planted.', { timeout: 30_000 });
+  await ended(yap, agent.id);
+  a = (await agents(yap)).find((x) => x.id === agent.id);
+  expect(a.carryOnAt ?? null).toBeNull();
+  expect(a.carryOns ?? 0).toBe(0);
+  // Carried on: nothing waits any more, and the line above the box goes.
+  await expect(main.getByTestId('chat-carry-on')).toHaveCount(0);
+  const told = (await yap.invoke('chat_get', { id: conversation })).messages.filter((m) => m.kind === 'carryOn').at(-1);
+  expect(told.text).toMatch(/^Your ChatGPT plan's usage limit has reset/);
+  await shot(main, '12-harness-carried-on');
   gpt.unscript();
 });
 
