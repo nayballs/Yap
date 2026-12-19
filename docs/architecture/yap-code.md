@@ -58,7 +58,11 @@ Copy branch name, and Open pull request #N when `gh` finds one for the branch).
 Both read the summary's own facts (`code_chat_environment`, `link_remote_status`,
 `code_chat_pull_requests`), read again when a turn of the chat ends (Claude may
 have switched branch) and when the window comes back. A folder that isn't a git
-repository shows Local alone.
+repository shows Local alone. **In a narrow box** (the chat beside an agent's tab
+or a wide panel; the foot is a size container, `cfoot`) the branch gives way below
+420 px, then Local's word below 360 px (its icon and title stay), so the model
+chip and the context ring keep their room — at 300 px, all at their least, the
+model chip was squeezed to nothing and the ring past the edge (`chat-layout.spec`).
 
 **When a chat moves:**
 

@@ -169,6 +169,19 @@
     flex: 0 6 auto;
     min-width: 30px;
   }
+  /* **A narrow box** (19 Dec 2026: the chat at 340 px beside an agent's tab, its foot 300 px — every chip at its
+     least and the model chip squeezed to nothing, the context ring past the edge): the branch gives way first, then
+     Local's word (its icon stays, the word in its title); the model chip and the ring keep their room. */
+  @container cfoot (max-width: 420px) {
+    .echip.branch {
+      display: none;
+    }
+  }
+  @container cfoot (max-width: 360px) {
+    .echip.local .elabel {
+      display: none;
+    }
+  }
   .echip:hover {
     background: var(--yap-paper-s2);
     color: var(--yap-paper-ink);
