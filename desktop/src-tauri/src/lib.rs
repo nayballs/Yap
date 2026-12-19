@@ -122,6 +122,14 @@ pub fn run_fake_claude() -> i32 {
     ai::claude_code::fake::main(std::env::args().skip(2).collect())
 }
 
+/// `yap.exe fake-codex <script.jsonl> …` (main.rs, debug builds): a stand-in
+/// for the person's Codex (`ai/codex/fake.rs`), for tests. Nothing of the app
+/// itself starts.
+#[cfg(debug_assertions)]
+pub fn run_fake_codex() -> i32 {
+    ai::codex::fake::main(std::env::args().skip(2).collect())
+}
+
 /// `yap.exe fake-gh <script.json> …` (main.rs, debug builds): a stand-in
 /// for GitHub's `gh`, for tests (`agents/prs/fake.rs`). Nothing of the app
 /// itself starts.
@@ -686,6 +694,8 @@ pub fn run() {
             agents::slash::code_chat_clear,
             agents::slash::code_chat_compact,
             agents::carry_on::code_carry_on_cancel,
+            ai::codex::limits::codex_plan_limits,
+            ai::codex::cli::codex_status,
             agents::plugins::claude_plugins,
             agents::plugins::claude_plugin_set,
             agents::files::code_file_reveal,
@@ -1106,6 +1116,8 @@ pub fn run() {
             agents::away::e2e_code_compact_away,
             #[cfg(debug_assertions)]
             agents::carry_on::e2e_code_carry_on,
+            #[cfg(debug_assertions)]
+            shell::e2e::e2e_codex_script,
             #[cfg(debug_assertions)]
             chat::auto_archive::e2e_chat_age,
             #[cfg(debug_assertions)]

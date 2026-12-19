@@ -144,7 +144,7 @@ pub(crate) fn goes_to_session(cfg: &YapConfig, conversation: Option<u64>, away: 
     if !code_chat {
         return false;
     }
-    let on_plan = resolve_chat_endpoint(cfg).is_ok_and(|e| e.3 == crate::ai::claude_plan::PROVIDER);
+    let on_plan = resolve_chat_endpoint(cfg).is_ok_and(|e| crate::agents::direct::works_directly_on(&e.3));
     crate::agents::direct::applies(crate::agents::direct::Message {
         setting: cfg.agents_direct,
         offered: crate::agents::offered(cfg),
@@ -576,7 +576,7 @@ async fn sent_directly(t: &Asked<'_>, opened: &Opened) -> Result<Option<ChatTurn
         setting: t.cfg.agents_direct,
         offered: crate::agents::offered(&t.cfg),
         code_chat: true,
-        on_plan: t.ep.provider == crate::ai::claude_plan::PROVIDER,
+        on_plan: crate::agents::direct::works_directly_on(&t.ep.provider),
         away,
         with_more: t.skill.is_some() || t.meetings || t.about_selection.is_some() || opened.selection.is_some() || taken_by_yap || crate::chat::think::wanted(),
     };

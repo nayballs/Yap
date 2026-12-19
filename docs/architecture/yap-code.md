@@ -1458,6 +1458,84 @@ then Claude Code's `/compact` on the session; its line, the summary on a
 click, the ring's size, once a turn, the next message on the same session,
 light and dark; and a message sent during a slow compaction waits for it).
 
+## Code chats on ChatGPT work through Codex (2026-12-19)
+
+The maintainer, with a ChatGPT plan now, saw a Code chat on ChatGPT send a
+Claude Code agent on Opus: "it would be fine … but they should be prioritizing
+their own agents", and asked that the two can talk to each other. Now a Code
+chat whose model is on the ChatGPT plan works **directly through the person's
+own Codex** (`agents/codex_run.rs`, the engine [ai-models.md](./ai-models.md#the-codex-engine-2026-12-19)),
+as one on the Claude plan works through Claude Code.
+
+- **When**: `direct::works_directly_on` — the Claude plan, or the ChatGPT plan
+  with Codex on this PC (`codex_run::usable`). The engine is the model's
+  (`engine_of_model`: a GPT model's turns go to Codex). An agent keeps its
+  `engine` (`agents.json`); the chat's agent carries on only on the same
+  engine, so switching the chat's model to the other plan starts a new
+  session (the old one stays in the chat). `agents::offered` now takes Codex
+  as enough for Yap Code. A plain chat on ChatGPT that sends an agent
+  (`start_agent`) sends a Codex one on the chat's model.
+- **A turn**: the runner's `turn` hands an agent whose engine is Codex to
+  `codex_run::turn` — the queue, the report, a message that came while it
+  worked, Stop: all the runner's. One `codex app-server` a turn in the
+  workspace; `thread/start` (then `thread/resume` by the agent's `session`,
+  the thread's id, `excludeTurns`), `turn/start` with the person's words as
+  they typed them and their screenshots as `localImage` files, the chat's
+  effort; a model Codex doesn't have falls back to its own default.
+- **What it shows**: each item a step (`step_of`: "Running/Ran npm test",
+  "Editing/Edited notes.md" and the file listed as changed, "Used
+  message_chat", "Searched the web for …", "Started a helper: …" — Codex's own
+  helpers), its words as it writes them (`item/agentMessage/delta`), its plan
+  as the to-do list (`turn/plan/updated`), its tokens and how full the
+  thread is (`thread/tokenUsage/updated`: the turn's own, from the thread's
+  totals). Its last message is the turn's words, the chat's answer.
+- **The Mode** (`codex_run::policy`): Plan and a read-only turn: `never` +
+  `read-only`. Manual: `on-request` + `read-only` (it asks before any change).
+  Accept edits: `on-request` + `workspace-write`. Auto: the same with Codex's
+  own reviewer (`approvalsReviewer: "auto_review"`). Bypass: `never` +
+  `danger-full-access`. A phone's turn at most Auto. What Codex asks
+  (`item/commandExecution/requestApproval`, `item/fileChange/requestApproval`,
+  `item/permissions/requestApproval`) is **Yap's own card**, a Claude Code
+  prompt's twin (`claude_live::RunHandle::ask`: "Bash" / "Edit", Bypass's
+  rule, a phone's answer, the wait) → `accept` / `decline`. Its questions and
+  MCP elicitations are left to the chat (answered empty / declined).
+- **Yap's tools, and talking to Claude**: Yap's endpoint is the run's `yap`
+  MCP server (`mcp_servers.yap.url`, `bearer_token_env_var = "YAP_RUN_KEY"`,
+  the key in the process's environment, never written;
+  `default_tools_approval_mode = "approve"`: Yap's endpoint decides;
+  `enabled_tools` = the run's own), in the thread's `config` (never the
+  person's `config.toml`). A Code chat's own session gets the other Code
+  chats (`list_chats`, `read_chat`, `message_chat`) and Yap's reads, so a
+  ChatGPT chat and a Claude chat message each other through Yap as two Claude
+  chats do ([Code chats that work together](#code-chats-that-work-together-2026-12-07));
+  its `developerInstructions` say so.
+- **The plan's limit** (`codexErrorInfo: usageLimitExceeded`): "You've
+  reached your ChatGPT plan's usage limit (resets at …)", the reset from the
+  plan's limits read afresh, and the chat carries on then
+  ([below](#carrying-on-when-the-plans-limit-resets-2026-12-15)). A sign-in
+  that ended says to run `codex login`.
+- **Not yet**: Rewind and Undo of its edits (`thread/revert` cuts its history
+  back, never the files), a note taken in mid-turn (it waits for the next
+  turn), its own questions as Yap's card, a recording's video (OpenAI's
+  plan takes no video: frames only).
+
+**Tests**: `codex_run.rs`' (the engine by model, the Mode as Codex's, each
+item's step, the plan, a turn's own usage, its instructions), `cli.rs`',
+`rpc.rs`', `limits.rs`'; `code-chat-codex.spec.js` on the stand-in (the steps,
+words and answer, the dump: the sandbox, Yap's MCP server by its key's
+variable, no API key; the next message resuming the thread; an approval
+allowed and declined; Stop; the plan's limit and its carry-on; the plan's
+limits ring, whole in the window; an empty ChatGPT Code chat saying Codex
+works there; a Claude chat's `message_chat` to a ChatGPT chat, its Codex
+answering, the reply back to Claude), light and dark.
+
+**Also, on screen** (19 Dec 2026): a Codex turn's byline is ChatGPT's
+(`report.rs` `session_model`; it said "Your Claude plan"), its cost line "Your
+ChatGPT plan" (`agents.js` `costLine`), an agent Chat sent starts "Starting
+Codex"; an empty Code chat on ChatGPT says "Your own Codex works here on your
+ChatGPT plan" with what stands between this PC and Codex (`codeChats.js`
+`codexHint`: not installed, too old, signed out), never Claude Code's.
+
 ## Carrying on when the plan's limit resets (2026-12-15)
 
 The maintainer came back to a Code chat that had stopped at the Claude

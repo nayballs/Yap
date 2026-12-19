@@ -22,6 +22,12 @@ fn main() {
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "fake-claude") {
         std::process::exit(yap_lib::run_fake_claude());
     }
+    // `yap.exe fake-codex <script.jsonl> …` (debug builds): a stand-in for
+    // the person's Codex (ai/codex/fake.rs), for tests. stdin/stdout only.
+    #[cfg(debug_assertions)]
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "fake-codex") {
+        std::process::exit(yap_lib::run_fake_codex());
+    }
     // `yap.exe fake-gh <script.json> …` (debug builds): a stand-in for
     // GitHub's gh answering from a script (agents/prs/fake.rs), for tests.
     #[cfg(debug_assertions)]
