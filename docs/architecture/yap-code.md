@@ -505,7 +505,10 @@ workspace, word for word, and no model of Chat's is asked.
     Claude Code's checkpoints](#rewinds-files-claude-codes-checkpoints)),
     unless "Also put back the files Claude changed since" is unticked (it
     shows only when they changed some; what a command changed isn't
-    counted: it stays, and the toast says so). Claude never
+    counted: it stays, and the toast says so; "as it was" for one file).
+    Those turns' **View changes** beside the chat go with them (19 Dec
+    2026, chatDoc `dropTurns`: their tabs leave the row, the panel closes
+    if one was showing; the maintainer saw a rewound diff stay up). Claude never
     sees those turns again: the agent's `branch` makes its next run Claude
     Code's own fork of the session up to the end of the turn before
     (`--resume <session> --fork-session --resume-session-at <its end_uuid>`,

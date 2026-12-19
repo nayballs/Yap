@@ -319,13 +319,17 @@ test('Rewind to before the message puts the files back and cuts the session ther
   test.setTimeout(90_000);
   const agent = await backToChat(yap, main);
   const turn = agent.turnList.find((t) => t.request?.includes('Plant leeks'));
+  // Its changes beside the chat (View changes): they go with the turn (chatDoc `dropTurns`) — the maintainer saw the
+  // diff stay up after a Rewind.
+  await thread(main).getByTestId('chat-turn-changes').last().getByTestId('chat-turn-changes-view').click();
+  await expect(main.getByTestId('chat-changes')).toBeVisible();
   // The message's Rewind, asked first, offering to put back the 3 files ChatGPT changed.
   const bubble = thread(main).locator('.cbubble.user', { hasText: 'Plant leeks' });
   await bubble.hover();
   await bubble.locator('xpath=following-sibling::*[1][@data-testid="chat-message-actions"]').getByTestId('chat-rewind').click();
   const ask = main.getByRole('alertdialog', { name: 'Rewind to before this message?' });
   await expect(ask).toContainText("ChatGPT won't see them again");
-  await expect(ask.getByTestId('chat-rewind-files')).toContainText('Also put back the 3 files ChatGPT changed since');
+  await expect(ask.getByTestId('chat-rewind-files')).toHaveText('Also put back the 3 files ChatGPT changed since, as they were');
   await expect(ask.getByTestId('chat-rewind-files').getByRole('checkbox')).toBeChecked();
   await shot(main, '06-harness-rewind-asked');
   await ask.getByRole('button', { name: 'Rewind', exact: true }).click();
@@ -333,6 +337,7 @@ test('Rewind to before the message puts the files back and cuts the session ther
   // The thread is back to before it, its words in the box; the files as they were; the session cut there.
   await expect(thread(main)).not.toContainText('Done: leeks in the north bed');
   await expect(box(main)).toHaveValue('Plant leeks in the north bed.');
+  await expect(main.getByTestId('chat-changes')).toHaveCount(0);
   expect(read('notes.md')).toBe(NOTES0);
   expect(read('plan.txt')).toBe(PLAN0);
   expect(fs.existsSync(path.join(GARDEN, 'src', 'water.js'))).toBe(false);
