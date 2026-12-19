@@ -16,6 +16,11 @@
 //   "Edited 3 files", View changes, each file's line endings kept); Rewind
 //   puts them back and cuts the session; Manual mode asks on a card (no
 //   leaves the file, yes writes it); Plan mode has no edit tools.
+// - Phase 3, commands (real PowerShell in the test workspace): a look and a
+//   change run in Auto, their output on their rows, a file a command made
+//   listed "By a command", the exit code back; a risky one (git push) asks
+//   even in Auto; a background session stopped with kill_command; Plan mode
+//   refuses a command that changes things; Stop ends a running command.
 // - Stop ends a call at once.
 // - The preview off: a Code chat on ChatGPT is Chat's model's, as before.
 import fs from 'node:fs';
@@ -174,9 +179,9 @@ test('a Code chat on the ChatGPT plan works through Yap\'s own harness: it reads
   const names = first.tools[0].tools.map((t) => t.name);
   expect(first.tools[0]).toMatchObject({ type: 'namespace', name: 'yap' });
   // (Auto mode: the reads, and the edit tools GPT models are trained on.)
-  expect(names).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan', 'apply_patch', 'write_file']);
+  expect(names).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan', 'apply_patch', 'write_file', 'exec_command', 'read_output', 'write_stdin', 'kill_command']);
   expect(first.instructions).toContain('Beds are listed in notes.md.');
-  expect(first.instructions).toContain("can't run commands yet");
+  expect(first.instructions).toContain('Run commands with exec_command');
   const second = gpt.responses[asked + 1];
   expect(outputs(second)[0].output).toContain('     2\tNorth bed: carrots');
   expect(second.input.some((i) => i.type === 'reasoning' && i.encrypted_content === 'gAAAA-r1' && !('id' in i))).toBe(true);
@@ -374,12 +379,127 @@ test('Manual mode asks on a card before an edit: no leaves the file as it is, ye
   gpt.unscript();
 });
 
+test('commands run in the workspace: a look and a change in Auto, their output on their rows, a file a command made listed, the exit code back', async ({ yap, main, gpt, shot }) => {
+  test.setTimeout(120_000);
+  const { id } = await backToChat(yap, main);
+  gpt.script(
+    (b, asked) => /commands/i.test(asked) && outputs(b).length === 0,
+    () => [message('Checking the notes first.'), call('x1', 'exec_command', { cmd: 'Get-Content notes.md', description: 'Read the notes' })],
+  );
+  gpt.script(
+    (b, asked) => /commands/i.test(asked) && outputs(b).length === 1,
+    () => [call('x2', 'exec_command', { cmd: "Set-Content -Path made.txt -Value 'seeds'; exit 3", description: 'Make a seeds file' })],
+  );
+  gpt.script(
+    (b, asked) => /commands/i.test(asked) && outputs(b).length === 2,
+    () => [message('Ran both commands: the second one exited with 3.')],
+  );
+  const asked = gpt.responses.length;
+  await send(main, 'Run a couple of commands for the beds.');
+  await expect(thread(main)).toContainText('Ran both commands', { timeout: 60_000 });
+  const agent = await ended(yap, id);
+  // What the model heard: the exit code, the shell, the output.
+  const looked = outputs(gpt.responses[asked + 1])[0].output;
+  expect(looked).toMatch(/^Exit code: 0 · [\d.]+ s · (PowerShell 7|Windows PowerShell)\nOutput:\n/);
+  expect(looked).toContain('North bed: carrots');
+  expect(outputs(gpt.responses[asked + 2])[1].output).toMatch(/^Exit code: 3 /);
+  expect(read('made.txt').trim()).toBe('seeds');
+  // Their rows: Claude Code's command rows, their lines from their descriptions ("Reading the notes"), their output on them.
+  const log = (await yap.invoke('agent_get', { id })).log;
+  expect(log.filter((e) => e.command).map((e) => [e.step, e.command])).toEqual([
+    ['Reading the notes', 'Get-Content notes.md'],
+    ['Making a seeds file', "Set-Content -Path made.txt -Value 'seeds'; exit 3"],
+  ]);
+  expect(log.find((e) => e.output && e.call === 'x1').output.text).toContain('North bed');
+  // (It said nothing: its row says how it ended, failed.)
+  expect(log.find((e) => e.output && e.call === 'x2').output).toMatchObject({ text: 'Exit code 3', failed: true });
+  // The file it made: in the turn's files, "By a command", new.
+  const turn = agent.turnList.at(-1);
+  expect(turn.byCommand).toEqual([{ file: 'made.txt', new: true }]);
+  await expect(thread(main).getByTestId('chat-turn-changes').last().locator('.chead')).toHaveText('Edited 1 file');
+  await shot(main, '08-harness-commands');
+  fs.rmSync(path.join(GARDEN, 'made.txt'));
+  gpt.unscript();
+});
+
+test('a risky command asks even in Auto, and a no goes back to the model', async ({ yap, main, gpt }) => {
+  test.setTimeout(90_000);
+  const { id } = await backToChat(yap, main);
+  gpt.script(
+    (b, asked) => /push/i.test(asked) && outputs(b).length === 0,
+    () => [call('r1', 'exec_command', { cmd: 'git push', description: 'Push the changes' })],
+  );
+  gpt.script(
+    (b, asked) => /push/i.test(asked) && outputs(b).length === 1,
+    () => [message('You said no to pushing, so nothing went to the remote.')],
+  );
+  const asked = gpt.responses.length;
+  await send(main, 'Push the changes.');
+  let card = null;
+  await expect.poll(async () => (card = (await yap.invoke('claude_approve_pending')).find((p) => p.run === id)) ?? null, { timeout: 30_000 }).not.toBeNull();
+  expect(card.summary).toBe('Run a command: git push');
+  await yap.invoke('claude_approve_answer', { id: card.id, allow: false });
+  await expect(thread(main)).toContainText('You said no to pushing', { timeout: 30_000 });
+  await ended(yap, id);
+  expect(outputs(gpt.responses[asked + 1])[0].output).toContain('The user said no');
+  gpt.unscript();
+});
+
+test('a long command goes on in the background as a session, and kill_command stops it', async ({ yap, main, gpt }) => {
+  test.setTimeout(90_000);
+  const { id } = await backToChat(yap, main);
+  const sessionIn = (b) => Number(/as session (\d+)/.exec(outputs(b)[0].output)?.[1]);
+  gpt.script(
+    (b, asked) => /watcher/i.test(asked) && outputs(b).length === 0,
+    () => [call('w1', 'exec_command', { cmd: 'Write-Output watching; Start-Sleep -Seconds 60', description: 'Start a watcher', background: true })],
+  );
+  gpt.script(
+    (b, asked) => /watcher/i.test(asked) && outputs(b).length === 1,
+    (b) => [call('w2', 'kill_command', { session_id: sessionIn(b) })],
+  );
+  gpt.script(
+    (b, asked) => /watcher/i.test(asked) && outputs(b).length === 2,
+    () => [message('Started the watcher, then stopped it.')],
+  );
+  const asked = gpt.responses.length;
+  await send(main, 'Start a watcher, then stop it.');
+  await expect(thread(main)).toContainText('Started the watcher, then stopped it.', { timeout: 60_000 });
+  await ended(yap, id);
+  const started = outputs(gpt.responses[asked + 1])[0].output;
+  expect(started).toMatch(/^Still running after \d+ s, as session \d+ in the background/);
+  expect(outputs(gpt.responses[asked + 2])[1].output).toMatch(/^Session \d+ was stopped after/);
+  gpt.unscript();
+});
+
+test('Stop ends a running command at once', async ({ yap, main, gpt }) => {
+  test.setTimeout(90_000);
+  const { id } = await backToChat(yap, main);
+  gpt.script(
+    (b, asked) => /sleep/i.test(asked) && outputs(b).length === 0,
+    () => [call('s1', 'exec_command', { cmd: 'Start-Sleep -Seconds 120', description: 'Wait a long while' })],
+  );
+  await send(main, 'Sleep for a while.');
+  await expect.poll(async () => (await yap.invoke('agent_get', { id })).log.some((e) => e.call === 's1' && e.command), { timeout: 30_000 }).toBe(true);
+  const began = Date.now();
+  await main.getByTestId('chat-stop-work').click();
+  const agent = await ended(yap, id, 20_000);
+  expect(agent.status).toBe('stopped');
+  expect(Date.now() - began).toBeLessThan(15_000);
+  gpt.unscript();
+});
+
+// (A plan waiting keeps the chat's next turn a plan until its go-ahead, as a Claude Code chat's: so Plan mode comes
+// after the cases that need Auto; the model call below is stopped in any Mode.)
 test('Plan mode has no edit tools: it finishes with a plan waiting for the go-ahead', async ({ yap, main, gpt }) => {
   test.setTimeout(90_000);
   const { id, conversation } = await backToChat(yap, main);
   await yap.invoke('agent_mode_set', { conversation, mode: 'plan' });
   gpt.script(
-    (b, asked) => /fence/i.test(asked),
+    (b, asked) => /fence/i.test(asked) && outputs(b).length === 0,
+    () => [call('f1', 'exec_command', { cmd: "Set-Content -Path fence.txt -Value 'gate'", description: 'Make a fence file' })],
+  );
+  gpt.script(
+    (b, asked) => /fence/i.test(asked) && outputs(b).length === 1,
     () => [message('Plan: 1. Add a fence line to notes.md. 2. Mark the gate.')],
   );
   const asked = gpt.responses.length;
@@ -388,8 +508,11 @@ test('Plan mode has no edit tools: it finishes with a plan waiting for the go-ah
   const agent = await ended(yap, id);
   expect(agent.plan).toBe(true);
   const body = gpt.responses[asked];
-  expect(body.tools[0].tools.map((t) => t.name)).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan']);
+  expect(body.tools[0].tools.map((t) => t.name)).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan', 'exec_command', 'read_output', 'write_stdin', 'kill_command']);
   expect(body.instructions).toContain('This is Plan mode');
+  // A command that would change something: refused in Plan mode, nothing made.
+  expect(outputs(gpt.responses[asked + 1])[0].output).toContain('This is Plan mode: only commands that look run');
+  expect(fs.existsSync(path.join(GARDEN, 'fence.txt'))).toBe(false);
   await yap.invoke('agent_mode_set', { conversation, mode: 'auto' });
   gpt.unscript();
 });

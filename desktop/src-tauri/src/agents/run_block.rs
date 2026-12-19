@@ -222,7 +222,7 @@ fn git_bash() -> Option<PathBuf> {
 
 /// The program for `shell`: (its path, its name, a note when it isn't the one asked for).
 #[cfg(windows)]
-fn program(shell: ShellKind) -> Result<(PathBuf, ShellKind, &'static str, Option<String>), String> {
+pub(crate) fn program(shell: ShellKind) -> Result<(PathBuf, ShellKind, &'static str, Option<String>), String> {
     let system = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows")).join("System32");
     let powershell = || -> (PathBuf, ShellKind, &'static str) {
         match servers::resolve("pwsh", std::path::Path::new(".")) {
@@ -247,7 +247,7 @@ fn program(shell: ShellKind) -> Result<(PathBuf, ShellKind, &'static str, Option
 }
 
 #[cfg(not(windows))]
-fn program(shell: ShellKind) -> Result<(PathBuf, ShellKind, &'static str, Option<String>), String> {
+pub(crate) fn program(shell: ShellKind) -> Result<(PathBuf, ShellKind, &'static str, Option<String>), String> {
     match shell {
         ShellKind::Bash => Ok((PathBuf::from("/bin/bash").is_file().then(|| PathBuf::from("/bin/bash")).unwrap_or_else(|| PathBuf::from("/bin/sh")), ShellKind::Bash, "bash", None)),
         ShellKind::PowerShell => servers::resolve("pwsh", std::path::Path::new(".")).map(|p| (p, ShellKind::PowerShell, "PowerShell 7", None)).ok_or_else(|| "PowerShell isn't on this computer.".to_string()),

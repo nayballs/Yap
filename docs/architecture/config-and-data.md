@@ -1044,7 +1044,8 @@
   reasoning with it, never a picture's bytes; 19 Dec 2026, yap-code.md
   "Yap's own harness for other models": swept with the log), `snapshots/<turn>/`
   (the files a harness turn changed, as they were before it, for Rewind;
-  `index.json` + copies). No `backup/` since 16 Nov 2026
+  `index.json` + copies), `commands/<n>.sh` (a harness command's bash
+  line as a script, when it ran in Git Bash). No `backup/` since 16 Nov 2026
   (an older Yap's is deleted at start): files go back through Claude Code's
   own checkpoints (yap-code.md "Rewind's files"). An agent's log and pictures go 7 days after it ended (its record
   stays, `swept`); an agent still live when Yap starts is marked interrupted.
