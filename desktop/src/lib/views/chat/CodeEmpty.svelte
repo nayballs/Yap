@@ -11,37 +11,15 @@
   import { onMount } from 'svelte';
   import { claudePlan, loadClaudePlan, signInClaudePlan } from '../../stores/claudePlan.svelte.js';
   import { openExternalLink } from '../../core/externalLinks.js';
-  import { invoke } from '@tauri-apps/api/core';
-  import { listen } from '@tauri-apps/api/event';
-  import { CODE_INTRO, CODE_INTRO_CODEX, CODE_PROMPTS, CODEX_INSTALL_URL, claudeCodeHint, codexHint } from '../../core/codeChats.js';
+  import { CODE_INTRO, CODE_PROMPTS, claudeCodeHint } from '../../core/codeChats.js';
 
   /** `chat`: the view's state; `code`: its Code chats; `onopensettings(section)`: Settings. */
   let { chat, code, onopensettings = null } = $props();
 
   const ws = $derived(code.current);
-  // **On ChatGPT** (19 Dec 2026, agents/codex_run.rs): the chat's own Codex works here, never Claude Code — its
-  // words, and what stands between this PC and Codex instead of Claude Code's.
-  let onChatgpt = $state(false);
-  let codex = $state(null);
-  const hint = $derived(onChatgpt ? codexHint(codex) : claudeCodeHint(claudePlan, code.pay));
-  const intro = $derived(onChatgpt ? CODE_INTRO_CODEX : CODE_INTRO);
+  const hint = $derived(claudeCodeHint(claudePlan, code.pay));
 
-  async function whichModel() {
-    try {
-      const st = await invoke('ai_model_status', { scope: 'chat' });
-      onChatgpt = st?.model?.provider === 'chatgpt';
-      codex = onChatgpt ? await invoke('codex_status', { fresh: false }) : null;
-    } catch {
-      /* not in Tauri */
-    }
-  }
-
-  onMount(() => {
-    loadClaudePlan();
-    whichModel();
-    const un = listen('yap-config-saved', () => whichModel());
-    return () => un.then((f) => f()).catch(() => {});
-  });
+  onMount(() => loadClaudePlan());
 
   /** A prompt into the box, the caret after it: yours to change or send. */
   function fill(text) {
@@ -67,10 +45,6 @@
   }
 
   function act(h) {
-    if (onChatgpt) {
-      openExternalLink(CODEX_INSTALL_URL);
-      return;
-    }
     if (h.action === 'install' || h.action === 'update') openExternalLink(claudePlan.installUrl);
     else if (h.action === 'sign-in') signInClaudePlan();
     else loadClaudePlan(true, true);
@@ -95,7 +69,7 @@
   {:else}
   <h2 class="title">Work in <span class="name">{ws.name}</span></h2>
   <p class="path" title={ws.path}>{ws.path}</p>
-  <p class="intro">{intro}</p>
+  <p class="intro">{CODE_INTRO}</p>
   <div class="prompts" role="group" aria-label="Try asking">
     {#each CODE_PROMPTS as p (p)}
       <button type="button" class="prompt" data-testid="chat-code-prompt" disabled={chat.sending} onclick={() => fill(p)}>{p}</button>
@@ -103,7 +77,7 @@
   </div>
   {#if hint}
     <!-- What stands between this PC and an agent: one line, one button. -->
-    <p class="note" data-testid={onChatgpt ? 'chat-code-codex' : 'chat-code-claude'} data-state={hint.state}>
+    <p class="note" data-testid="chat-code-claude" data-state={hint.state}>
       {hint.text}
       <button type="button" class="link" disabled={hint.action === 'check' && claudePlan.checking} onclick={() => act(hint)}>{hint.label}</button>
     </p>

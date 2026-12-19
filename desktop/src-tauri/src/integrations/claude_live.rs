@@ -323,21 +323,6 @@ impl RunHandle {
         self.endpoint.port
     }
 
-    /// **Ask the person about a step of a run that isn't Claude Code's**
-    /// (19 Dec 2026: a Codex turn's approval request, `agents/codex_run.rs`):
-    /// its card exactly as a Claude Code permission prompt's — `tool` and
-    /// `input` in Claude Code's shapes ("Bash" `{command}`, "Edit"
-    /// `{file_path}`), Bypass's rule, a phone's answer, the wait — and wait.
-    /// `true`: allowed. Blocking.
-    pub fn ask(&self, tool: &str, input: Value) -> bool {
-        let Some(run) = self.endpoint.run(&self.id) else { return false };
-        let mut args = serde_json::Map::new();
-        args.insert("tool_name".into(), Value::String(tool.to_string()));
-        args.insert("input".into(), input);
-        let (said, _) = approve::ask(&self.endpoint, &run, &args, "");
-        serde_json::from_str::<Value>(&said).ok().and_then(|v| v.get("behavior").and_then(Value::as_str).map(|b| b == "allow")).unwrap_or(false)
-    }
-
     /// The run's MCP endpoint.
     pub fn mcp_url(&self) -> String {
         format!("http://127.0.0.1:{}/mcp/{}", self.endpoint.port, self.id)

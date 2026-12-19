@@ -157,7 +157,7 @@ impl Endpoint {
         }
     }
 
-    pub(crate) fn run(&self, id: &str) -> Option<Arc<Run>> {
+    fn run(&self, id: &str) -> Option<Arc<Run>> {
         self.runs.lock().unwrap_or_else(|p| p.into_inner()).get(id).cloned()
     }
 

@@ -134,7 +134,7 @@ pub fn definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "start_agent",
-                "description": format!("Send an agent: hand a task to the user's own Claude Code (in a chat on ChatGPT, their own Codex), which works on it in one of their folders in the background (it reads and changes files, runs commands). Their workspaces: {listing}. Only when the user asks for it. In a Code chat whose agent is in that folder, it continues that agent instead (the same session, its next turn, with what it did so far; a request while it works waits for its turn), unless fresh is true."),
+                "description": format!("Send an agent: hand a task to the user's own Claude Code, which works on it in one of their folders in the background (it reads and changes files, runs commands). Their workspaces: {listing}. Only when the user asks for it. In a Code chat whose agent is in that folder, it continues that agent instead (the same session, its next turn, with what it did so far; a request while it works waits for its turn), unless fresh is true."),
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -426,11 +426,7 @@ async fn start_agent(args: &Value, ctx: Ctx<'_>) -> Ran {
     // What it runs on: theirs, else the chat's pick, else Settings' defaults.
     let size_ask = size.ask();
     let runs = runner::model_for(&Agent::default(), &size_ask, false, &cfg.agents_model, &cfg.agents_effort);
-    // **A chat on ChatGPT sends its own agent** (19 Dec 2026, the maintainer: "they should be prioritizing their own
-    // agents"): the person's Codex on the chat's own GPT model, where Codex is here; else Claude Code as ever.
-    let codex_model = crate::chat::turn::resolve_chat_endpoint(&cfg).ok().filter(|e| e.3 == crate::ai::chatgpt::PROVIDER && crate::agents::codex_run::usable()).map(|e| e.2);
-    let engine = if codex_model.is_some() { crate::agents::codex_run::ENGINE } else { "" };
-    let model = codex_model.unwrap_or_else(|| runs.model.clone());
+    let model = runs.model.clone();
     let effort = Effort::parse(&runs.effort).unwrap_or(Effort::Medium);
     let now = store::now_secs();
     let message_id = question_id(ctx.conversation);
@@ -467,7 +463,6 @@ async fn start_agent(args: &Value, ctx: Ctx<'_>) -> Ran {
             ..Default::default()
         }],
         why_new,
-        engine: engine.to_string(),
         ..Default::default()
     };
     // Ask first: a folder new to agents, or the web in what led here — and

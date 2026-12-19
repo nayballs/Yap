@@ -360,7 +360,7 @@ impl AgentEvent {
     }
 
     /// About its turn `n` (0: none).
-    pub(crate) fn at(agent: &Agent, n: u32) -> AgentEvent {
+    fn at(agent: &Agent, n: u32) -> AgentEvent {
         AgentEvent { id: agent.id.clone(), status: agent.status, folder: agent.folder.clone(), conversation: agent.conversation, turn: (n > 0).then_some(n), ts: store::now_secs(), ..Default::default() }
     }
 }
@@ -820,25 +820,6 @@ fn state() -> MutexGuard<'static, Option<State>> {
     STATE.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// **A Codex turn starting** (`codex_run.rs`): marked started (a word sent now waits for its next turn), the words
-/// that came while it started taken to go with its first message, their message ids, and whether it was stopped
-/// meanwhile.
-pub(crate) fn codex_starting(id: &str) -> (bool, Vec<String>, Vec<String>) {
-    with_state(|s| match s.live.get_mut(id) {
-        Some(l) => {
-            l.started = true;
-            l.sent = 1;
-            (l.stopping.is_some(), std::mem::take(&mut l.extra), std::mem::take(&mut l.extra_ids))
-        }
-        None => (true, Vec::new(), Vec::new()),
-    })
-}
-
-/// The person (or a phone) stopped agent `id`'s turn (`stop`): a Codex turn interrupts its own (`codex_run.rs`).
-pub(crate) fn is_stopping(id: &str) -> bool {
-    with_state(|s| s.live.get(id).is_some_and(|l| l.stopping.is_some()))
-}
-
 fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> R {
     let mut g = state();
     f(g.get_or_insert_with(State::default))
@@ -898,7 +879,7 @@ fn emit_live(ev: &AgentEvent) {
 }
 
 /// The message agent `id`'s turn `n` is writing, so far ([`SAYING_EVENT`]).
-pub(crate) fn emit_saying(id: &str, n: u32, text: &str) {
+fn emit_saying(id: &str, n: u32, text: &str) {
     if let Some(app) = APP.get() {
         let _ = app.emit(SAYING_EVENT, serde_json::json!({ "id": id, "turn": n, "text": text }));
     }
@@ -1131,7 +1112,7 @@ async fn run(id: String, message: Option<String>) {
 }
 
 /// What a turn sends first: the brief (with [`closing`]'s line) or `message`.
-pub(crate) fn opening(agent: &Agent, message: Option<&str>, read_only: bool, direct: bool) -> String {
+fn opening(agent: &Agent, message: Option<&str>, read_only: bool, direct: bool) -> String {
     match message {
         Some(m) => m.to_string(),
         None => ended(&agent.brief, closing(read_only, direct)),
@@ -1365,7 +1346,7 @@ pub fn tools_off(mode: Mode, read_only: bool) -> Vec<String> {
 
 /// The agent's turn `n` failed before Claude Code did anything: said, and
 /// saved.
-pub(crate) fn failed_early(id: &str, n: u32, why: String, problem: Option<ProblemNote>) -> (Status, u32) {
+fn failed_early(id: &str, n: u32, why: String, problem: Option<ProblemNote>) -> (Status, u32) {
     tracing::info!(id, "Agents: couldn't start");
     let now = store::now_secs();
     if let Some(agent) = store::update(id, |j| {
@@ -1484,11 +1465,6 @@ async fn turn(id: &str, message: Option<String>) -> (Status, u32) {
         None => agent,
     };
     let n = agent.turn_list.last().map_or(1, |t| t.n);
-    // **A Code chat on ChatGPT works through Codex** (19 Dec 2026, `codex_run.rs`): the same queue, reports and next
-    // turns around it; its own process and protocol in it.
-    if agent.engine == super::codex_run::ENGINE {
-        return super::codex_run::turn(id, n, message, agent).await;
-    }
     // **The workspace as the turn found it** (`changes.rs`), read while
     // Claude Code's status is checked: what its commands make or change is
     // found against it at the end.
