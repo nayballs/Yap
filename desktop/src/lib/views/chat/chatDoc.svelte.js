@@ -500,6 +500,22 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     open = true;
   }
 
+  /**
+   * **A Rewind took turns away** (19 Dec 2026): the changes of agent `agentId`'s turn `from` and every later one
+   * ("View changes" beside the chat) belonged to answers that aren't in the thread any more — their tabs leave the
+   * row, and the panel closes if one was showing. The maintainer, after a Rewind in a ChatGPT Code chat: the diff
+   * beside the chat still showed the change it had just put back.
+   */
+  function dropTurns(agentId, from) {
+    if (!agentId || !Number.isInteger(from)) return;
+    const gone = (c) => c?.agentId === agentId && Number(c.n) >= from;
+    if (extra.some((t) => t.kind === 'changes' && gone(t.changes))) extra = extra.filter((t) => !(t.kind === 'changes' && gone(t.changes)));
+    if (!gone(changes)) return;
+    const showingIt = open && showing === 'changes';
+    changes = null;
+    if (showingIt) close();
+  }
+
   /** **The chat's Outputs** (OutputsTab): every page it kept, document it wrote and file it shared. */
   function showOutputs() {
     if (showing === 'doc') flushSave();
@@ -985,6 +1001,7 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     closePages,
     openTab,
     closeTab,
+    dropTurns,
     reset,
     takeClosed,
     fromTurn,

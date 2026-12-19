@@ -373,7 +373,7 @@
     if (!t) return { code: true };
     // (Above a /clear: Claude started afresh after it — Fork from here still works.)
     const above = lastClear > 0 && chat.messages.indexOf(m) < lastClear;
-    return { code: true, rewind: above ? 'Unavailable above a /clear' : t.rewind, fork: t.fork, onrewind: () => askRewind(m, t.files, workerName(t.agent)), onfork: () => chat.forkAt(m) };
+    return { code: true, rewind: above ? 'Unavailable above a /clear' : t.rewind, fork: t.fork, onrewind: () => askRewind(m, t.files, workerName(t.agent), { agentId: t.agent.id, n: t.turn.n }), onfork: () => chat.forkAt(m) };
   }
 
   // **Under an answer** (16 Nov 2026, the Claude app's row; 👍 / 👎 and ↻ Retry taken out): Fork from here — a new
@@ -417,19 +417,24 @@
   let rewindAsk = $state(null);
   let rewindFiles = $state(true);
   let rewindBusy = $state(false);
-  /** `who`: who changed the files ("Claude", or the model of Yap's own harness: core/working.js `workerName`). */
-  function askRewind(m, files, who = 'Claude') {
-    rewindAsk = { m, files, who };
+  /**
+   * `who`: who changed the files ("Claude", or the model of Yap's own harness: core/working.js `workerName`); `turn`:
+   * the message's own turn (`{agentId, n}`), whose changes and every later turn's leave the panel once it's rewound.
+   */
+  function askRewind(m, files, who = 'Claude', turn = null) {
+    rewindAsk = { m, files, who, turn };
     rewindFiles = true;
     rewindOpen = true;
   }
   async function doRewind() {
     if (!rewindAsk) return;
-    const { m, files } = rewindAsk;
+    const { m, files, turn } = rewindAsk;
     rewindBusy = true;
     const ok = await chat.rewindAt(m, files > 0 && rewindFiles);
     rewindBusy = false;
     rewindOpen = false;
+    // Those turns' "View changes" beside the chat go with them (chatDoc `dropTurns`).
+    if (ok && turn) chat.doc?.dropTurns(turn.agentId, turn.n);
     if (ok) chat.inputEl?.focus({ preventScroll: true });
   }
 </script>
@@ -829,7 +834,7 @@
   {#if rewindAsk?.files}
     <label class="rewindfiles" data-testid="chat-rewind-files">
       <input type="checkbox" bind:checked={rewindFiles} />
-      Also put back the {rewindAsk.files === 1 ? 'file' : `${rewindAsk.files} files`} {rewindAsk.who ?? 'Claude'} changed since, as they were
+      Also put back the {rewindAsk.files === 1 ? 'file' : `${rewindAsk.files} files`} {rewindAsk.who ?? 'Claude'} changed since, as {rewindAsk.files === 1 ? 'it was' : 'they were'}
     </label>
   {/if}
 </ConfirmDialog>

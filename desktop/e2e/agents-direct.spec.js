@@ -1934,16 +1934,20 @@ test('Rewind to before the first message puts back the files Claude changed, and
   // with, through `--rewind-files` — never a copy of Yap's.
   expect(finished.turnList[0].checkpoint).toMatchObject({ session: finished.session });
   expect(fs.existsSync(path.join(yap.dataDir, 'agents', agent.id, 'backup'))).toBe(false);
+  // Its changes open beside the chat: they go with the turn when it's rewound (chatDoc `dropTurns`).
+  await thread(main).getByTestId('chat-turn-changes').last().getByTestId('chat-turn-changes-view').click();
+  await expect(main.getByTestId('chat-changes')).toBeVisible();
   await thread(main).locator('.cbubble.user', { hasText: 'Add a watering schedule' }).hover();
   await actionsOf(main, 'Add a watering schedule').getByTestId('chat-rewind').click();
   const ask = main.getByRole('alertdialog', { name: 'Rewind to before this message?' });
   // The file it changed goes back too (ticked by default).
-  await expect(ask.getByTestId('chat-rewind-files')).toContainText('Also put back the file Claude changed since');
+  await expect(ask.getByTestId('chat-rewind-files')).toHaveText('Also put back the file Claude changed since, as it was');
   await expect(ask.getByTestId('chat-rewind-files').getByRole('checkbox')).toBeChecked();
   await ask.getByRole('button', { name: 'Rewind', exact: true }).click();
   await expect(ask).toHaveCount(0);
   expect(fs.readFileSync(path.join(GARDEN, 'notes.md'), 'utf8')).toBe(NOTES0);
   await expect(thread(main).locator('.cbubble.user')).toHaveCount(0);
+  await expect(main.getByTestId('chat-changes')).toHaveCount(0);
   await expect(main.getByRole('textbox', { name: 'Message' })).toHaveValue('Add a watering schedule');
   const rewound = (await agents(yap)).find((j) => j.id === agent.id);
   expect(rewound.branch).toEqual({});
