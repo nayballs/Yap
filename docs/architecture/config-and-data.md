@@ -392,6 +392,12 @@
   `carryOnAt` and `carryOns` in agents.json, the message a `kind: "carryOn"`
   one in chats.json; on. A new field: an older Yap drops it on its save, on
   again) +
+  agents_harness (`agentsHarness`, "Yap's own harness for other models
+  (preview)", Settings → Yap Code, 2026-12-19, `agents/harness.rs`: a Code
+  chat on the ChatGPT plan worked by Yap's own tool loop — the agent's
+  `engine: "yap"` and `provider` in agents.json, its conversation in
+  `agents/<id>/session.json`; off. A new field: an older Yap drops it on its
+  save, off again) +
   agents_open_files (`agentsOpenFiles`, "Open file links in", Settings → Yap
   Code → Files in Code chats, 2026-11-16, `agents/editors.rs`: where a Code
   chat's file link opens on a click — "yap", Yap's file view, the default;
@@ -1033,7 +1039,10 @@
   most 120; yap-code.md "A step's pictures"), `words/<n>.md` (turn `n`'s
   final words whole when they're longer than the 8,000 characters
   agents.json keeps, 200,000 at most; 17 Nov 2026, yap-code.md "An agent's
-  words, whole": kept when the log goes). No `backup/` since 16 Nov 2026
+  words, whole": kept when the log goes), `session.json` (an agent on Yap's
+  own harness: its conversation with its model, the model's encrypted
+  reasoning with it, never a picture's bytes; 19 Dec 2026, yap-code.md
+  "Yap's own harness for other models": swept with the log). No `backup/` since 16 Nov 2026
   (an older Yap's is deleted at start): files go back through Claude Code's
   own checkpoints (yap-code.md "Rewind's files"). An agent's log and pictures go 7 days after it ended (its record
   stays, `swept`); an agent still live when Yap starts is marked interrupted.

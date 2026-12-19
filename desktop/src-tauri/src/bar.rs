@@ -699,6 +699,11 @@ pub struct Status {
     /// `agents/direct.rs`): "Claude is working", never "an agent" — the
     /// chat's own session, as Claude Code's own app has it.
     chats: usize,
+    /// **Who works each of those chats** (19 Dec 2026), newest first:
+    /// "Claude", or the model of Yap's own harness ("ChatGPT is working":
+    /// `agents/harness.rs` `who`). The maintainer: "the pill … switches to
+    /// ChatGPT or whatever model is working".
+    who: Vec<String>,
     /// A phone connected with Remote Control on (its name): the bar's small
     /// phone mark beside "1 agent working" (`link.rs` `remote_phone`).
     phone: Option<String>,
@@ -714,6 +719,7 @@ pub fn status() -> Status {
     let call = crate::calls::meeting_detect::tray_item().map(|(_, label)| label);
     let first_use = pointer::status();
     let (agents, chats) = crate::agents::store::live_counts();
+    let who = crate::agents::store::live_workers();
     let phone = crate::link::remote_phone();
     let snips = crate::snip::tray::shown();
     let now = now_ms();
@@ -750,6 +756,7 @@ pub fn status() -> Status {
         first_use,
         agents,
         chats,
+        who,
         phone,
         over_yap: s.over_yap,
     }

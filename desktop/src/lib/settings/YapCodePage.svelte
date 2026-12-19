@@ -279,6 +279,15 @@
       desc="When your Claude plan's limit stops a {CODE_NAME} chat's work, Yap tells its Claude to carry on once the limit resets, so it keeps going while you're away. A line above the box says when, with Don't carry on. Yap needs to be running then."
     />
   </Row>
+  <!-- Yap's own agent harness (agents/harness.rs, 19 Dec 2026): a Code chat on the ChatGPT plan worked by Yap's own
+       tool loop, read-only for now. A preview, off by default. -->
+  <Row setting="yap-code-harness">
+    <Toggle
+      bind:checked={cfg.agentsHarness}
+      label="Yap's own harness for other models (preview)"
+      desc="With Chat on your ChatGPT plan, a {CODE_NAME} chat works directly too: ChatGPT reads and searches the workspace's files itself and answers in its own words, spoken back when you asked out loud. No Claude Code needed. For now it can't change files or run commands: it says what it would change."
+    />
+  </Row>
   <!-- What's said into a Code chat, cleaned up as an AI prompt, word for
        word (ai/cleanup_styles.rs `cleans_question`); plain chats have their
        own switch in Settings → Voice Assistant. -->

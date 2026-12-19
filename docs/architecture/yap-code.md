@@ -1515,6 +1515,88 @@ time, the carry-on on `--resume` with Yap's words and its answer under the
 divider, light and dark; the words' reset; Don't carry on; the person's
 message first; the setting off).
 
+## Yap's own harness for other models (2026-12-19, preview)
+
+The maintainer, after a Codex engine for ChatGPT was reverted (#281, #282:
+each message became a chat in their Codex app): "I'm hoping we can turn Yap
+Code Chat into an agent harness … make Yap Code work the same way but I can
+select a model, speak into it like I can now and I get a voice back." The
+design is the private repo's `docs/yap-code-agent-harness.md`, in phases;
+**phase 1 is built**: a Code chat on the person's **ChatGPT plan** works
+directly through Yap's own tool loop, **read only**. Never another vendor's
+CLI; the Claude plan stays on the person's own Claude Code.
+
+- **When** (`agents/harness.rs` `takes`): "Yap's own harness for other models
+  (preview)" on (Settings → Yap Code, `agentsHarness`, off by default), Chat
+  on the ChatGPT plan, a Code chat that works directly (`direct::applies`:
+  `works_directly_on` and `offered_on` — no Claude Code needed on the PC).
+  The chat's agent carries `engine: "yap"` and `provider: "chatgpt"`
+  (`store::Agent`); `direct::send` carries a session on only on the same
+  engine (switched from Claude to ChatGPT or back, a new session starts, the
+  old one stays in the thread).
+- **The same runner around it**: `runner::turn` hands a harness agent's turn
+  to `harness::turn`, so the queue, Stop (`runner::is_stopping`, checked
+  every 200 ms during a model call, which is dropped at once), a spoken
+  message's wait for more words, the report that posts its final words as
+  the chat's answer and reads them aloud (`chat/turn/report.rs`, its byline
+  the plan's model: `session_model`) are every Code chat's. A message sent
+  while it works waits as a Queued bubble and goes as its next turn (its
+  turn is "writing" throughout: `runner::queue_state`; taking one in at its
+  next step, as Claude Code does, is for a later phase).
+- **The loop** (`harness::turn_in`): the instructions (`harness/session.rs`
+  `instructions`: what it is, how to work, read only for now, then the
+  workspace's own `AGENTS.md` and `CLAUDE.md`), the session, the tools; each
+  step one streamed call through the provider layer
+  (`llm::post_chat_streamed`, `ChatRequest::chat` at the chat's effort) —
+  on the plan, OpenAI's Responses API with the tools in Yap's namespace
+  (`ai/llm/responses.rs`). Words before calls are a line of its work
+  (`said`), the reasoning summary its thinking (`thought`), its plan the
+  to-do card. **No caps**: it ends when an answer has no call, on Stop, on a
+  failed call (said as the turn's error), or stuck — the same call (name and
+  arguments) [`STUCK`] times in a row.
+- **The tools** (`harness/tools.rs`, function tools shaped after the real
+  commands, as OpenAI's guidance asks): `read_file` (numbered lines, 2,000 a
+  page, "Read on with offset …"), `list_dir` (folders first, depth 1–3),
+  `glob` (newest first), `grep` (Rust regex, `path:line:text`, context 0–3)
+  and `update_plan` (Codex's shape). **Only the workspace**: a file through
+  `files::resolve`, a folder through `resolve_dir` — canonicalized, never
+  above it; searches go over the files the @ picker knows (`mention::list`:
+  Git's list, else a walk without build output). A result is cut to 40,000
+  characters, half its start and half its end. Each call's row is Claude
+  Code's own for that kind (`tools::seen` → `steps::of_tool`: "Reading
+  notes.md", "Searching src · water", "Looking for files · *.md").
+- **Its session is Yap's** (`agents/<id>/session.json`, `harness/session.rs`):
+  the messages as Chat Completions has them, the model's output items with
+  each (`yap_responses`: its encrypted reasoning and calls), sent back whole
+  every step and turn. Pictures go only with the turn they came in (the file
+  keeps their words and the files they were saved as). Saved after every
+  step; swept with the agent's folder after 7 days, and its next message
+  starts afresh. Too long for the model, its oldest turns are left out of
+  what's sent until it's within 70% of the window (compaction is phase 4).
+- **Tokens**: each call's (`usage::tallied` around the turn, `last_call`)
+  into the turn's `usage` — the conversation's fill, the window from
+  `budget::context_window`.
+- **The Yap bar names who works it** (the maintainer: "the pill that pops
+  up when Claude is working … switches to ChatGPT or whatever model is
+  working"): `bar::Status.who` (`store::live_workers`, `harness::who`), and
+  `core/working.js` `workingLine` says "ChatGPT is working", "Claude and
+  ChatGPT are working", "ChatGPT and 1 agent working".
+- **Not yet** (`harness::not_yet`, said when asked): Rewind, Fork from here
+  and `/compact` (Claude Code's own); the Context breakdown shows none.
+  Edits, commands, Yap's other tools, helpers, compaction and other models
+  are the design's later phases.
+
+**Tests**: `harness/tools.rs`' (paging and numbering, paths kept inside,
+globs, grep's lines and context, build output left out, the plan, the cut),
+`harness/session.rs`' (a picture's words kept, never its bytes; a long
+session's newest turns; the instructions with the project's notes),
+`harness.rs`' (when it takes a chat; who the bar names);
+`code-chat-harness.spec.js` on the fake ChatGPT (no Claude Code installed):
+the model's reads in Yap's namespace, the steps, its words and thinking, the
+answer, the reasoning sent back, "ChatGPT is working" on the bar; the next
+message carrying the session on and a file outside refused; Stop; the
+preview off.
+
 ## /agents: the Agent panel (2026-11-18)
 
 The maintainer typed `/agents` in a Code chat to see its Agent panel and got

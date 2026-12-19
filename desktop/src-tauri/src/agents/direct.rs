@@ -65,6 +65,20 @@ use crate::integrations::claude_live::Origin;
 /// chat's next message, and are said there). Yap's own words, no model's.
 pub const SENT_SHOWN: &str = "Sent to this chat's Claude Code. Its reply comes here.";
 
+/// **Chat's model works a Code chat directly** (`provider`): on the person's
+/// Claude plan through their Claude Code; on their ChatGPT plan, since 19 Dec
+/// 2026, through Yap's own harness while its preview is on (`harness.rs`).
+pub fn works_directly_on(cfg: &crate::config::YapConfig, provider: &str) -> bool {
+    provider == crate::ai::claude_plan::PROVIDER || super::harness::takes(cfg, provider)
+}
+
+/// **Code chats work on `provider`**: Yap Code on, and Claude Code on this PC
+/// (`agents::offered`) — or, Yap's own harness taking it, nothing more (it
+/// needs no Claude Code).
+pub fn offered_on(cfg: &crate::config::YapConfig, provider: &str) -> bool {
+    crate::agents::offered(cfg) || (cfg.agents_enabled && super::harness::takes(cfg, provider))
+}
+
 /// What a turn is, as far as going directly is concerned.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Message {
@@ -142,7 +156,14 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
     let text = stand_in.as_deref().unwrap_or(text);
     let cfg = crate::config::load();
     let effort = effort.map(str::to_string).filter(|e| Effort::parse(e).is_some());
-    let prev = tools::chats_agent_in(Some(conversation), folder).filter(|j| tools::cant_resume(j).is_none());
+    // **Its engine** (19 Dec 2026): a Claude model's turns go to the person's Claude Code, any other's to Yap's own
+    // harness. The chat's agent carries on only on the same engine: switched to the other, a new session (the old one
+    // stays in the thread). Resumable by its own rule: Claude Code's transcript, or Yap's (`harness::resumable`).
+    let (engine, provider, harness_model) = super::harness::engine_for(&cfg);
+    // (The harness works on the chat's own model, whatever an older caller passed: a Claude model's name is Claude
+    // Code's.)
+    let model = if engine.is_empty() { model } else { harness_model.as_str() };
+    let prev = tools::chats_agent_in(Some(conversation), folder).filter(|j| j.engine == engine && if engine.is_empty() { tools::cant_resume(j).is_none() } else { super::harness::resumable(j) });
     if let Some(prev) = prev {
         // A plain go-ahead to a plan waiting carries it out, as it always did.
         let go = crate::agents::consent::go_ahead(text) || (prev.plan && crate::apps::is_affirmative(text));
@@ -177,8 +198,9 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
     let model = if model.trim().is_empty() { cfg.agents_model.clone() } else { model.to_string() };
     let effort = effort.and_then(|e| Effort::parse(&e)).or_else(|| Effort::parse(&cfg.agents_effort)).unwrap_or(Effort::Medium);
     let now = store::now_secs();
-    // A chat forked from another (Fork from here): its first turn is Claude Code's own fork of that session.
-    let fork = store::take_fork(conversation);
+    // A chat forked from another (Fork from here): its first turn is Claude Code's own fork of that session (the
+    // harness: none yet).
+    let fork = if engine.is_empty() { store::take_fork(conversation) } else { None };
     let agent = Agent {
         id: store::new_id(),
         conversation: Some(conversation),
@@ -200,6 +222,8 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
             None => store::Branch { at: Some(f.at.clone()), ..Default::default() },
         }),
         forked: fork,
+        engine: engine.to_string(),
+        provider,
         status: Status::Queued,
         created_ts: now,
         updated_ts: now,

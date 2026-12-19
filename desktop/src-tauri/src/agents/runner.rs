@@ -360,7 +360,7 @@ impl AgentEvent {
     }
 
     /// About its turn `n` (0: none).
-    fn at(agent: &Agent, n: u32) -> AgentEvent {
+    pub(crate) fn at(agent: &Agent, n: u32) -> AgentEvent {
         AgentEvent { id: agent.id.clone(), status: agent.status, folder: agent.folder.clone(), conversation: agent.conversation, turn: (n > 0).then_some(n), ts: store::now_secs(), ..Default::default() }
     }
 }
@@ -495,8 +495,8 @@ fn shots_of(ids: &[String]) -> (Vec<(String, Image)>, usize) {
 
 /// **What a request's screenshots send** ([`shots_for`]).
 #[derive(Default)]
-struct Shots {
-    pictures: Vec<Image>,
+pub(crate) struct Shots {
+    pub(crate) pictures: Vec<Image>,
     /// How many couldn't be read ([`lost_line`]).
     lost: usize,
     /// The line naming them as files (`agents/shots.rs`, 18 Nov 2026):
@@ -507,7 +507,7 @@ struct Shots {
 impl Shots {
     /// `text` with what Claude is told of them after it: their files, one
     /// gone since.
-    fn after(&self, text: &str) -> String {
+    pub(crate) fn after(&self, text: &str) -> String {
         let lost = (self.lost > 0).then(|| lost_line(self.lost));
         std::iter::once(text.to_string()).chain(self.files.clone()).chain(lost).collect::<Vec<_>>().join("\n\n")
     }
@@ -517,7 +517,7 @@ impl Shots {
 /// them**: the pictures ([`shots_of`]), and each also a file in the chat's
 /// own folder (`shots::files`), named in the message. Slow when a copy has
 /// to be made: off the async runtime where there is one.
-fn shots_for(conversation: Option<u64>, ids: &[String]) -> Shots {
+pub(crate) fn shots_for(conversation: Option<u64>, ids: &[String]) -> Shots {
     if ids.is_empty() {
         return Shots::default();
     }
@@ -820,6 +820,36 @@ fn state() -> MutexGuard<'static, Option<State>> {
     STATE.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// What a harness turn takes as it starts ([`harness_starting`]).
+pub(crate) struct Starting {
+    /// Stopped meanwhile.
+    pub stopped: bool,
+    /// Words for this turn that came while it started (sent with its first),
+    /// their screenshots and the messages they were (read with it).
+    pub extra: Vec<String>,
+    pub extra_shots: Vec<String>,
+    pub extra_ids: Vec<String>,
+}
+
+/// **A turn of Yap's own harness starting** (`harness.rs`): marked started (a word sent now waits for its next turn:
+/// the page queues it while the turn is "writing", [`queue_state`]), and what came while it started taken to go with
+/// its first message.
+pub(crate) fn harness_starting(id: &str) -> Starting {
+    with_state(|s| match s.live.get_mut(id) {
+        Some(l) => {
+            l.started = true;
+            l.sent = 1;
+            Starting { stopped: l.stopping.is_some(), extra: std::mem::take(&mut l.extra), extra_shots: std::mem::take(&mut l.extra_shots), extra_ids: std::mem::take(&mut l.extra_ids) }
+        }
+        None => Starting { stopped: true, extra: Vec::new(), extra_shots: Vec::new(), extra_ids: Vec::new() },
+    })
+}
+
+/// The person (or a phone) stopped agent `id`'s turn (`stop`): the harness ends its loop (`harness.rs`).
+pub(crate) fn is_stopping(id: &str) -> bool {
+    with_state(|s| s.live.get(id).is_some_and(|l| l.stopping.is_some()))
+}
+
 fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> R {
     let mut g = state();
     f(g.get_or_insert_with(State::default))
@@ -872,14 +902,14 @@ pub(crate) fn told_changed(agent: &Agent, what: &str) {
     emit(&AgentEvent { changed: Some(what.to_string()), ..AgentEvent::of(agent) });
 }
 
-fn emit_live(ev: &AgentEvent) {
+pub(crate) fn emit_live(ev: &AgentEvent) {
     if let Some(app) = APP.get() {
         let _ = app.emit(EVENT, ev);
     }
 }
 
 /// The message agent `id`'s turn `n` is writing, so far ([`SAYING_EVENT`]).
-fn emit_saying(id: &str, n: u32, text: &str) {
+pub(crate) fn emit_saying(id: &str, n: u32, text: &str) {
     if let Some(app) = APP.get() {
         let _ = app.emit(SAYING_EVENT, serde_json::json!({ "id": id, "turn": n, "text": text }));
     }
@@ -1112,7 +1142,7 @@ async fn run(id: String, message: Option<String>) {
 }
 
 /// What a turn sends first: the brief (with [`closing`]'s line) or `message`.
-fn opening(agent: &Agent, message: Option<&str>, read_only: bool, direct: bool) -> String {
+pub(crate) fn opening(agent: &Agent, message: Option<&str>, read_only: bool, direct: bool) -> String {
     match message {
         Some(m) => m.to_string(),
         None => ended(&agent.brief, closing(read_only, direct)),
@@ -1296,7 +1326,7 @@ pub(crate) fn start_line(direct: bool) -> &'static str {
 /// [`SPOKEN_HOLD`] has passed since its last part came (`Live::last_words`),
 /// [`SPOKEN_HOLD_MOST`] at most, or the person stops it. What comes
 /// meanwhile is taken as its turn starts (`follow_up`: `At::Starting`).
-async fn hold_for_more(id: &str) {
+pub(crate) async fn hold_for_more(id: &str) {
     let began = Instant::now();
     loop {
         let last = with_state(|s| s.live.get(id).filter(|l| l.stopping.is_none()).map(|l| l.last_words.unwrap_or(began)));
@@ -1346,7 +1376,7 @@ pub fn tools_off(mode: Mode, read_only: bool) -> Vec<String> {
 
 /// The agent's turn `n` failed before Claude Code did anything: said, and
 /// saved.
-fn failed_early(id: &str, n: u32, why: String, problem: Option<ProblemNote>) -> (Status, u32) {
+pub(crate) fn failed_early(id: &str, n: u32, why: String, problem: Option<ProblemNote>) -> (Status, u32) {
     tracing::info!(id, "Agents: couldn't start");
     let now = store::now_secs();
     if let Some(agent) = store::update(id, |j| {
@@ -1465,6 +1495,11 @@ async fn turn(id: &str, message: Option<String>) -> (Status, u32) {
         None => agent,
     };
     let n = agent.turn_list.last().map_or(1, |t| t.n);
+    // **Yap's own harness** (19 Dec 2026, `harness.rs`): a Code chat on another model than the Claude plan, worked
+    // by Yap's own tool loop — the same queue, reports and next turns around it.
+    if agent.engine == super::harness::ENGINE {
+        return super::harness::turn(id, n, message, agent).await;
+    }
     // **The workspace as the turn found it** (`changes.rs`), read while
     // Claude Code's status is checked: what its commands make or change is
     // found against it at the end.

@@ -133,6 +133,8 @@ export const FIELD_DEFAULTS = {
   agentsDirect: true,
   agentsCompactAway: true,
   agentsCarryOn: true,
+  // "Yap's own harness for other models (preview)" (agents/harness.rs): off by default.
+  agentsHarness: false,
   // "Open file links in" (agents/editors.rs): 'yap' (Yap's file view), 'default' (Windows' default app) or an editor's id.
   agentsOpenFiles: 'yap',
   // Memory (MemorySection.svelte, memory.rs): the switches only.

@@ -95,6 +95,7 @@
   import StepPictures from './StepPictures.svelte';
   import CrewAvatar from './CrewAvatar.svelte';
   import { characterFor } from '../../core/crew.js';
+  import { workerName } from '../../core/working.js';
   import { workClock } from '../../core/agents.js';
   import { turnSecs } from '../../core/agentPanel.js';
   import StepRows from './StepRows.svelte';
@@ -180,7 +181,9 @@
   const clock = $derived(lead && working && note ? workClock(turnSecs(note, now)) : '');
   /** Its step line is up now (the last item a stretch of steps): the lead's on it; else on a line of its own. */
   const stepUp = $derived(onStep && items.length > 0 && items[items.length - 1].kind === 'work');
-  const leadName = $derived(characterFor('claude-plan', agent?.model));
+  // (Yap's own harness: its model's character and name — "ChatGPT is working", core/working.js.)
+  const leadName = $derived(characterFor(agent?.engine === 'yap' ? agent?.provider : 'claude-plan', agent?.model));
+  const leadLabel = $derived(`${workerName(agent)} is working`);
   /** The stretches the person opened or folded (by their first call: a stretch keeps it as more come, and whichever view shows it); Verbose opens them all. */
   let opened = $state({});
   const keyOf = (it, i) => it.steps?.[0]?.calls?.[0] ?? `at${i}`;
@@ -249,7 +252,7 @@
         <div class="wgroup" data-testid="chat-agent-work-steps" data-open={open ? 'true' : 'false'} data-busy={busy ? 'true' : 'false'}>
           <div class="wrow">
             <button type="button" class="wline" aria-expanded={open} onclick={() => toggle(key)} title={open ? 'Hide the steps' : 'Show the steps'}>
-              {#if busy && lead}<CrewAvatar character={leadName} prop="lead" pose="working" size={0.75} label="Claude is working" testid="chat-lead" />{:else if busy}<span class="spin" aria-hidden="true"></span>{/if}
+              {#if busy && lead}<CrewAvatar character={leadName} prop="lead" pose="working" size={0.75} label={leadLabel} testid="chat-lead" />{:else if busy}<span class="spin" aria-hidden="true"></span>{/if}
               <span class="wtext">
                 {#each summary as p, k (k)}{k ? ', ' : ''}{p.text}{#if p.added}<span class="plus">+{p.added}</span>{/if}{#if p.removed}<span class="minus">−{p.removed}</span>{/if}{/each}
               </span>
@@ -272,7 +275,7 @@
            Under its words — being written, or just written and now thinking — it's where the answer's row will be,
            at its height (`underwords`). -->
       <div class="wlead" class:underwords={!!saying || items.at(-1)?.kind === 'said'} data-testid="chat-lead-line">
-        <CrewAvatar character={leadName} prop="lead" pose="working" size={0.75} label="Claude is working" testid="chat-lead" />
+        <CrewAvatar character={leadName} prop="lead" pose="working" size={0.75} label={leadLabel} testid="chat-lead" />
         <span class="wtext">{saying ? 'Writing' : line || 'Thinking'}</span>
         {#if clock}<span class="wclock" data-testid="chat-lead-clock">{clock}</span>{/if}
       </div>

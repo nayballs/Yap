@@ -144,10 +144,11 @@ pub(crate) fn goes_to_session(cfg: &YapConfig, conversation: Option<u64>, away: 
     if !code_chat {
         return false;
     }
-    let on_plan = resolve_chat_endpoint(cfg).is_ok_and(|e| e.3 == crate::ai::claude_plan::PROVIDER);
+    let provider = resolve_chat_endpoint(cfg).map(|e| e.3).unwrap_or_default();
+    let on_plan = crate::agents::direct::works_directly_on(cfg, &provider);
     crate::agents::direct::applies(crate::agents::direct::Message {
         setting: cfg.agents_direct,
-        offered: crate::agents::offered(cfg),
+        offered: crate::agents::direct::offered_on(cfg, &provider),
         code_chat,
         on_plan,
         away,
@@ -574,9 +575,9 @@ async fn sent_directly(t: &Asked<'_>, opened: &Opened) -> Result<Option<ChatTurn
     let away = t.scope == Some("assistant") && phone.is_none() && !crate::chat::assistant::asked_in_chat();
     let message = crate::agents::direct::Message {
         setting: t.cfg.agents_direct,
-        offered: crate::agents::offered(&t.cfg),
+        offered: crate::agents::direct::offered_on(&t.cfg, &t.ep.provider),
         code_chat: true,
-        on_plan: t.ep.provider == crate::ai::claude_plan::PROVIDER,
+        on_plan: crate::agents::direct::works_directly_on(&t.cfg, &t.ep.provider),
         away,
         with_more: t.skill.is_some() || t.meetings || t.about_selection.is_some() || opened.selection.is_some() || taken_by_yap || crate::chat::think::wanted(),
     };

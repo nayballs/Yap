@@ -1436,6 +1436,14 @@ pub struct YapConfig {
     /// it on its save (on again).
     #[serde(default = "default_true")]
     pub agents_carry_on: bool,
+    /// **"Yap's own harness for other models (preview)"** (Settings → Yap
+    /// Code, 19 Dec 2026; the maintainer: "make Yap Code work the same way but
+    /// I can select a model"): a Code chat on the ChatGPT plan works directly
+    /// through Yap's own tool loop in the workspace (`agents/harness.rs`)
+    /// instead of Chat's model answering and sending Claude Code agents. Off by
+    /// default while it's a preview.
+    #[serde(default)]
+    pub agents_harness: bool,
     /// **"Open file links in"** (Settings → Yap Code, 16 Nov 2026,
     /// `agents/editors.rs`): where a file link in a Code chat opens on a
     /// click — "yap" (Yap's file view beside the chat, the default),
@@ -1899,6 +1907,7 @@ impl Default for YapConfig {
             agents_direct: true,
             agents_compact_away: true,
             agents_carry_on: true,
+            agents_harness: false,
             agents_open_files: default_agents_open_files(),
             memory_search_chats: true,
             memory_learn_chats: true,

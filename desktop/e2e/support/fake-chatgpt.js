@@ -18,6 +18,11 @@
 //   `search_notes` call first (with an encrypted reasoning item), then an
 //   answer once its result comes back with that reasoning sent back whole;
 //   one with "limit" gets the plan's usage limit.
+// - scripted answers (`script(when, reply)`, Yap's own harness for Code
+//   chats, agents/harness.rs): the first whose `when(body, asked)` holds
+//   answers with `reply(body)`'s output items (reasoning, `function_call`s
+//   in Yap's namespace, a message), streamed as OpenAI does — a promise
+//   holds the answer back until it resolves (a turn caught at work).
 //
 // It plays the browser's part too: `approve(authUrl)` is the person
 // clicking through the consent page; it returns the address OpenAI would
@@ -42,6 +47,7 @@ export async function startFakeChatGpt({ email = 'sam@example.com', name = 'Sam 
   const registrations = []; // the authorize requests' query parameters
   const revoked = [];
   const responses = []; // every /v1/responses body
+  const scripted = []; // [{ when, reply }]: script()
   const problems = []; // anything a real OpenAI would refuse
   let base = '';
 
@@ -93,6 +99,24 @@ export async function startFakeChatGpt({ email = 'sam@example.com', name = 'Sam 
     res.end();
   }
 
+  /** A scripted answer's output items, streamed: reasoning summaries, calls' arguments, a message's words. */
+  function play(res, output, usage) {
+    const events = [{ type: 'response.created', response: { status: 'in_progress' } }];
+    output.forEach((item, i) => {
+      if (item.type === 'reasoning') for (const s of item.summary || []) events.push({ type: 'response.reasoning_summary_text.delta', output_index: i, delta: s.text });
+      if (item.type === 'function_call') {
+        events.push({ type: 'response.output_item.added', output_index: i, item: { ...item, arguments: '' } });
+        events.push({ type: 'response.function_call_arguments.delta', output_index: i, delta: item.arguments });
+      }
+      if (item.type === 'message') {
+        const text = item.content.map((c) => c.text).join('');
+        text.split(' ').forEach((w, k) => events.push({ type: 'response.output_text.delta', output_index: i, delta: (k ? ' ' : '') + w }));
+      }
+    });
+    events.push({ type: 'response.completed', response: { status: 'completed', output, usage } });
+    sse(res, events);
+  }
+
   function answer(res, body) {
     responses.push(body);
     if (body.store !== false || body.stream !== true) problems.push('responses: store/stream');
@@ -106,6 +130,10 @@ export async function startFakeChatGpt({ email = 'sam@example.com', name = 'Sam 
     const usage = { input_tokens: 1200, output_tokens: 40, total_tokens: 1240 };
     if (/limit/i.test(asked)) {
       return json(res, 429, { error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Usage limit reached', param: null } });
+    }
+    const s = scripted.find((x) => x.when(body, asked));
+    if (s) {
+      return Promise.resolve(s.reply(body, asked)).then((output) => play(res, output, usage), (e) => json(res, 500, { error: { message: String(e) } }));
     }
     const result = input.find((i) => i.type === 'function_call_output');
     if (/notes/i.test(asked) && tools.some((t) => t.type === 'namespace' && t.name === 'yap') && !result) {
@@ -209,6 +237,9 @@ export async function startFakeChatGpt({ email = 'sam@example.com', name = 'Sam 
     registrations,
     revoked,
     responses,
+    /** A scripted answer (see the top): `when(body, asked)` picks it, `reply(body)` its output items (or a promise of them). */
+    script: (when, reply) => scripted.push({ when, reply }),
+    unscript: () => scripted.splice(0),
     problems,
     close: () => new Promise((r) => server.close(r)),
   };
