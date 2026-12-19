@@ -24,6 +24,16 @@
 //!   puts it back). Each change is the thread's step with its diff, the
 //!   turn's "Edited N files". Plan mode and a read-only turn have no edit
 //!   tools.
+//! - **Phase 4, Yap's own tools** ([`yap_tool`]): the ones a Claude Code
+//!   chat's own session gets over Yap's MCP endpoint — the browser beside
+//!   the chat, the screen look, visuals, the dev servers, Yap's reads, the
+//!   other Code chats, a question, the next-step box, chapters — listed and
+//!   called in-process by the same run spec (`claude_live::RunHandle::
+//!   harness_tools` / `call_tool`: the same checks, cards and turn), what
+//!   they show forwarded to the chat as Claude Code's is (`runner::
+//!   shown_beside`), kept for the answer. After outside content (a page,
+//!   the screen, another chat's words) a command asks in every Mode but
+//!   Bypass. Computer use stays Claude's.
 //! - **Phase 3 commands** ([`command`]): `exec_command` and its background
 //!   sessions (`harness/exec.rs`), each line sorted and decided by the Mode
 //!   (`harness/rules.rs`: runs, asks on the card, or refused), shown as
@@ -280,8 +290,36 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
         tauri::async_runtime::spawn_blocking(move || session::instructions(&f, &model, may)).await.unwrap_or_default()
     };
     let window = crate::chat::budget::context_window(&cfg, &agent.provider, &agent.model, &base_url).await.0;
-    let defs = tools::definitions(edits);
-    let mut editing = Editing { id, n, folder: &folder, agent: &agent, mode, edits, read_only, asker: None, diff_used: 0, edited: false, edited_files: Vec::new(), before: None, scanned: false, ran: 0 };
+    let mut defs = tools::definitions(edits);
+    // **Yap's own tools** (phase 4): the run a Claude Code chat's own session has, by the same spec — its tools,
+    // its cards, its browser turn.
+    let run = match claude_live::register_run(run_spec(&cfg, &agent, &folder, mode, phone.is_some())) {
+        Ok(r) => Some(Arc::new(r)),
+        Err(why) => {
+            tracing::info!(id, turn = n, "Harness: Yap's own tools aren't there this turn ({why})");
+            None
+        }
+    };
+    let mut beside = run.as_ref().map(|r| {
+        let spec = run_spec(&cfg, &agent, &folder, mode, phone.is_some());
+        let visuals = phone.is_none() && agent.conversation.is_some();
+        let ctx = claude_live::turn::Context { cards: spec.cards, ..runner::beside_context(&agent, n, spec.eyes, crate::agents::modes::unattended(mode), visuals) };
+        let web = runner::beside_web_for(&cfg, &agent.provider, &base_url, &agent, &ctx);
+        r.begin_turn(ctx, web)
+    });
+    // What its calls show (a page beside the chat, a card in the thread), to the chat as they come.
+    let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+    let forwarder = beside.as_mut().map(|t| {
+        let events = std::mem::replace(&mut t.events, tokio::sync::mpsc::unbounded_channel().1);
+        tauri::async_runtime::spawn(forward_shown(agent.clone(), n, events, done_rx))
+    });
+    let (yap_defs, yap_told) = run.as_ref().map(|r| r.harness_tools()).unwrap_or_default();
+    let yap_names: Vec<String> = yap_defs.iter().filter_map(|t| t["name"].as_str().map(str::to_string)).filter(|n| !tool_taken(n)).collect();
+    if let Value::Array(list) = &mut defs {
+        list.extend(yap_defs.iter().filter(|t| t["name"].as_str().is_some_and(|n| yap_names.iter().any(|y| y == n))).map(function_of));
+    }
+    let instructions = if yap_told.is_empty() { instructions } else { format!("{instructions}\n{yap_told}\n") };
+    let mut editing = Editing { id, n, folder: &folder, agent: &agent, mode, edits, read_only, asker: run.clone(), diff_used: 0, edited: false, edited_files: Vec::new(), before: None, scanned: false, ran: 0, outside: false };
     let mut usage = super::usage::TurnUsage { window, ..Default::default() };
     let mut todos: Vec<steps::Todo> = Vec::new();
     let mut said: Vec<String> = Vec::new();
@@ -336,6 +374,7 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
             said.push(text);
         }
         let mut stuck = false;
+        let mut step_pictures: Vec<(String, Vec<crate::ai::claude_code::session::Image>)> = Vec::new();
         for c in &calls {
             let call_id = c["id"].as_str().unwrap_or("").to_string();
             let name = c["function"]["name"].as_str().unwrap_or("").to_string();
@@ -351,6 +390,11 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
                 Ok(args) if args.is_object() && tools::EDIT_TOOLS.contains(&name.as_str()) => edit(&mut editing, &mut saved.seen, &name, &args, &call_id).await,
                 // A command: decided by the Mode, run (or asked, or refused), shown with its output.
                 Ok(args) if args.is_object() && tools::COMMAND_TOOLS.contains(&name.as_str()) => command(&mut editing, &name, &args, &call_id).await,
+                // One of Yap's own tools: called as a Claude Code session's call is, its row Claude Code's.
+                Ok(args) if args.is_object() && yap_names.contains(&name) => match &run {
+                    Some(r) => yap_tool(&mut editing, r, &name, &args, &call_id).await,
+                    None => refused("Yap's own tools aren't there this turn."),
+                },
                 Ok(args) if args.is_object() => {
                     let seen = tools::seen(&name, &args, &folder);
                     if let Some(list) = seen.todos.clone() {
@@ -383,6 +427,16 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
                 saved.seen.insert(rel.clone(), h.clone());
             }
             saved.messages.push(json!({ "role": "tool", "tool_call_id": call_id, "content": result.text }));
+            if !result.pictures.is_empty() {
+                step_pictures.push((name.clone(), result.pictures));
+            }
+        }
+        // Pictures the step's tools came back with (a page, the screen): after all its results, as the person's
+        // message the model sees them in (the file keeps their words only).
+        if !step_pictures.is_empty() {
+            let names: Vec<String> = step_pictures.iter().map(|(n, _)| n.clone()).collect();
+            let all: Vec<crate::ai::claude_code::session::Image> = step_pictures.into_iter().flat_map(|(_, p)| p).collect();
+            saved.messages.push(session::user(&format!("(The pictures {} came back with.)", names.join(", ")), &all));
         }
         if let Some(line) = steps::doing_now(&todos) {
             if let Some(agent) = store::touch(id, |j| j.step = line.clone()) {
@@ -399,9 +453,21 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
     session::save(id, &saved);
     // **Its commands' end**: those still running stopped; what they changed in the workspace found and listed.
     commands_end(&mut editing).await;
-    tracing::info!(id, turn = n, steps = steps_taken, status = end.status.word(), edited = editing.edited, commands = editing.ran, "Harness: ended");
+    // **What its calls showed**: the rest passed on, then kept for its answer (as a Claude Code turn's), its browser side over.
+    let _ = done_tx.send(());
+    if let Some(f) = forwarder {
+        let carded = f.await.unwrap_or_default();
+        if let Some(t) = beside.take() {
+            runner::keep_beside(id, n, t.shown(), carded);
+        }
+        runner::shown_ended(&agent, n);
+    }
+    tracing::info!(id, turn = n, steps = steps_taken, status = end.status.word(), edited = editing.edited, commands = editing.ran, outside = editing.outside, "Harness: ended");
     // A Plan turn done: its plan waits for the person's go-ahead (as a Claude Code chat's), unless it changed files.
     let plan = mode == Mode::Plan && end.status == Status::Done && !read_only && !editing.edited;
+    // (Its run unregistered: a card still waiting lapses.)
+    drop(editing);
+    drop(run);
     finish(id, n, end, Some(usage), plan)
 }
 
@@ -428,6 +494,109 @@ struct Editing<'a> {
     scanned: bool,
     /// Commands it ran.
     ran: usize,
+    /// Outside content came in this turn (a page, the screen, another chat's words): a command asks in every Mode but
+    /// Bypass.
+    outside: bool,
+}
+
+/// **The run of Yap's own tools a harness turn has**: a Code chat's own
+/// session's (`runner::turn`'s spec for it), its eyes its own model's
+/// (`runner::eyes_for`), never computer use (Claude's only); a question,
+/// the next-step box and chapters in its chat (not a phone's).
+fn run_spec(cfg: &crate::config::YapConfig, agent: &Agent, folder: &Path, mode: Mode, phone: bool) -> claude_live::RunSpec {
+    let mut eyes = runner::eyes_for(cfg, &agent.provider, &agent.model, phone);
+    eyes.computer = false;
+    let cards = if agent.conversation.is_some() { crate::chat::cards::Cards { ask: !phone, next_step: !phone, chapters: true, outline: false } } else { Default::default() };
+    claude_live::RunSpec {
+        label: agent.folder.clone(),
+        tools: claude_live::Tools::Agent,
+        folder: Some(folder.to_path_buf()),
+        approval: Some(claude_live::Approval { run: agent.id.clone(), conversation: agent.conversation, origin: agent.origin, unattended: crate::agents::modes::unattended(mode) }),
+        agents: false,
+        memory: false,
+        eyes,
+        computer_off: false,
+        connectors: None,
+        reads: true,
+        chats: agent.conversation.is_some() && !phone,
+        cards,
+        projects: false,
+        documents: false,
+    }
+}
+
+/// A name the harness's own tools have (one of Yap's of that name is left out).
+fn tool_taken(name: &str) -> bool {
+    tools::COMMAND_TOOLS.contains(&name) || tools::EDIT_TOOLS.contains(&name) || ["read_file", "list_dir", "glob", "grep", "update_plan"].contains(&name)
+}
+
+/// An MCP tool (`{name, description, inputSchema}`) as a function tool.
+fn function_of(t: &Value) -> Value {
+    let params = if t["inputSchema"].is_object() { t["inputSchema"].clone() } else { json!({ "type": "object", "properties": {} }) };
+    json!({ "type": "function", "function": { "name": t["name"], "description": t["description"].as_str().unwrap_or(""), "parameters": params } })
+}
+
+/// What a turn's calls show, passed to the chat as they come (`runner::shown_beside`) until the turn is over; the
+/// box and chapter it put in the chat, for its answer.
+async fn forward_shown(agent: Agent, n: u32, mut events: tokio::sync::mpsc::UnboundedReceiver<crate::chat::stream::Event>, mut done: tokio::sync::oneshot::Receiver<()>) -> runner::Carded {
+    let mut carded = runner::Carded::default();
+    loop {
+        tokio::select! {
+            ev = events.recv() => match ev {
+                Some(ev) => {
+                    carded.see(&ev);
+                    runner::shown_beside(&agent, n, ev);
+                }
+                None => break,
+            },
+            _ = &mut done => {
+                while let Ok(ev) = events.try_recv() {
+                    carded.see(&ev);
+                    runner::shown_beside(&agent, n, ev);
+                }
+                break;
+            }
+        }
+    }
+    carded
+}
+
+/// **One of Yap's own tools** (`browser_open`, `look_at_screen`,
+/// `suggest_next_step`…): its row as a Claude Code session's call of it
+/// (`mcp__yap__…`: `steps::of_tool`), called in-process (blocking: a card
+/// waits for its answer, a page loads), its text for the model and its
+/// pictures after the step. Outside content (a page, the screen, another
+/// chat) locks commands for the rest of the turn.
+async fn yap_tool(e: &mut Editing<'_>, run: &Arc<claude_live::RunHandle>, name: &str, args: &Value, call: &str) -> tools::Out {
+    let seen = steps::of_tool(&format!("mcp__{}__{name}", claude_live::SERVER), args, e.folder);
+    if let Some(agent) = store::touch(e.id, |j| j.step = seen.step.clone()) {
+        runner::emit(&AgentEvent { step: Some(seen.step.clone()), call: Some(call.to_string()), ..AgentEvent::at(&agent, e.n) });
+    }
+    if claude_live::eyes::is_one(name) || crate::agents::linked::NAMES.contains(&name) {
+        if !e.outside {
+            tracing::info!(id = e.id, turn = e.n, "Harness: outside content this turn; commands ask from here");
+        }
+        e.outside = true;
+    }
+    let (r, n, a) = (Arc::clone(run), name.to_string(), args.clone());
+    let result = tauri::async_runtime::spawn_blocking(move || r.call_tool(&n, &a)).await.unwrap_or_else(|_| json!({ "content": [{ "type": "text", "text": "That tool stopped unexpectedly." }], "isError": true }));
+    let mut text: Vec<String> = Vec::new();
+    let mut pictures = Vec::new();
+    for c in result["content"].as_array().into_iter().flatten() {
+        match c["type"].as_str() {
+            Some("text") => text.extend(c["text"].as_str().map(str::to_string)),
+            Some("image") => {
+                if let (Some(data), Some(mime)) = (c["data"].as_str(), c["mimeType"].as_str()) {
+                    pictures.push(crate::ai::claude_code::session::Image { media_type: mime.to_string(), base64: data.to_string() });
+                }
+            }
+            _ => {}
+        }
+    }
+    let failed = result["isError"].as_bool().unwrap_or(false);
+    tracing::info!(id = e.id, turn = e.n, tool = name, ok = !failed, pictures = pictures.len(), "Harness: one of Yap's tools answered");
+    let words = if text.is_empty() { if pictures.is_empty() { "Done.".to_string() } else { format!("{} picture(s): they follow.", pictures.len()) } } else { text.join("\n\n") };
+    tools::Out { text: tools::cut(&words), failed, pictures, ..Default::default() }
 }
 
 fn refused(text: impl Into<String>) -> tools::Out {
@@ -580,6 +749,12 @@ async fn command(e: &mut Editing<'_>, name: &str, args: &Value, call: &str) -> t
     match rules::decide(e.mode, e.read_only, class) {
         rules::Decision::Refuse(why) => return refused(why),
         rules::Decision::Ask => {
+            if let Err(no) = ask(e, "Bash", json!({ "command": cmd, "description": about })).await {
+                return tools::Out { text: no, ..Default::default() };
+            }
+        }
+        // After outside content (a page, the screen, another chat's words), anything but a look asks first — but in Bypass.
+        rules::Decision::Run if e.outside && e.mode != Mode::Bypass && class != rules::Class::Look => {
             if let Err(no) = ask(e, "Bash", json!({ "command": cmd, "description": about })).await {
                 return tools::Out { text: no, ..Default::default() };
             }
@@ -821,6 +996,17 @@ mod tests {
         assert!(takes(&cfg, "chatgpt"));
         assert!(!takes(&cfg, crate::ai::claude_plan::PROVIDER), "the Claude plan stays on Claude Code");
         assert!(!takes(&cfg, "openai"), "API keys: a later phase");
+    }
+
+    #[test]
+    fn yaps_tools_go_to_the_model_as_function_tools() {
+        let t = json!({ "name": "browser_open", "description": "Open a page", "inputSchema": { "type": "object", "properties": { "url": { "type": "string" } } } });
+        let f = function_of(&t);
+        assert_eq!((f["type"].as_str(), f["function"]["name"].as_str()), (Some("function"), Some("browser_open")));
+        assert_eq!(f["function"]["parameters"]["properties"]["url"]["type"], "string");
+        assert_eq!(function_of(&json!({ "name": "x" }))["function"]["parameters"]["type"], "object");
+        // The harness's own names win.
+        assert!(tool_taken("read_file") && tool_taken("exec_command") && tool_taken("apply_patch") && !tool_taken("browser_open"));
     }
 
     #[test]

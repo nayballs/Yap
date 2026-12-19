@@ -1202,8 +1202,12 @@ pub fn own_session(agent: &Agent, n: u32) -> bool {
 }
 
 fn direct_eyes(cfg: &crate::config::YapConfig, model: &str, phone: bool) -> claude_live::eyes::Eyes {
+    eyes_for(cfg, crate::ai::claude_plan::PROVIDER, model, phone)
+}
+
+/// [`direct_eyes`] for a model on `provider` (Yap's own harness's, `harness.rs`: what it may see is its own model's).
+pub(crate) fn eyes_for(cfg: &crate::config::YapConfig, provider: &str, model: &str, phone: bool) -> claude_live::eyes::Eyes {
     use crate::chat::pictures::Gate;
-    let provider = crate::ai::claude_plan::PROVIDER;
     let pictures = Gate::for_model(cfg.web_search, provider, model);
     let files = if pictures == Gate::Off { Gate::for_model(true, provider, model) } else { Gate::Off };
     let screen = crate::chat::see_screen::gate(cfg, true, provider, model);
@@ -1222,7 +1226,7 @@ fn direct_eyes(cfg: &crate::config::YapConfig, model: &str, phone: bool) -> clau
 
 /// **Its browser turn's context**: the person's message this turn, their
 /// earlier ones in the chat (an address they gave opens), the chat itself.
-fn beside_context(agent: &Agent, n: u32, eyes: claude_live::eyes::Eyes, unattended: bool, visuals: bool) -> claude_live::turn::Context {
+pub(crate) fn beside_context(agent: &Agent, n: u32, eyes: claude_live::eyes::Eyes, unattended: bool, visuals: bool) -> claude_live::turn::Context {
     let question = agent.turn_list.iter().find(|t| t.n == n).map(|t| t.request.clone()).filter(|q| !q.trim().is_empty()).unwrap_or_else(|| agent.brief.clone());
     let said = agent
         .conversation
@@ -1240,11 +1244,16 @@ fn beside_context(agent: &Agent, n: u32, eyes: claude_live::eyes::Eyes, unattend
 /// the person's links (this message, their earlier ones, the sources of
 /// earlier answers), the per-turn caps, the pictures and pages it shows.
 fn beside_web(cfg: &crate::config::YapConfig, agent: &Agent, ctx: &claude_live::turn::Context) -> Option<crate::web::Turn> {
+    beside_web_for(cfg, crate::ai::claude_plan::PROVIDER, crate::ai::claude_plan::BASE_URL, agent, ctx)
+}
+
+/// [`beside_web`] for a model on `provider` at `base_url` (Yap's own harness's: `harness.rs`).
+pub(crate) fn beside_web_for(cfg: &crate::config::YapConfig, provider: &str, base_url: &str, agent: &Agent, ctx: &claude_live::turn::Context) -> Option<crate::web::Turn> {
     use crate::chat::pictures::Gate;
     if ctx.eyes.pictures == Gate::Off && ctx.eyes.files == Gate::Off {
         return None;
     }
-    let settings = crate::web::Settings::for_chat(cfg, crate::ai::claude_plan::PROVIDER, &agent.model, crate::ai::claude_plan::BASE_URL, "");
+    let settings = crate::web::Settings::for_chat(cfg, provider, &agent.model, base_url, "");
     let earlier: Vec<&str> = ctx.said.iter().map(String::as_str).collect();
     // (A Claude Code session: its bigger page reads, `web::Turn::session`.)
     let mut turn = crate::web::Turn::new(settings, crate::web::Endpoints::current(), &ctx.question, &earlier).session();
@@ -1266,7 +1275,7 @@ async fn next_shown(beside: &mut Option<claude_live::turn::Turn>) -> Option<crat
 /// **What its browser shows, to the chat** (`yap-agent-shown`: a page
 /// opened beside it, a picture shown, files shared): the panel opens on it
 /// as on a plan chat's (`chatState` `agentShown`).
-fn shown_beside(agent: &Agent, n: u32, ev: crate::chat::stream::Event) {
+pub(crate) fn shown_beside(agent: &Agent, n: u32, ev: crate::chat::stream::Event) {
     if let Some(app) = APP.get() {
         let _ = app.emit(SHOWN_EVENT, serde_json::json!({ "id": agent.id, "turn": n, "conversation": agent.conversation, "event": ev }));
     }
@@ -1275,17 +1284,24 @@ fn shown_beside(agent: &Agent, n: u32, ev: crate::chat::stream::Event) {
 /// The page's event for what a Code chat's own Claude showed beside the chat.
 pub const SHOWN_EVENT: &str = "yap-agent-shown";
 
+/// **Turn `n`'s browser side is over** (its turn ended): the page's "Yap is using this page" goes, a card still asking lapses.
+pub(crate) fn shown_ended(agent: &Agent, n: u32) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit(SHOWN_EVENT, serde_json::json!({ "id": agent.id, "turn": n, "conversation": agent.conversation, "ended": true }));
+    }
+}
+
 /// **The next-step box and the chapter a turn's session put in its chat**
 /// (`chat/cards.rs`: `Event::NextStep`, `Event::Chapter` through its turn's
 /// stream), the latest of each: its answer keeps them (`TurnNote::beside`).
 #[derive(Debug, Default)]
-struct Carded {
+pub(crate) struct Carded {
     next_step: Option<crate::chat::cards::next_step::NextStep>,
     chapter: Option<crate::chat::cards::chapters::Chapter>,
 }
 
 impl Carded {
-    fn see(&mut self, ev: &crate::chat::stream::Event) {
+    pub(crate) fn see(&mut self, ev: &crate::chat::stream::Event) {
         match ev {
             crate::chat::stream::Event::NextStep { next } => self.next_step = Some(next.clone()),
             crate::chat::stream::Event::Chapter { chapter } => self.chapter = Some(chapter.clone()),
@@ -1295,7 +1311,7 @@ impl Carded {
 }
 
 /// What turn `n` showed beside the chat, kept for its answer (`TurnNote::beside`).
-fn keep_beside(id: &str, n: u32, shown: claude_live::turn::Shown, carded: Carded) {
+pub(crate) fn keep_beside(id: &str, n: u32, shown: claude_live::turn::Shown, carded: Carded) {
     let beside = store::Beside { pages: shown.pages, pictures: shown.pictures, files: shown.files, next_step: carded.next_step, chapter: carded.chapter };
     if beside.is_empty() {
         return;

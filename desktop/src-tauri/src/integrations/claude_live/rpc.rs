@@ -218,6 +218,23 @@ fn instructions(spec: &RunSpec) -> String {
     }
 }
 
+/// **What Yap's own harness tells its model about Yap's tools**
+/// (`agents/harness.rs`, 19 Dec 2026): a Code chat's own session's lines
+/// ([`instructions`]) but the one about Claude Code's `approve` tool, which
+/// it never gets (the harness asks on Yap's card itself). Pure.
+pub(crate) fn harness_instructions(spec: &RunSpec) -> String {
+    let told = instructions(spec);
+    let told = told.strip_prefix(AGENT_RUN_INSTRUCTIONS).map(str::trim_start).unwrap_or(&told).to_string();
+    with_bypass(told, spec)
+}
+
+/// **Yap's tools for its own harness**: a Code chat's own session's
+/// ([`tools`]) but Claude Code's `approve`. Pure but for the calendar's
+/// state.
+pub(crate) fn harness_tools(ep: &Endpoint, spec: &RunSpec) -> Vec<Value> {
+    tools(ep, spec).into_iter().filter(|t| t.get("name").and_then(Value::as_str) != Some(approve::NAME)).collect()
+}
+
 /// `base`, and the lines of the cards in the thread a Chat run lists
 /// (`chat/cards.rs`). Pure.
 fn with_cards(base: String, offered: crate::chat::cards::Cards) -> String {

@@ -352,6 +352,27 @@ fn requests_without_the_run_s_key_or_from_another_site_are_refused() {
 }
 
 #[test]
+fn yaps_own_harness_gets_a_code_chats_tools_in_process_never_approve() {
+    // Yap's own harness (agents/harness.rs): the same run as a Code chat's own session, its tools listed and called
+    // in-process — never Claude Code's approve, nor its line in the instructions.
+    let (ep, _) = endpoint(Duration::from_secs(5));
+    let mut spec = RunSpec::new("garden-planner", Tools::Agent);
+    spec.reads = true;
+    let h = ep.register(spec).unwrap();
+    let (tools, told) = h.harness_tools();
+    let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
+    assert_eq!(names, ["list_meetings", "search_meetings", "get_meeting", "search_notes", "get_note", "list_tasks", "list_folders", "check_calendar", "show_visual", "save_page"]);
+    assert!(!told.contains("approve") && told.contains("read, never change"), "{told}");
+    let r = h.call_tool("get_meeting", &json!({ "id": 5 }));
+    assert_eq!(r["isError"], false);
+    assert!(r["content"][0]["text"].as_str().unwrap().contains("The beta goes out on Friday."));
+    // One it doesn't have: said, never run.
+    let r = h.call_tool("look_at_screen", &json!({}));
+    assert_eq!(r["isError"], true);
+    assert!(r["content"][0]["text"].as_str().unwrap().contains("Unknown tool"));
+}
+
+#[test]
 fn an_agents_run_with_reads_lists_yaps_own_data_never_its_memory() {
     let (ep, _) = endpoint(Duration::from_secs(5));
     // A Code chat's own session: approve, and the reads — never memory, whatever the spec says.

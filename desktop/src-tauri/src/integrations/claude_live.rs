@@ -419,6 +419,34 @@ impl RunHandle {
     pub fn end_asks(&self) {
         let _ = self.endpoint.approvals.end_run(&self.id);
     }
+
+    /// **Yap's tools for its own harness** (`agents/harness.rs`, 19 Dec
+    /// 2026): the run's own — as its MCP endpoint lists them to a Claude
+    /// Code session, by the same spec — with what its model is told of them.
+    /// MCP's shape: `{name, description, inputSchema}`.
+    pub fn harness_tools(&self) -> (Vec<Value>, String) {
+        match self.endpoint.run(&self.id) {
+            Some(run) => (rpc::harness_tools(&self.endpoint, &run.spec), rpc::harness_instructions(&run.spec)),
+            None => (Vec::new(), String::new()),
+        }
+    }
+
+    /// **Call one of them**, in-process, as a Claude Code session's call
+    /// over MCP goes (`rpc::handle`: the same checks, cards and turn): the
+    /// MCP result (`{content, isError}`). Blocking (a card waits for its
+    /// answer; a page loads).
+    pub fn call_tool(&self, name: &str, args: &Value) -> Value {
+        let Some(run) = self.endpoint.run(&self.id) else { return json!({ "content": [{ "type": "text", "text": "Yap's tools aren't there just now." }], "isError": true }) };
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string();
+        match rpc::handle(&self.endpoint, &run, body.as_bytes()) {
+            rpc::Reply::Json(_, v) if v.get("result").is_some() => v["result"].clone(),
+            rpc::Reply::Json(_, v) => {
+                let why = v["error"]["message"].as_str().unwrap_or("That tool failed.").to_string();
+                json!({ "content": [{ "type": "text", "text": why }], "isError": true })
+            }
+            _ => json!({ "content": [{ "type": "text", "text": "That tool said nothing." }], "isError": true }),
+        }
+    }
 }
 
 /// `Authorization` as a run's files name it, `Bearer ${YAP_RUN_KEY}`:

@@ -1524,7 +1524,8 @@ select a model, speak into it like I can now and I get a voice back." The
 design is the private repo's `docs/yap-code-agent-harness.md`, in phases:
 **phase 1** (#283) a Code chat on the person's **ChatGPT plan** works
 directly through Yap's own tool loop, reading; **phase 2** (#284) it edits
-files too; **phase 3** (19 Dec 2026) it runs commands. Never another vendor's CLI; the Claude
+files too; **phase 3** (#285) it runs commands; **phase 4** (19 Dec 2026)
+gives it Yap's own tools, first part. Never another vendor's CLI; the Claude
 plan stays on the person's own Claude Code. (Why not hand ChatGPT to the
 Codex CLI: every open-source harness read in its source — Codex itself,
 OpenCode, Cline, Goose, OpenHands, Gemini CLI, Aider, mini-swe-agent —
@@ -1663,11 +1664,32 @@ option, without permission prompts. The private design doc, §11b.)
     turn's first command (`changes::before` / `settle`, as a Claude Code
     turn's) and listed in the turn's files "By a command"; Rewind leaves it
     as it is and says so.
+- **Yap's own tools** (phase 4, first part; `harness.rs` `yap_tool`,
+  `run_spec`): every harness turn registers the run a Claude Code chat's own
+  session gets (`claude_live::register_run`: Tools::Agent with Yap's reads,
+  its eyes by its own model — `runner::eyes_for` — the other Code chats, and
+  a question, the next-step box and chapters in its chat; never computer
+  use, Claude's only) and opens its browser turn (`begin_turn`, as
+  `runner::turn` does). Its tools are listed in-process
+  (`RunHandle::harness_tools`: the endpoint's own list but Claude Code's
+  `approve`, and its instructions but that tool's line,
+  `rpc::harness_instructions`) and offered beside the harness's (a name the
+  harness has wins), called in-process (`RunHandle::call_tool` through
+  `rpc::handle`: the same checks, cards and turn as an MCP call). A call's
+  row is Claude Code's for `mcp__yap__<name>`; pictures it comes back with
+  (a page's, the screen's) go to the model in one message after the step's
+  results (the file keeps their words). What the turn's calls show — a page
+  beside the chat, the next-step box, a chapter — is forwarded as it comes
+  (`forward_shown` → `runner::shown_beside`) and kept for the answer
+  (`runner::keep_beside`), its browser side ended with the turn
+  (`runner::shown_ended`).
+- **Outside content locks commands**: after the browser, the screen or
+  another chat's words (`eyes::is_one`, `linked::NAMES`), anything but a
+  look asks first in every Mode but Bypass (the design's rule, as Chat's).
 - **Not yet** (`harness::not_yet`, said when asked): Fork from here and
-  `/compact`; the Context breakdown shows none. Yap's other tools (the
-  browser, the screen, the other chats), helpers, compaction and other
-  models are the design's later phases; so is taking a note in at the next
-  step.
+  `/compact`; the Context breakdown shows none. Helpers, compaction (and
+  while away), carry-on after the plan's limit and other models are the
+  design's later parts; so is taking a note in at the next step.
 
 **Tests**: `harness/tools.rs`' (paging and numbering, paths kept inside,
 globs, grep's lines and context, build output left out, the plan, the cut),
@@ -1691,7 +1713,11 @@ exit code back), a risky one asking in Auto, a background session stopped
 with `kill_command`, Stop ending a running command; Stop; the preview off.
 `rules.rs`' (lines sorted; each Mode's say) and `exec.rs`' (the shell picked;
 output's end kept; a real command's exit code, a long one going on in the
-background and killed with the turn).
+background and killed with the turn); the harness run's tools listed and
+called in-process, never `approve` (`claude_live/tests.rs`); Yap's tools as
+function tools (`harness.rs`); in the spec, Yap's tools offered, a chapter
+and the next-step box in the thread and kept with the answer, and a command
+asking after another chat's words even in Auto.
 
 ## /agents: the Agent panel (2026-11-18)
 
