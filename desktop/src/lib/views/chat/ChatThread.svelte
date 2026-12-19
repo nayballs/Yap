@@ -31,6 +31,7 @@
   // Code chat each turn's to-do card under its pill (AgentTodoCard), and a
   // running agent's permission prompts for this chat — each in a small chunk.
   import { agents, agentById } from '../../stores/agents.svelte.js';
+  import { workerName } from '../../core/working.js';
   import { pillsByAnswer, pillsByQuestion, answeredAfter, directLine, plainReport, directReport, agentOfReport, turnOfReport, reportFolder, messageTurn, notesAfter, turnsOf, turnParts, cardPart, todoAtFoot } from '../../core/agents.js';
   import { picturesOnly } from './shares.js';
   import { proposalsAt } from '../../core/codeChats.js';
@@ -369,7 +370,7 @@
     if (!t) return { code: true };
     // (Above a /clear: Claude started afresh after it — Fork from here still works.)
     const above = lastClear > 0 && chat.messages.indexOf(m) < lastClear;
-    return { code: true, rewind: above ? 'Unavailable above a /clear' : t.rewind, fork: t.fork, onrewind: () => askRewind(m, t.files), onfork: () => chat.forkAt(m) };
+    return { code: true, rewind: above ? 'Unavailable above a /clear' : t.rewind, fork: t.fork, onrewind: () => askRewind(m, t.files, workerName(t.agent)), onfork: () => chat.forkAt(m) };
   }
 
   // **Under an answer** (16 Nov 2026, the Claude app's row; 👍 / 👎 and ↻ Retry taken out): Fork from here — a new
@@ -413,8 +414,9 @@
   let rewindAsk = $state(null);
   let rewindFiles = $state(true);
   let rewindBusy = $state(false);
-  function askRewind(m, files) {
-    rewindAsk = { m, files };
+  /** `who`: who changed the files ("Claude", or the model of Yap's own harness: core/working.js `workerName`). */
+  function askRewind(m, files, who = 'Claude') {
+    rewindAsk = { m, files, who };
     rewindFiles = true;
     rewindOpen = true;
   }
@@ -815,7 +817,7 @@
 <ConfirmDialog
   bind:open={rewindOpen}
   title="Rewind to before this message?"
-  body="This message and everything after it go, and Claude won't see them again. Its words go back in the message box."
+  body={`This message and everything after it go, and ${rewindAsk?.who ?? 'Claude'} won't see them again. Its words go back in the message box.`}
   confirmLabel="Rewind"
   busyLabel="Rewinding…"
   busy={rewindBusy}
@@ -824,7 +826,7 @@
   {#if rewindAsk?.files}
     <label class="rewindfiles" data-testid="chat-rewind-files">
       <input type="checkbox" bind:checked={rewindFiles} />
-      Also put back the {rewindAsk.files === 1 ? 'file' : `${rewindAsk.files} files`} Claude changed since, as they were
+      Also put back the {rewindAsk.files === 1 ? 'file' : `${rewindAsk.files} files`} {rewindAsk.who ?? 'Claude'} changed since, as they were
     </label>
   {/if}
 </ConfirmDialog>

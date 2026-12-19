@@ -620,6 +620,15 @@ pub fn describe(tool: &str, input: &Value, folder: Option<&Path>) -> (String, St
             )
         }
         "Write" => (format!("Write file: {}", file("file_path")), clip(&s("content"), DETAIL_MAX)),
+        // Yap's own harness's patch (agents/harness.rs): the files it changes, the patch below.
+        "apply_patch" => {
+            let files: Vec<String> = input.get("files").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            let summary = match files.as_slice() {
+                [one] => format!("Edit file: {one}"),
+                many => format!("Edit {} files: {}", many.len(), one_line(&many.join(", "), SUMMARY_MAX)),
+            };
+            (summary, clip(&s("patch"), DETAIL_MAX))
+        }
         "NotebookEdit" => (format!("Edit notebook: {}", file("notebook_path")), clip(&s("new_source"), DETAIL_MAX)),
         "Read" => (format!("Read file: {}", file("file_path")), String::new()),
         "Glob" | "Grep" => {

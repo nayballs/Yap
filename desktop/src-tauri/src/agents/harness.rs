@@ -16,8 +16,14 @@
 //!   that posts its final words as the chat's answer and reads them aloud
 //!   (`chat/turn/report.rs`) are the ones every Code chat has.
 //! - **Phase 1 reads**: `harness/tools.rs` — read, list, find, search the
-//!   workspace, keep a plan. No edits or commands yet: the instructions say
-//!   so, and it says what it would change.
+//!   workspace, keep a plan.
+//! - **Phase 2 edits** ([`edit`]): `apply_patch` for GPT models
+//!   (`harness/patch.rs`, the format they're trained on), `write_file`;
+//!   worked out whole first, asked on a card in a Manual turn, then written
+//!   (`harness/write.rs`), each file kept first (`harness/snap.rs`: Rewind
+//!   puts it back). Each change is the thread's step with its diff, the
+//!   turn's "Edited N files". Plan mode and a read-only turn have no edit
+//!   tools. No commands yet: the instructions say so.
 //! - **Its conversation is Yap's** (`harness/session.rs`): carried on from
 //!   turn to turn, the model's reasoning sent back whole.
 //! - **No caps**: the loop ends when the model answers with no call, the
@@ -30,17 +36,23 @@
 //!
 //! The log has ids, counts and outcomes, never the words.
 
+pub mod patch;
 pub mod session;
+pub mod snap;
 pub mod tools;
+pub mod write;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use crate::agents::modes::Mode;
 use crate::agents::runner::{self, AgentEvent};
 use crate::agents::steps;
 use crate::agents::store::{self, Agent, Status};
+use crate::integrations::claude_live;
 
 /// The engine name an agent worked by Yap's own harness carries
 /// (`Agent::engine`).
@@ -89,8 +101,8 @@ pub fn who(agent: &Agent) -> &'static str {
     }
 }
 
-/// **What Claude Code does that the harness doesn't yet** (Rewind, Fork from
-/// here, `/compact`): refused for a chat on it, saying so (`what`: its name).
+/// **What Claude Code does that the harness doesn't yet** (Fork from
+/// here, `/compact`; Rewind since phase 2): refused for a chat on it, saying so (`what`: its name).
 pub fn not_yet(agent: &Agent, what: &str) -> Result<(), String> {
     if agent.engine == ENGINE {
         return Err(format!("{what} isn't in Yap's own harness yet (it's a preview): it works in Code chats on your Claude plan."));
@@ -182,11 +194,24 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
     }
     let starting = runner::harness_starting(id);
     if starting.stopped {
-        return finish(id, n, End { status: Status::Stopped, text: String::new(), error: None }, None);
+        return finish(id, n, End { status: Status::Stopped, text: String::new(), error: None }, None, false);
     }
+    // **What it may do**: the chat's Mode (a phone's turn at most Auto), and a read-only turn's reads only.
+    let mode = crate::agents::modes::or_auto(&agent.mode);
+    let mode = if phone.is_some() && mode > super::remote::PHONE_MAX { super::remote::phone_mode(mode) } else { mode };
+    let read_only = agent.turn_list.iter().find(|t| t.n == n).is_some_and(|t| t.read_only);
+    let may = if read_only {
+        session::May::Read
+    } else if mode == Mode::Plan {
+        session::May::Plan
+    } else {
+        session::May::Edit
+    };
+    let edits = if may == session::May::Edit { tools::Edits::for_provider(&agent.provider) } else { tools::Edits::None };
     // Its session so far (a new one for its first turn, or one Yap no longer has).
     let resuming = message.is_some() && resumable(&agent);
-    let mut messages = if resuming { session::load(id) } else { Vec::new() };
+    let mut saved = if resuming { session::load(id) } else { session::Saved::default() };
+    saved.begin(n);
     let mut first = std::iter::once(runner::opening(&agent, message.as_deref(), false, true)).chain(starting.extra.iter().cloned()).collect::<Vec<_>>().join("\n\n");
     let mut shots = agent.turn_list.iter().find(|t| t.n == n).map(|t| t.shots.clone()).unwrap_or_default();
     for s in starting.extra_shots {
@@ -202,7 +227,7 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
         first = sent.after(&first);
         sent.pictures
     };
-    messages.push(session::user(&first, &pictures));
+    saved.messages.push(session::user(&first, &pictures));
     for read in starting.extra_ids {
         emit_at(id, n, |e| AgentEvent { read: Some(read.clone()), ..e });
     }
@@ -221,14 +246,14 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
         j.error = None;
         j.problem = None;
         j.step = runner::start_line(true).into();
+        j.mode = mode.as_str().to_string();
         let (model, effort) = (j.model.clone(), j.effort.clone());
-        let mode = j.mode.clone();
         if let Some(t) = j.turn_mut(n) {
             t.status = Status::Running;
             if t.started_ts == 0 {
                 t.started_ts = now;
             }
-            t.mode = mode;
+            t.mode = mode.as_str().to_string();
             t.model = model;
             t.effort = effort;
             t.error = None;
@@ -237,16 +262,17 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
     }) else {
         return (Status::Failed, n);
     };
-    tracing::info!(id, turn = n, resuming, earlier = messages.len() - 1, provider = %agent.provider, "Harness: started");
+    tracing::info!(id, turn = n, resuming, earlier = saved.messages.len() - 1, provider = %agent.provider, mode = mode.as_str(), read_only, "Harness: started");
     runner::emit(&AgentEvent { step: Some(runner::start_line(true).into()), ..AgentEvent::at(&agent, n) });
 
     let instructions = {
         let f = folder.clone();
         let model = agent.model.clone();
-        tauri::async_runtime::spawn_blocking(move || session::instructions(&f, &model, true)).await.unwrap_or_default()
+        tauri::async_runtime::spawn_blocking(move || session::instructions(&f, &model, may)).await.unwrap_or_default()
     };
     let window = crate::chat::budget::context_window(&cfg, &agent.provider, &agent.model, &base_url).await.0;
-    let defs = tools::definitions();
+    let defs = tools::definitions(edits);
+    let mut editing = Editing { id, n, folder: &folder, agent: &agent, mode, edits, asker: None, diff_used: 0, edited: false };
     let mut usage = super::usage::TurnUsage { window, ..Default::default() };
     let mut todos: Vec<steps::Todo> = Vec::new();
     let mut said: Vec<String> = Vec::new();
@@ -258,7 +284,7 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
             break End { status: Status::Stopped, text: said.join("\n\n"), error: None };
         }
         let mut sent = vec![json!({ "role": "system", "content": instructions })];
-        sent.extend(session::fit(&messages, window).iter().cloned());
+        sent.extend(session::fit(&saved.messages, window).iter().cloned());
         let req = crate::ai::llm::ChatRequest::chat(&base_url, &api_key, &agent.model, &agent.provider, 0.2, Value::Array(sent), Some(&defs), None);
         let answer = match call(id, n, &req).await {
             Called::Answer(m) => m,
@@ -287,7 +313,7 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
         if let Some(o) = kept.as_object_mut() {
             o.remove("reasoning_content");
         }
-        messages.push(kept);
+        saved.messages.push(kept);
         if calls.is_empty() {
             if !text.is_empty() {
                 said.push(text);
@@ -312,6 +338,8 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
                 stuck = true;
             }
             let result = match serde_json::from_str::<Value>(&raw) {
+                // An edit: worked out, asked (a Manual turn), written, shown.
+                Ok(args) if args.is_object() && tools::EDIT_TOOLS.contains(&name.as_str()) => edit(&mut editing, &mut saved.seen, &name, &args, &call_id).await,
                 Ok(args) if args.is_object() => {
                     let seen = tools::seen(&name, &args, &folder);
                     if let Some(list) = seen.todos.clone() {
@@ -339,7 +367,11 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
             if result.failed {
                 tracing::debug!(id, turn = n, tool = %name, "Harness: a tool call came back failed");
             }
-            messages.push(json!({ "role": "tool", "tool_call_id": call_id, "content": result.text }));
+            // (A file read: what the model saw of it, for the stale-edit guard.)
+            if let Some((rel, h)) = &result.seen {
+                saved.seen.insert(rel.clone(), h.clone());
+            }
+            saved.messages.push(json!({ "role": "tool", "tool_call_id": call_id, "content": result.text }));
         }
         if let Some(line) = steps::doing_now(&todos) {
             if let Some(agent) = store::touch(id, |j| j.step = line.clone()) {
@@ -347,15 +379,203 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
             }
         }
         // Saved as it goes: a crash or a quit mid-turn keeps what was done.
-        session::save(id, &messages);
+        session::save(id, &saved);
         if stuck {
             tracing::info!(id, turn = n, steps = steps_taken, "Harness: the same call again and again; stopped as stuck");
             break End { status: Status::Failed, text: said.join("\n\n"), error: Some("It kept making the same call without getting anywhere, so Yap stopped it.".into()) };
         }
     };
-    session::save(id, &messages);
-    tracing::info!(id, turn = n, steps = steps_taken, status = end.status.word(), "Harness: ended");
-    finish(id, n, end, Some(usage))
+    session::save(id, &saved);
+    tracing::info!(id, turn = n, steps = steps_taken, status = end.status.word(), edited = editing.edited, "Harness: ended");
+    // A Plan turn done: its plan waits for the person's go-ahead (as a Claude Code chat's), unless it changed files.
+    let plan = mode == Mode::Plan && end.status == Status::Done && !read_only && !editing.edited;
+    finish(id, n, end, Some(usage), plan)
+}
+
+/// **A turn's edits**: where, at what Mode, the card that asks (a Manual
+/// turn's, made at its first edit), and what it changed so far.
+struct Editing<'a> {
+    id: &'a str,
+    n: u32,
+    folder: &'a Path,
+    agent: &'a Agent,
+    mode: Mode,
+    edits: tools::Edits,
+    asker: Option<Arc<claude_live::RunHandle>>,
+    /// Diff lines shown this turn (`diff::TURN_MAX`).
+    diff_used: usize,
+    /// A file was changed.
+    edited: bool,
+}
+
+fn refused(text: impl Into<String>) -> tools::Out {
+    tools::Out { text: text.into(), failed: true, ..Default::default() }
+}
+
+/// **One edit call** (`apply_patch`, `write_file`, `edit_file`): worked out
+/// whole (nothing written: a part that doesn't apply changes nothing), asked
+/// on a card in a Manual turn, written (each file kept first for Rewind),
+/// then each file's step, its place in the turn's files and its diff.
+async fn edit(e: &mut Editing<'_>, seen: &mut write::Seen, name: &str, args: &Value, call: &str) -> tools::Out {
+    let s = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    match (e.edits, name) {
+        (tools::Edits::None, _) => return refused(if e.mode == Mode::Plan { "This is Plan mode: no files change. Finish with the plan instead." } else { "This turn is read only: no files change." }),
+        (tools::Edits::Patch, "edit_file") => return refused("Use apply_patch to change a file."),
+        (tools::Edits::Replace, "apply_patch") => return refused("Use edit_file to change a file."),
+        _ => {}
+    }
+    // Worked out (blocking: it reads the files).
+    let (root, known, name_s, a) = (e.folder.to_path_buf(), seen.clone(), name.to_string(), args.clone());
+    let worked = tauri::async_runtime::spawn_blocking(move || {
+        let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        match name_s.as_str() {
+            "apply_patch" => write::plan_patch(&root, &s("input"), &known),
+            "write_file" => write::plan_write(&root, &s("path"), &s("content"), &known).map(|p| (vec![p], Vec::new())),
+            _ => write::plan_edit(&root, &s("path"), &s("old"), &s("new"), a.get("replace_all").and_then(Value::as_bool).unwrap_or(false), &known).map(|(p, n)| (vec![p], n)),
+        }
+    })
+    .await
+    .unwrap_or_else(|_| Err("The edit stopped unexpectedly.".into()));
+    let (planned, notes) = match worked {
+        Ok(w) => w,
+        Err(why) => return refused(why),
+    };
+    // **A Manual turn asks first**, on the same card a Claude Code chat's edit asks on.
+    if e.mode == Mode::Manual {
+        let rels: Vec<String> = planned.iter().map(|p| p.rel.clone()).collect();
+        let (tool, input) = match name {
+            "apply_patch" => ("apply_patch", json!({ "files": rels, "patch": s("input") })),
+            "write_file" => ("Write", json!({ "file_path": rels[0], "content": s("content") })),
+            _ => ("Edit", json!({ "file_path": rels[0], "old_string": s("old"), "new_string": s("new") })),
+        };
+        if let Err(no) = ask(e, tool, input).await {
+            return tools::Out { text: no, ..Default::default() };
+        }
+    }
+    // Written (each file kept first for Rewind).
+    let (id, n, list) = (e.id.to_string(), e.n, planned.clone());
+    let mut after = seen.clone();
+    let written = tauri::async_runtime::spawn_blocking(move || write::commit(&id, n, &list, &mut after).map(|_| after)).await.unwrap_or_else(|_| Err("The edit stopped unexpectedly.".into()));
+    match written {
+        Ok(now) => *seen = now,
+        Err(why) => return refused(why),
+    }
+    e.edited = true;
+    // Shown: each file a step of its own, in the turn's files, with its diff.
+    for (i, p) in planned.iter().enumerate() {
+        let cid = if planned.len() == 1 { call.to_string() } else { format!("{call}:{i}") };
+        let (before, after) = p.texts();
+        let new = p.kind == write::Kind::New;
+        let Some(agent) = store::touch(e.id, |j| {
+            j.step = p.kind.line(&p.rel);
+            if !j.files.contains(&p.rel) {
+                j.files.push(p.rel.clone());
+            }
+            if let Some(t) = j.turn_mut(e.n) {
+                if !t.files.contains(&p.rel) {
+                    t.files.push(p.rel.clone());
+                }
+                if new && !t.created.contains(&p.rel) {
+                    t.created.push(p.rel.clone());
+                }
+            }
+        }) else {
+            continue;
+        };
+        runner::emit(&AgentEvent { step: Some(p.kind.line(&p.rel)), file: Some(p.rel.clone()), call: Some(cid.clone()), ..AgentEvent::at(&agent, e.n) });
+        let d = if new { Some(crate::agents::diff::of_write(&p.rel, &after, "new")) } else { crate::agents::diff::of_change(&p.rel, p.kind.diff_kind(), &before, &after) };
+        if let Some(d) = d {
+            let (d, kept) = crate::agents::diff::capped(d, crate::agents::diff::TURN_MAX.saturating_sub(e.diff_used));
+            e.diff_used += kept;
+            let used = e.diff_used as u32;
+            if let Some(agent) = store::touch(e.id, |j| {
+                j.diff_lines = j.diff_lines.saturating_add(kept as u32);
+                if let Some(t) = j.turn_mut(e.n) {
+                    t.diff_lines = used;
+                }
+            }) {
+                runner::emit(&AgentEvent { diff: Some(d), call: Some(cid), ..AgentEvent::at(&agent, e.n) });
+            }
+        }
+    }
+    tracing::info!(id = e.id, turn = e.n, files = planned.len(), tool = name, "Harness: an edit written");
+    let said: Vec<String> = planned
+        .iter()
+        .map(|p| match p.kind {
+            write::Kind::Edit => format!("updated {}", p.rel),
+            write::Kind::New => format!("created {}", p.rel),
+            write::Kind::Rewrite => format!("wrote {}", p.rel),
+            write::Kind::Delete => format!("deleted {}", p.rel),
+        })
+        .collect();
+    let mut text = format!("Done: {}.", said.join(", "));
+    for note in notes {
+        text.push_str(&format!("\n{note}"));
+    }
+    tools::Out { text, ..Default::default() }
+}
+
+/// **The person asked on a card** (a Manual turn's edit), the turn marked
+/// asking meanwhile; Stop ends the card at once.
+async fn ask(e: &mut Editing<'_>, tool: &'static str, input: Value) -> Result<(), String> {
+    if e.asker.is_none() {
+        let spec = claude_live::RunSpec {
+            label: e.agent.folder.clone(),
+            tools: claude_live::Tools::Agent,
+            folder: Some(e.folder.to_path_buf()),
+            approval: Some(claude_live::Approval { run: e.id.to_string(), conversation: e.agent.conversation, origin: e.agent.origin, unattended: false }),
+            agents: false,
+            memory: false,
+            eyes: Default::default(),
+            computer_off: false,
+            connectors: None,
+            reads: false,
+            chats: false,
+            cards: Default::default(),
+            projects: false,
+            documents: false,
+        };
+        match claude_live::register_run(spec) {
+            Ok(h) => e.asker = Some(Arc::new(h)),
+            Err(why) => {
+                tracing::info!(id = e.id, "Harness: no card to ask on ({why})");
+                return Err("Yap couldn't ask the user just now, so nothing was changed: say what you'd change instead.".into());
+            }
+        }
+    }
+    let handle = Arc::clone(e.asker.as_ref().expect("made above"));
+    set_asking(e.id, e.n, true, "");
+    let asked = Arc::clone(&handle);
+    let mut waiting = tauri::async_runtime::spawn_blocking(move || asked.ask(tool, input));
+    let mut tick = tokio::time::interval(STOP_CHECK);
+    let answer = loop {
+        tokio::select! {
+            r = &mut waiting => break r.unwrap_or_else(|_| Err("Yap couldn't ask the user just now.".into())),
+            _ = tick.tick() => if runner::is_stopping(e.id) {
+                handle.end_asks();
+            },
+        }
+    };
+    let line = store::get(e.id).map(|j| j.step).unwrap_or_default();
+    set_asking(e.id, e.n, false, &line);
+    answer
+}
+
+/// The turn waits for the person (`asking`: its step says so) or goes on.
+fn set_asking(id: &str, n: u32, asking: bool, line: &str) {
+    let status = if asking { Status::Asking } else { Status::Running };
+    if let Some(agent) = store::update(id, |j| {
+        if j.status.live() {
+            j.status = status;
+        }
+        if let Some(t) = j.turn_mut(n).filter(|t| t.status.live()) {
+            t.status = status;
+        }
+    }) {
+        let step = asking.then(|| "Waiting for you to allow a step".to_string());
+        let now = (!asking).then(|| line.to_string()).filter(|l| !l.is_empty());
+        runner::emit(&AgentEvent { step, now, ..AgentEvent::at(&agent, n) });
+    }
 }
 
 fn emit_at(id: &str, n: u32, with: impl FnOnce(AgentEvent) -> AgentEvent) {
@@ -373,7 +593,7 @@ fn emit_live_at(id: &str, n: u32, with: impl FnOnce(AgentEvent) -> AgentEvent) {
 /// **The turn's end**, saved and said as a Claude Code turn's is
 /// (`runner::Follow::finish`): its words whole (`words.rs`), a to-do still
 /// in progress stopped, its tokens.
-fn finish(id: &str, n: u32, end: End, usage: Option<super::usage::TurnUsage>) -> (Status, u32) {
+fn finish(id: &str, n: u32, end: End, usage: Option<super::usage::TurnUsage>, plan: bool) -> (Status, u32) {
     let End { status, text, error } = end;
     let now = store::now_secs();
     let kept = (!text.is_empty()).then(|| super::words::keep(id, n, &text));
@@ -386,13 +606,18 @@ fn finish(id: &str, n: u32, end: End, usage: Option<super::usage::TurnUsage>) ->
             j.text = k.text.clone();
         }
         j.error = error.clone();
-        j.plan = false;
+        j.plan = plan;
         j.plan_allowed = false;
         j.asks = false;
         j.step.clear();
         if let Some(t) = j.turn_mut(n) {
             t.status = status;
             t.ended_ts = now;
+            t.plan = plan;
+            // Where it ended in its session (a Rewind's point: `rewind.rs`, `session::cut_before`).
+            if t.started_ts > 0 {
+                t.end_uuid = Some(format!("yap-{n}"));
+            }
             if let Some(k) = &kept {
                 t.text = k.text.clone();
                 t.words = k.chars;

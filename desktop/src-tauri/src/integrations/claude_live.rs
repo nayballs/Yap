@@ -395,6 +395,30 @@ impl RunHandle {
     pub fn begin_turn(&self, ctx: turn::Context, web: Option<crate::web::Turn>) -> turn::Turn {
         self.turn.begin(ctx, web)
     }
+
+    /// **Ask the person on a card** for a call of Yap's own harness
+    /// (`agents/harness.rs`: an edit in a Manual turn), as a Claude Code
+    /// permission prompt is asked (`approve::ask`: the same card, by
+    /// `tool`'s name and `input`). `Ok`: allowed; `Err`: the words for the
+    /// model. Blocking: it waits for the answer.
+    pub fn ask(&self, tool: &str, input: Value) -> Result<(), String> {
+        let Some(run) = self.endpoint.run(&self.id) else { return Err("Yap couldn't ask the user just now.".into()) };
+        let mut args = serde_json::Map::new();
+        args.insert("tool_name".into(), json!(tool));
+        args.insert("input".into(), input);
+        let (text, _) = approve::ask(&self.endpoint, &run, &args, "harness");
+        let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        if v["behavior"] == "allow" {
+            Ok(())
+        } else {
+            Err(v["message"].as_str().unwrap_or("The user didn't allow it.").to_string())
+        }
+    }
+
+    /// Its cards still waiting end now (the harness turn was stopped).
+    pub fn end_asks(&self) {
+        let _ = self.endpoint.approvals.end_run(&self.id);
+    }
 }
 
 /// `Authorization` as a run's files name it, `Bearer ${YAP_RUN_KEY}`:

@@ -232,6 +232,15 @@ pub fn of_write(file: &str, content: &str, kind: &str) -> FileDiff {
     FileDiff { file: file.to_string(), kind: kind.to_string(), added: lines.len(), lines, ..Default::default() }
 }
 
+/// **A file's diff from its text before and after** (Yap's own harness,
+/// `agents/harness.rs`, 19 Dec 2026: it changed the file itself, so both are
+/// known): the changed lines with [`CONTEXT`] around them, `kind` "edit" or
+/// "rewrite"; `None` when nothing changed. Pure.
+pub fn of_change(file: &str, kind: &str, before: &str, after: &str) -> Option<FileDiff> {
+    let (lines, added, removed) = hunk(before, after);
+    (!lines.is_empty() && added + removed > 0).then(|| FileDiff { file: file.to_string(), kind: kind.to_string(), lines, added, removed, ..Default::default() })
+}
+
 /// A gap, or a part's place in the file: not one of its lines.
 fn between(l: &str) -> bool {
     l.starts_with('@')
@@ -267,6 +276,18 @@ pub fn capped(mut d: FileDiff, left: usize) -> (FileDiff, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_is_diffed_from_the_whole_file_before_and_after() {
+        let before = "a\nb\nc\nd\ne\nf\ng\nh\n";
+        let after = "a\nb\nc\nd\nE\nf\ng\nh\n";
+        let d = of_change("x.txt", "edit", before, after).unwrap();
+        assert_eq!((d.added, d.removed, d.kind.as_str()), (1, 1, "edit"));
+        assert!(d.lines.contains(&"-e".to_string()) && d.lines.contains(&"+E".to_string()));
+        // Only the lines around the change, not the whole file.
+        assert!(!d.lines.contains(&" a".to_string()));
+        assert!(of_change("x.txt", "edit", before, before).is_none());
+    }
     use serde_json::json;
 
     #[test]
