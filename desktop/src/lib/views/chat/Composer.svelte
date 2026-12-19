@@ -1763,6 +1763,8 @@
     gap: 8px;
     min-height: 26px;
     padding: 0 4px;
+    /* Its chips give way by its own width (EnvChips' Local and branch in a narrow chat). */
+    container: cfoot / inline-size;
   }
   .footgap {
     flex: 1 1 auto;

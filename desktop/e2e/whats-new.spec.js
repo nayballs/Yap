@@ -79,6 +79,8 @@ test("Help → What's new: this version's patch notes, by day and kind, a pictur
   const withPicture = bundled.find((e) => e.image);
   const img = entriesIn(main).filter({ hasText: withPicture.title }).locator('img');
   await expect(img).toBeVisible();
+  // (Pictures load as they come into view, `loading="lazy"`: newer entries have pushed this one down the list.)
+  await img.scrollIntoViewIfNeeded();
   await expect.poll(() => img.evaluate((el) => el.naturalWidth)).toBeGreaterThan(100);
   await expect(dialog.locator('figcaption')).toHaveText([withPicture.caption]);
   // (The waveform's rise over.)

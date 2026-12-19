@@ -254,6 +254,8 @@ test('the + menu, the Claude app’s shape: icon rows, Skills ›, Research, Sty
   expect((await rows.allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim())).toEqual([
     'Upload or add files Ctrl+U',
     expect.stringMatching(/^Take a screenshot/),
+    // (Recording the screen into the box, since 12 Dec 2026: recording.rs, Win+Alt+V.)
+    'Record the screen Win + Alt + V',
     'Skills',
     'Research',
     'Style Normal',
@@ -269,8 +271,8 @@ test('the + menu, the Claude app’s shape: icon rows, Skills ›, Research, Sty
   await shot(main, '09-plus-menu-dark');
   await theme(yap, main, 'light');
 
-  // ↓ ↓ ↓ to Research, ↓ to Style, → opens it on its first style, ← back, Esc closes, + has the focus again.
-  for (let i = 0; i < 4; i += 1) await main.keyboard.press('ArrowDown');
+  // ↓ ↓ ↓ ↓ to Research, ↓ to Style, → opens it on its first style, ← back, Esc closes, + has the focus again.
+  for (let i = 0; i < 5; i += 1) await main.keyboard.press('ArrowDown');
   await expect(main.getByTestId('chat-plus-style')).toBeFocused();
   await main.keyboard.press('ArrowRight');
   const styles = main.getByTestId('chat-plus-style-menu');
@@ -296,7 +298,7 @@ test('the + menu, the Claude app’s shape: icon rows, Skills ›, Research, Sty
   // A Style picked with the keyboard: Space on Concise; its chip in the box, × back to Normal.
   await plus.focus();
   await main.keyboard.press(' ');
-  for (let i = 0; i < 4; i += 1) await main.keyboard.press('ArrowDown');
+  for (let i = 0; i < 5; i += 1) await main.keyboard.press('ArrowDown');
   await main.keyboard.press('ArrowRight');
   await main.keyboard.press('ArrowDown');
   await main.keyboard.press('Enter');
