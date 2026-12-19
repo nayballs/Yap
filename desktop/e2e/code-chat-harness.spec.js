@@ -25,6 +25,10 @@
 //   offered beside the harness's; a chapter and the next-step box in the
 //   thread; the other Code chats listed — another chat's words, so a command
 //   after them asks even in Auto.
+// - Phase 4b, helpers: two spawn_helper calls in one step, each its own loop
+//   with a fresh context and read-only tools, their steps under their calls
+//   (the crew), their reports the calls' results; a helper's command that
+//   would change something refused.
 // - Stop ends a call at once.
 // - The preview off: a Code chat on ChatGPT is Chat's model's, as before.
 import fs from 'node:fs';
@@ -109,6 +113,8 @@ const outputs = (body) => {
 };
 const call = (id, name, args) => ({ id: `fc_${id}`, type: 'function_call', status: 'completed', namespace: 'yap', name, call_id: id, arguments: JSON.stringify(args) });
 const reasoning = (id, text) => ({ id: `rs_${id}`, type: 'reasoning', summary: [{ type: 'summary_text', text }], encrypted_content: `gAAAA-${id}` });
+/** A helper's own request (its instructions say so). */
+const isHelper = (body) => /^You're a helper/.test(body.instructions || '');
 const message = (text) => ({ id: 'msg', type: 'message', role: 'assistant', content: [{ type: 'output_text', text, annotations: [] }] });
 
 /** Settings → Language Models → ChatGPT → Continue with ChatGPT, approved on the fake's consent page. */
@@ -541,6 +547,81 @@ test('Yap\'s own tools: a chapter and the next-step box in the thread; after ano
   expect(saved.at(-1).nextStep).toEqual(BOX);
   expect(saved.at(-1).chapter).toEqual({ title: 'Seed list', summary: 'A list of seeds for the beds.' });
   fs.rmSync(path.join(GARDEN, 'seeds.txt'));
+  gpt.unscript();
+});
+
+test('helpers: two in one step, each its own loop with read-only tools, its steps under its call, its report the result', async ({ yap, main, gpt, shot }) => {
+  test.setTimeout(120_000);
+  const { id } = await backToChat(yap, main);
+  // The turn's own model: two helpers at once, then its answer from their reports.
+  gpt.script(
+    (b, asked) => !isHelper(b) && /helpers/i.test(asked) && outputs(b).length === 0,
+    () => [
+      call('h1', 'spawn_helper', { description: 'Find the watering code', brief: 'Find where watering is defined in src.' }),
+      call('h2', 'spawn_helper', { description: 'Read the bed notes', brief: 'Say what notes.md lists.' }),
+    ],
+  );
+  gpt.script(
+    (b, asked) => !isHelper(b) && /helpers/i.test(asked) && outputs(b).length === 2,
+    () => [message('Both helpers are back: watering is in src/beds.js:2, and notes.md lists the beds.')],
+  );
+  // Helper one: a search, then its report.
+  gpt.script(
+    (b, asked) => isHelper(b) && /watering is defined/.test(asked) && outputs(b).length === 0,
+    () => [call('g1', 'grep', { pattern: 'water', path: 'src' })],
+  );
+  gpt.script(
+    (b, asked) => isHelper(b) && /watering is defined/.test(asked) && outputs(b).length === 1,
+    () => [message('Watering is defined in src/beds.js:2.')],
+  );
+  // Helper two: a command that would change something (refused), a read, then its report.
+  gpt.script(
+    (b, asked) => isHelper(b) && /notes\.md lists/.test(asked) && outputs(b).length === 0,
+    () => [call('c1', 'exec_command', { cmd: "Set-Content -Path x.txt -Value 'y'" })],
+  );
+  gpt.script(
+    (b, asked) => isHelper(b) && /notes\.md lists/.test(asked) && outputs(b).length === 1,
+    () => [call('r1', 'read_file', { path: 'notes.md' })],
+  );
+  gpt.script(
+    (b, asked) => isHelper(b) && /notes\.md lists/.test(asked) && outputs(b).length === 2,
+    () => [message('notes.md lists the north and south beds.')],
+  );
+  const asked = gpt.responses.length;
+  await send(main, 'Use helpers to look into the beds.');
+  await expect(thread(main)).toContainText('Both helpers are back', { timeout: 60_000 });
+  await ended(yap, id);
+  const mine = gpt.responses.slice(asked);
+  // Each helper its own loop: a fresh context (its brief only), the read-only tools.
+  const helperFirst = mine.filter((b) => isHelper(b) && outputs(b).length === 0);
+  expect(helperFirst.map(lastAsked).sort()).toEqual(['Find where watering is defined in src.', 'Say what notes.md lists.']);
+  for (const b of helperFirst) {
+    expect(b.input.filter((i) => i.role === 'user')).toHaveLength(1);
+    expect(b.tools[0].tools.map((t) => t.name)).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'exec_command']);
+  }
+  // The refused command: said to the helper, nothing made.
+  const refusedBody = mine.find((b) => isHelper(b) && /notes\.md lists/.test(lastAsked(b)) && outputs(b).length === 1);
+  expect(outputs(refusedBody)[0].output).toContain('A helper runs only commands that look');
+  expect(fs.existsSync(path.join(GARDEN, 'x.txt'))).toBe(false);
+  // Their reports, the calls' results for the turn's model.
+  const final = mine.find((b) => !isHelper(b) && outputs(b).length === 2);
+  expect(outputs(final).map((o) => o.output)).toEqual(["The helper's report:\nWatering is defined in src/beds.js:2.", "The helper's report:\nnotes.md lists the north and south beds."]);
+  // The crew: each call's step, its steps under it, its end with its report.
+  const log = (await yap.invoke('agent_get', { id })).log;
+  expect(log.filter((e) => e.step?.startsWith('Handing part of it to a helper')).map((e) => [e.step, e.call])).toEqual([
+    ['Handing part of it to a helper · Find the watering code', 'h1'],
+    ['Handing part of it to a helper · Read the bed notes', 'h2'],
+  ]);
+  expect(log.filter((e) => e.under === 'h1').map((e) => e.step)).toEqual(['Searching src · water']);
+  expect(log.filter((e) => e.under === 'h2' && e.step).map((e) => e.step)).toEqual(expect.arrayContaining(['Reading notes.md']));
+  // (They work at once: either may be back first.)
+  expect(log.filter((e) => e.helper).map((e) => [e.call, e.helper, e.report]).sort()).toEqual([
+    ['h1', 'back', 'Watering is defined in src/beds.js:2.'],
+    ['h2', 'back', 'notes.md lists the north and south beds.'],
+  ]);
+  // The thread's row for them, as a Claude Code chat's.
+  await expect(thread(main).getByTestId('chat-agent-work').last()).toHaveText('Handed parts of it to 2 helpers');
+  await shot(main, '10-harness-helpers');
   gpt.unscript();
 });
 

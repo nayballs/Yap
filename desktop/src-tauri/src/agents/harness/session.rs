@@ -201,6 +201,7 @@ How to work:\n\
 - Look at the actual files before you answer: list the folder, find files, search and read them. Never guess what a file says.\n\
 - Paths are relative to the project folder. When you name a place in the code, write it as path:line (src/app.ts:42) so the user can open it.\n\
 - For a task of several steps, keep a short plan with update_plan as you go.\n\
+- For a broad search, or reading many files, hand parts to helpers with spawn_helper (several in one step work at once): each reports back, and none can change anything.\n\
 - Between steps, say in a sentence what you're doing when it helps the user follow; finish with your answer, plainly.\n"
     );
     match may {

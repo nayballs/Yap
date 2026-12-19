@@ -1528,8 +1528,8 @@ select a model, speak into it like I can now and I get a voice back." The
 design is the private repo's `docs/yap-code-agent-harness.md`, in phases:
 **phase 1** (#283) a Code chat on the person's **ChatGPT plan** works
 directly through Yap's own tool loop, reading; **phase 2** (#284) it edits
-files too; **phase 3** (#285) it runs commands; **phase 4** (19 Dec 2026)
-gives it Yap's own tools, first part. Never another vendor's CLI; the Claude
+files too; **phase 3** (#285) it runs commands; **phase 4** gives it Yap's
+own tools (#286) and helpers (19 Dec 2026). Never another vendor's CLI; the Claude
 plan stays on the person's own Claude Code. (Why not hand ChatGPT to the
 Codex CLI: every open-source harness read in its source — Codex itself,
 OpenCode, Cline, Goose, OpenHands, Gemini CLI, Aider, mini-swe-agent —
@@ -1687,13 +1687,28 @@ option, without permission prompts. The private design doc, §11b.)
   (`forward_shown` → `runner::shown_beside`) and kept for the answer
   (`runner::keep_beside`), its browser side ended with the turn
   (`runner::shown_ended`).
+- **Helpers** (phase 4b; `harness/helpers.rs`): `spawn_helper {description,
+  brief}` hands part of the work to another loop of the same model with a
+  fresh context of its own (the brief only, never the conversation) —
+  Claude Code's subagents, Codex's `spawn_agent` — **read only**: the read
+  tools and commands that look (`rules::classify` Look; anything else
+  refused, in words for it). The helpers a step asks for work at once
+  (`futures_util::join_all`, before the step's other calls: nothing they do
+  can clash), each one's report (20,000 characters at most) its call's
+  result. Its words never stream to the chat; its tokens count in the
+  turn's; no caps but Stop and stuck. **Shown as Claude Code's helpers
+  are** (the crew, `core/agents.js` `helpersOf`): the call's step "Handing
+  part of it to a helper · <description>", the helper's own steps `under`
+  it (its calls named `<call>/<its id>`), its end `helper` "back" or
+  "failed" with its `report`.
 - **Outside content locks commands**: after the browser, the screen or
   another chat's words (`eyes::is_one`, `linked::NAMES`), anything but a
   look asks first in every Mode but Bypass (the design's rule, as Chat's).
 - **Not yet** (`harness::not_yet`, said when asked): Fork from here and
-  `/compact`; the Context breakdown shows none. Helpers, compaction (and
-  while away), carry-on after the plan's limit and other models are the
-  design's later parts; so is taking a note in at the next step.
+  `/compact`; the Context breakdown shows none. Compaction (and while
+  away), carry-on after the plan's limit and other models are the design's
+  later parts; so are helpers that edit and taking a note in at the next
+  step.
 
 **Tests**: `harness/tools.rs`' (paging and numbering, paths kept inside,
 globs, grep's lines and context, build output left out, the plan, the cut),
@@ -1719,7 +1734,10 @@ with `kill_command`, Stop ending a running command; Stop; the preview off.
 output's end kept; a real command's exit code, a long one going on in the
 background and killed with the turn); the harness run's tools listed and
 called in-process, never `approve` (`claude_live/tests.rs`); Yap's tools as
-function tools (`harness.rs`); in the spec, Yap's tools offered, a chapter
+function tools (`harness.rs`); a helper's tools and words (`helpers.rs`);
+in the spec, two helpers in one step (their own loops, read-only tools,
+steps under their calls, reports as the results, a command of theirs
+refused), Yap's tools offered, a chapter
 and the next-step box in the thread and kept with the answer, and a command
 asking after another chat's words even in Auto.
 
