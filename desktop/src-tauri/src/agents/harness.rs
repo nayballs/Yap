@@ -23,7 +23,14 @@
 //!   (`harness/write.rs`), each file kept first (`harness/snap.rs`: Rewind
 //!   puts it back). Each change is the thread's step with its diff, the
 //!   turn's "Edited N files". Plan mode and a read-only turn have no edit
-//!   tools. No commands yet: the instructions say so.
+//!   tools.
+//! - **Phase 3 commands** ([`command`]): `exec_command` and its background
+//!   sessions (`harness/exec.rs`), each line sorted and decided by the Mode
+//!   (`harness/rules.rs`: runs, asks on the card, or refused), shown as
+//!   Claude Code's command rows with their output; what they changed in the
+//!   workspace found as Claude Code's are (`changes.rs`) and listed "By a
+//!   command". Every session still running is killed on Stop and at the
+//!   turn's end.
 //! - **Its conversation is Yap's** (`harness/session.rs`): carried on from
 //!   turn to turn, the model's reasoning sent back whole.
 //! - **No caps**: the loop ends when the model answers with no call, the
@@ -36,7 +43,9 @@
 //!
 //! The log has ids, counts and outcomes, never the words.
 
+pub mod exec;
 pub mod patch;
+pub mod rules;
 pub mod session;
 pub mod snap;
 pub mod tools;
@@ -272,7 +281,7 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
     };
     let window = crate::chat::budget::context_window(&cfg, &agent.provider, &agent.model, &base_url).await.0;
     let defs = tools::definitions(edits);
-    let mut editing = Editing { id, n, folder: &folder, agent: &agent, mode, edits, asker: None, diff_used: 0, edited: false };
+    let mut editing = Editing { id, n, folder: &folder, agent: &agent, mode, edits, read_only, asker: None, diff_used: 0, edited: false, edited_files: Vec::new(), before: None, scanned: false, ran: 0 };
     let mut usage = super::usage::TurnUsage { window, ..Default::default() };
     let mut todos: Vec<steps::Todo> = Vec::new();
     let mut said: Vec<String> = Vec::new();
@@ -340,6 +349,8 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
             let result = match serde_json::from_str::<Value>(&raw) {
                 // An edit: worked out, asked (a Manual turn), written, shown.
                 Ok(args) if args.is_object() && tools::EDIT_TOOLS.contains(&name.as_str()) => edit(&mut editing, &mut saved.seen, &name, &args, &call_id).await,
+                // A command: decided by the Mode, run (or asked, or refused), shown with its output.
+                Ok(args) if args.is_object() && tools::COMMAND_TOOLS.contains(&name.as_str()) => command(&mut editing, &name, &args, &call_id).await,
                 Ok(args) if args.is_object() => {
                     let seen = tools::seen(&name, &args, &folder);
                     if let Some(list) = seen.todos.clone() {
@@ -386,7 +397,9 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
         }
     };
     session::save(id, &saved);
-    tracing::info!(id, turn = n, steps = steps_taken, status = end.status.word(), edited = editing.edited, "Harness: ended");
+    // **Its commands' end**: those still running stopped; what they changed in the workspace found and listed.
+    commands_end(&mut editing).await;
+    tracing::info!(id, turn = n, steps = steps_taken, status = end.status.word(), edited = editing.edited, commands = editing.ran, "Harness: ended");
     // A Plan turn done: its plan waits for the person's go-ahead (as a Claude Code chat's), unless it changed files.
     let plan = mode == Mode::Plan && end.status == Status::Done && !read_only && !editing.edited;
     finish(id, n, end, Some(usage), plan)
@@ -406,6 +419,15 @@ struct Editing<'a> {
     diff_used: usize,
     /// A file was changed.
     edited: bool,
+    /// The files its edit tools changed (never a command's, `changes::settle`).
+    edited_files: Vec<String>,
+    /// A read-only turn: commands that look only.
+    read_only: bool,
+    /// The workspace as its first command found it (`changes.rs`), read once.
+    before: Option<crate::agents::changes::Before>,
+    scanned: bool,
+    /// Commands it ran.
+    ran: usize,
 }
 
 fn refused(text: impl Into<String>) -> tools::Out {
@@ -461,6 +483,11 @@ async fn edit(e: &mut Editing<'_>, seen: &mut write::Seen, name: &str, args: &Va
         Err(why) => return refused(why),
     }
     e.edited = true;
+    for p in &planned {
+        if !e.edited_files.contains(&p.rel) {
+            e.edited_files.push(p.rel.clone());
+        }
+    }
     // Shown: each file a step of its own, in the turn's files, with its diff.
     for (i, p) in planned.iter().enumerate() {
         let cid = if planned.len() == 1 { call.to_string() } else { format!("{call}:{i}") };
@@ -513,6 +540,146 @@ async fn edit(e: &mut Editing<'_>, seen: &mut write::Seen, name: &str, args: &Va
         text.push_str(&format!("\n{note}"));
     }
     tools::Out { text, ..Default::default() }
+}
+
+/// **One command call**: `exec_command` (sorted and decided by the Mode —
+/// run, asked on the card, or refused — then its step, its output when it
+/// ends or its wait does), or `read_output` / `write_stdin` / `kill_command`
+/// on a session still running.
+async fn command(e: &mut Editing<'_>, name: &str, args: &Value, call: &str) -> tools::Out {
+    let s = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let n = |k: &str| args.get(k).and_then(Value::as_u64);
+    let (id, turn) = (e.id.to_string(), e.n);
+    let stopping = move || runner::is_stopping(&id);
+    if name != "exec_command" {
+        let Some(sid) = n("session_id").and_then(|v| u32::try_from(v).ok()) else { return refused("Give the session_id exec_command said.") };
+        let Some(session) = exec::find(e.id, sid) else { return refused(format!("There's no session {sid} running in this turn.")) };
+        let waited = match name {
+            "kill_command" => {
+                session.kill();
+                exec::wait(&session, Duration::from_secs(10), &stopping).await
+            }
+            "write_stdin" => {
+                if let Err(why) = exec::write(&session, &s("chars")).await {
+                    return refused(why);
+                }
+                exec::wait(&session, Duration::from_millis(1_500), &stopping).await
+            }
+            _ => exec::wait(&session, n("wait_ms").map_or(Duration::from_secs(10), |ms| Duration::from_millis(ms).min(exec::WAIT_MAX)), &stopping).await,
+        };
+        shown_output(e, &session);
+        return tools::Out { text: exec::report(&session, &waited), ..Default::default() };
+    }
+    let cmd = if s("cmd").is_empty() { s("command") } else { s("cmd") };
+    if cmd.is_empty() {
+        return refused("Give the command line in cmd.");
+    }
+    let about = s("description");
+    // **What the Mode says** (rules.rs): run, ask first, or not in this turn.
+    let class = rules::classify(&cmd);
+    match rules::decide(e.mode, e.read_only, class) {
+        rules::Decision::Refuse(why) => return refused(why),
+        rules::Decision::Ask => {
+            if let Err(no) = ask(e, "Bash", json!({ "command": cmd, "description": about })).await {
+                return tools::Out { text: no, ..Default::default() };
+            }
+        }
+        rules::Decision::Run => {}
+    }
+    // Where it runs: the workspace, or a folder in it.
+    let dir = match s("workdir").as_str() {
+        "" => e.folder.to_path_buf(),
+        w => match tools::resolve_dir(e.folder, w) {
+            Ok(d) => d,
+            Err(why) => return refused(why),
+        },
+    };
+    // The workspace as its first command finds it (what its commands change is found against it at the end).
+    if !e.scanned {
+        e.scanned = true;
+        let f = e.folder.to_path_buf();
+        e.before = tauri::async_runtime::spawn_blocking(move || crate::agents::changes::before(&f).ok()).await.ok().flatten();
+    }
+    // Its row: Claude Code's own for a command (its line from its description, else the command tidied).
+    let seen = steps::of_tool("Bash", &json!({ "command": cmd, "description": about }), e.folder);
+    if let Some(agent) = store::touch(e.id, |j| {
+        j.step = seen.step.clone();
+        if let Some(c) = &seen.command {
+            j.commands.push(c.clone());
+        }
+    }) {
+        runner::emit(&AgentEvent { step: Some(seen.step.clone()), command: seen.command.clone(), about: seen.about.clone(), done: seen.done.clone(), call: Some(call.to_string()), ..AgentEvent::at(&agent, turn) });
+    }
+    let shell = exec::shell_of(args.get("shell").and_then(Value::as_str));
+    let session = match exec::start(e.id, call, &dir, &cmd, shell).await {
+        Ok(s) => s,
+        Err(why) => return refused(why),
+    };
+    e.ran += 1;
+    tracing::info!(id = e.id, turn, session = session.id, class = ?class, "Harness: a command runs");
+    let background = args.get("background").and_then(Value::as_bool).unwrap_or(false);
+    let until = if background { exec::BACKGROUND_FIRST } else { n("timeout_ms").map_or(exec::WAIT_DEFAULT, |ms| Duration::from_millis(ms.max(1_000)).min(exec::WAIT_MAX)) };
+    let waited = exec::wait(&session, until, &stopping).await;
+    shown_output(e, &session);
+    tools::Out { text: exec::report(&session, &waited), failed: session.over() && session.code().is_some_and(|c| c != 0), ..Default::default() }
+}
+
+/// What session `s` has said so far, on its row in the thread (`output.rs`).
+fn shown_output(e: &Editing<'_>, s: &exec::Session) {
+    let failed = s.over() && (s.was_killed() || s.code().is_some_and(|c| c != 0));
+    // (One that failed saying nothing: its exit, so its row still shows it failed.)
+    let mut text = s.whole();
+    if failed && text.trim().is_empty() {
+        text = match s.code() {
+            Some(c) if !s.was_killed() => format!("Exit code {c}"),
+            _ => "Stopped".to_string(),
+        };
+    }
+    let Some(out) = crate::agents::output::of(&text, failed) else { return };
+    if let Some(agent) = store::get(e.id) {
+        runner::emit(&AgentEvent { output: Some(out), call: Some(s.call.clone()), ..AgentEvent::at(&agent, e.n) });
+    }
+}
+
+/// **The turn's commands end**: those still running killed; what they made
+/// or changed in the workspace (`changes::settle`, against the scan before
+/// the first) in the turn's files and `by_command`, new ones in `created` —
+/// as a Claude Code turn's are (`runner::Follow::note_command_files`).
+async fn commands_end(e: &mut Editing<'_>) {
+    let sessions = exec::kill_all(e.id);
+    let Some(before) = e.before.take() else { return };
+    if sessions.is_empty() {
+        return;
+    }
+    let now = std::time::SystemTime::now();
+    let windows: Vec<crate::agents::changes::Window> = sessions.iter().map(|s| s.window(now)).collect();
+    let (folder, edited) = (e.folder.to_path_buf(), e.edited_files.clone());
+    let made = tauri::async_runtime::spawn_blocking(move || crate::agents::changes::settle(Some(&before), &windows, &folder, &edited)).await.unwrap_or_default();
+    if made.is_empty() {
+        return;
+    }
+    tracing::info!(id = e.id, turn = e.n, files = made.len(), new = made.iter().filter(|c| c.new).count(), "Harness: files its commands made or changed");
+    store::update(e.id, |j| {
+        for c in &made {
+            if !j.files.contains(&c.file) {
+                j.files.push(c.file.clone());
+            }
+        }
+        if let Some(t) = j.turn_mut(e.n) {
+            for c in &made {
+                if !t.files.contains(&c.file) {
+                    t.files.push(c.file.clone());
+                }
+                match t.by_command.iter_mut().find(|k| k.file == c.file) {
+                    Some(k) => k.new |= c.new,
+                    None => t.by_command.push(c.clone()),
+                }
+                if c.new && !t.created.contains(&c.file) {
+                    t.created.push(c.file.clone());
+                }
+            }
+        }
+    });
 }
 
 /// **The person asked on a card** (a Manual turn's edit), the turn marked

@@ -204,9 +204,9 @@ How to work:\n\
 - Between steps, say in a sentence what you're doing when it helps the user follow; finish with your answer, plainly.\n"
     );
     match may {
-        May::Edit => out.push_str("- Change files with your edit tools, keeping to the project's own style. Make focused changes: only what the task needs.\n- This preview of Yap's own harness can't run commands yet: when a command is needed (tests, a build, an install), say which one, and the user can run it.\n"),
-        May::Plan => out.push_str("- This is Plan mode: don't change any files. Look at what's needed, then finish with a plan for the user to approve: the steps, and the files each one changes. They'll say when to go ahead.\n"),
-        May::Read => out.push_str("- This turn is read only: don't change any files. Finish with a short summary of what you found.\n"),
+        May::Edit => out.push_str("- Change files with your edit tools, keeping to the project's own style. Make focused changes: only what the task needs.\n- Run commands with exec_command (tests, builds, git, installs) and check their results; after a change, run the project's tests or build when it has them. Some commands ask the user first: if one is refused, carry on without it and say so.\n- A long-running command (a dev server, a watcher) goes on in the background as a session, and is stopped when you finish: tell the user how to start it themselves if they need it running.\n"),
+        May::Plan => out.push_str("- This is Plan mode: don't change any files, and run only commands that look (list, read, search, git status). Look at what's needed, then finish with a plan for the user to approve: the steps, and the files each one changes. They'll say when to go ahead.\n"),
+        May::Read => out.push_str("- This turn is read only: don't change any files, and run only commands that look. Finish with a short summary of what you found.\n"),
     }
     for name in ["AGENTS.md", "CLAUDE.md"] {
         let Ok(text) = std::fs::read_to_string(folder.join(name)) else { continue };
@@ -291,7 +291,7 @@ mod tests {
         assert!(text.contains("their own model (gpt-6.3-astra)"));
         assert!(text.contains("<AGENTS.md>\nRun the tests with npm test.\n</AGENTS.md>"));
         assert!(!text.contains("CLAUDE.md>"));
-        assert!(text.contains("can't run commands yet"));
+        assert!(text.contains("Run commands with exec_command"));
         assert!(instructions(&dir, "m", May::Plan).contains("This is Plan mode: don't change any files"));
         assert!(instructions(&dir, "m", May::Read).contains("read only"));
         let _ = std::fs::remove_dir_all(&dir);

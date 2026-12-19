@@ -1523,8 +1523,8 @@ Code Chat into an agent harness … make Yap Code work the same way but I can
 select a model, speak into it like I can now and I get a voice back." The
 design is the private repo's `docs/yap-code-agent-harness.md`, in phases:
 **phase 1** (#283) a Code chat on the person's **ChatGPT plan** works
-directly through Yap's own tool loop, reading; **phase 2** (19 Dec 2026)
-it edits files too. No commands yet. Never another vendor's CLI; the Claude
+directly through Yap's own tool loop, reading; **phase 2** (#284) it edits
+files too; **phase 3** (19 Dec 2026) it runs commands. Never another vendor's CLI; the Claude
 plan stays on the person's own Claude Code. (Why not hand ChatGPT to the
 Codex CLI: every open-source harness read in its source — Codex itself,
 OpenCode, Cline, Goose, OpenHands, Gemini CLI, Aider, mini-swe-agent —
@@ -1623,10 +1623,51 @@ option, without permission prompts. The private design doc, §11b.)
     with `end_uuid` "yap-<n>", so the message's Rewind is offered.
   - **A Plan turn** done with nothing changed ends as a plan waiting for the
     go-ahead (`plan`), as a Claude Code chat's does.
+- **Commands** (phase 3; `harness.rs` `command`, `harness/{exec,rules}.rs`):
+  - **The tools**: `exec_command {cmd, description?, workdir?, shell?,
+    timeout_ms?, background?}`, then `read_output`, `write_stdin` and
+    `kill_command` on a session still running — Codex's shape. Offered in
+    every turn: the Mode's rules say which commands run.
+  - **What runs** (`rules::classify`, `rules::decide`): each line sorted into
+    Look (`ls`, `git status`, `rg`…), Build (tests, builds, lints), Other
+    and Risky (recursive or full-path deletes, any `git push`, `git reset
+    --hard`, `git clean`, discarding changes, publishing, a downloaded script
+    run, the registry and system, a `.env` file); a line with `&&`, `;` or
+    `|` is its riskiest part, one that writes a file never just a look.
+    Plan mode and a read-only turn run looks only (the rest refused, in
+    words for the model); Manual runs looks and asks for the rest; Accept
+    edits runs looks and builds; Auto runs all but risky ones, which ask;
+    Bypass runs everything. The ask is the card a Claude Code command asks
+    on ("Run a command: git push"). (The design's small judging call for
+    Auto isn't built: rules only.)
+  - **How it runs** (`exec::start`): as the person, in the workspace (or a
+    `workdir` in it), in PowerShell on Windows (as Codex there; `shell`
+    "bash" is Git Bash, "cmd" the Command Prompt) — PowerShell's line as
+    `-EncodedCommand`, bash's in a script file in the agent's folder (no
+    quoting to get wrong); no window, no pager, no colour; ending with Yap
+    (`procs`). Its output is gathered as it comes (the last 400,000
+    characters kept), its stdin open for `write_stdin`.
+  - **Waits** (`exec::wait`, `report`): a foreground command up to
+    `timeout_ms` (2 minutes unless set, 10 at most), then it goes on in the
+    background as a session; `background: true` looks once after 1.5 s.
+    The model hears "Exit code: 3 · 1.2 s · PowerShell 7" (or "Still
+    running … as session N") and the output since it last looked, cut to
+    40,000 characters, start and end. **Stop** kills the command's whole
+    tree at once; every session still running is killed when the turn
+    ends (`exec::kill_all`) — the instructions say so, and say to tell the
+    user how to start a dev server they need running.
+  - **Shown as Claude Code's are**: its row is a command row ("Run the
+    tests", from its description, else the line tidied: `steps::of_tool`),
+    its output on the row (`output::of`), failed when its exit code isn't 0.
+    **What it changed** in the workspace is found against a scan before the
+    turn's first command (`changes::before` / `settle`, as a Claude Code
+    turn's) and listed in the turn's files "By a command"; Rewind leaves it
+    as it is and says so.
 - **Not yet** (`harness::not_yet`, said when asked): Fork from here and
-  `/compact`; the Context breakdown shows none. Commands, Yap's other
-  tools, helpers, compaction and other models are the design's later
-  phases.
+  `/compact`; the Context breakdown shows none. Yap's other tools (the
+  browser, the screen, the other chats), helpers, compaction and other
+  models are the design's later phases; so is taking a note in at the next
+  step.
 
 **Tests**: `harness/tools.rs`' (paging and numbering, paths kept inside,
 globs, grep's lines and context, build output left out, the plan, the cut),
@@ -1644,7 +1685,13 @@ steps, its words and thinking, the answer, the reasoning sent back,
 and a file outside refused; a patch across three files (steps, diffs,
 "Edited 3 files", View changes, CRLF kept); Rewind putting them back and
 cutting the session; Manual mode's card (no, then yes); Plan mode with no
-edit tools; Stop; the preview off.
+edit tools and its command refused; commands in real PowerShell (a look and a
+change in Auto, their output on their rows, a file made "By a command", the
+exit code back), a risky one asking in Auto, a background session stopped
+with `kill_command`, Stop ending a running command; Stop; the preview off.
+`rules.rs`' (lines sorted; each Mode's say) and `exec.rs`' (the shell picked;
+output's end kept; a real command's exit code, a long one going on in the
+background and killed with the turn).
 
 ## /agents: the Agent panel (2026-11-18)
 

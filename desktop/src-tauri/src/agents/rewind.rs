@@ -373,6 +373,14 @@ fn rewind_harness(conversation: u64, index: usize, files: bool, keep_shots: bool
         let (back, problems) = super::harness::snap::restore(&agent.id, &gone);
         out.files_back = back > 0 || problems.is_empty();
         out.problems = problems;
+        // What its commands changed: as in a Claude Code chat, Rewind leaves it.
+        let commands: Vec<String> = agent.turn_list.iter().filter(|t| gone.contains(&t.n)).flat_map(|t| t.by_command.iter().map(|c| c.file.clone())).collect();
+        if !commands.is_empty() {
+            let shown: Vec<&str> = commands.iter().take(3).map(String::as_str).collect();
+            let more = commands.len().saturating_sub(shown.len());
+            let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+            out.problems.push(format!("What its commands changed stays as it is ({}{more}): ask {} to undo it.", shown.join(", "), super::harness::who(agent)));
+        }
         if lost > 0 {
             out.problems.push("Files changed more than 7 days ago stay as they are.".into());
         }

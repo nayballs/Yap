@@ -15,6 +15,9 @@
 //!   are trained on) or `edit_file` (find and replace, for other models),
 //!   and `write_file` — run by `harness.rs` through `write.rs`, never here:
 //!   they ask in a Manual turn and show diffs.
+//! - **Commands** (phase 3, [`COMMAND_TOOLS`]): `exec_command`, then
+//!   `read_output`, `write_stdin`, `kill_command` for one still running —
+//!   run by `harness.rs` through `exec.rs`, by the Mode's rules (`rules.rs`).
 //!
 //! **Only the workspace**: every path goes through `files::resolve` (a
 //! file) or [`resolve_dir`] (a folder) — canonicalized, inside the chat's
@@ -63,6 +66,8 @@ impl Edits {
 
 /// The edit tools' names.
 pub const EDIT_TOOLS: &[&str] = &["apply_patch", "edit_file", "write_file"];
+/// The command tools' names.
+pub const COMMAND_TOOLS: &[&str] = &["exec_command", "read_output", "write_stdin", "kill_command"];
 
 /// **The tools' definitions** (OpenAI function tools): the reads, and the
 /// edit tools `edits` gives.
@@ -77,8 +82,75 @@ pub fn definitions(edits: Edits) -> Value {
         if edits != Edits::None {
             list.push(write_file_tool());
         }
+        list.extend(command_tools());
     }
     all
+}
+
+/// The command tools (every turn: the Mode's rules say which commands run).
+fn command_tools() -> Vec<Value> {
+    let shell = if cfg!(windows) { "PowerShell (this PC is Windows)" } else { "bash" };
+    vec![
+        json!({
+            "type": "function",
+            "function": {
+                "name": "exec_command",
+                "description": format!("Run a command line in the workspace folder, as the user, in {shell}; pass shell \"bash\" for Git Bash or \"cmd\" for the Command Prompt. You get its exit code and output (long output is cut in the middle: filter it if you need a part). A command still running when the wait ends (timeout_ms, 120000 unless set, 600000 at most) goes on in the background as a session; background: true starts one at once (a dev server, a watcher). Every session still running is stopped when your turn ends. Some commands ask the user first, depending on the chat's Mode."),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "cmd": { "type": "string", "description": "The command line." },
+                        "description": { "type": "string", "description": "A few words saying what it does, for the user (\"Run the tests\")." },
+                        "workdir": { "type": "string", "description": "A folder in the workspace to run it in (the workspace itself unless set)." },
+                        "shell": { "type": "string", "enum": ["powershell", "bash", "cmd"] },
+                        "timeout_ms": { "type": "integer" },
+                        "background": { "type": "boolean" }
+                    },
+                    "required": ["cmd"],
+                    "additionalProperties": false
+                }
+            }
+        }),
+        json!({
+            "type": "function",
+            "function": {
+                "name": "read_output",
+                "description": "Wait for more output from a command session still running (up to wait_ms, 10000 unless set, 600000 at most), or its end.",
+                "parameters": {
+                    "type": "object",
+                    "properties": { "session_id": { "type": "integer" }, "wait_ms": { "type": "integer" } },
+                    "required": ["session_id"],
+                    "additionalProperties": false
+                }
+            }
+        }),
+        json!({
+            "type": "function",
+            "function": {
+                "name": "write_stdin",
+                "description": "Type into a command session still running (include \\n to press Enter), then see what it says.",
+                "parameters": {
+                    "type": "object",
+                    "properties": { "session_id": { "type": "integer" }, "chars": { "type": "string" } },
+                    "required": ["session_id", "chars"],
+                    "additionalProperties": false
+                }
+            }
+        }),
+        json!({
+            "type": "function",
+            "function": {
+                "name": "kill_command",
+                "description": "Stop a command session still running, and everything it started.",
+                "parameters": {
+                    "type": "object",
+                    "properties": { "session_id": { "type": "integer" } },
+                    "required": ["session_id"],
+                    "additionalProperties": false
+                }
+            }
+        }),
+    ]
 }
 
 fn apply_patch_tool() -> Value {
