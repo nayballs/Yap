@@ -318,6 +318,9 @@ pub struct Out {
     /// A file read whole or in part: its name and SHA-256, for the stale-edit
     /// guard (`write.rs`).
     pub seen: Option<(String, String)>,
+    /// Pictures it came back with (one of Yap's tools: a page's, the
+    /// screen's), sent to the model after the step's results.
+    pub pictures: Vec<crate::ai::claude_code::session::Image>,
 }
 
 fn failed(text: impl Into<String>) -> Out {

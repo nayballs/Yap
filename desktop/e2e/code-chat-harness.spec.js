@@ -21,6 +21,10 @@
 //   listed "By a command", the exit code back; a risky one (git push) asks
 //   even in Auto; a background session stopped with kill_command; Plan mode
 //   refuses a command that changes things; Stop ends a running command.
+// - Phase 4, Yap's own tools (as a Claude Code chat's own session has them):
+//   offered beside the harness's; a chapter and the next-step box in the
+//   thread; the other Code chats listed — another chat's words, so a command
+//   after them asks even in Auto.
 // - Stop ends a call at once.
 // - The preview off: a Code chat on ChatGPT is Chat's model's, as before.
 import fs from 'node:fs';
@@ -179,7 +183,10 @@ test('a Code chat on the ChatGPT plan works through Yap\'s own harness: it reads
   const names = first.tools[0].tools.map((t) => t.name);
   expect(first.tools[0]).toMatchObject({ type: 'namespace', name: 'yap' });
   // (Auto mode: the reads, and the edit tools GPT models are trained on.)
-  expect(names).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan', 'apply_patch', 'write_file', 'exec_command', 'read_output', 'write_stdin', 'kill_command']);
+  expect(names.slice(0, 11)).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan', 'apply_patch', 'write_file', 'exec_command', 'read_output', 'write_stdin', 'kill_command']);
+  // …and Yap's own (phase 4), as a Claude Code chat's own session has them: its reads, visuals, the other chats, the cards.
+  expect(names.slice(11)).toEqual(expect.arrayContaining(['list_meetings', 'search_notes', 'show_visual', 'list_chats', 'read_chat', 'ask_user', 'suggest_next_step', 'mark_chapter']));
+  expect(names).not.toContain('approve');
   expect(first.instructions).toContain('Beds are listed in notes.md.');
   expect(first.instructions).toContain('Run commands with exec_command');
   const second = gpt.responses[asked + 1];
@@ -488,6 +495,55 @@ test('Stop ends a running command at once', async ({ yap, main, gpt }) => {
   gpt.unscript();
 });
 
+test('Yap\'s own tools: a chapter and the next-step box in the thread; after another chat\'s words a command asks, even in Auto', async ({ yap, main, gpt, shot }) => {
+  test.setTimeout(120_000);
+  const { id, conversation } = await backToChat(yap, main);
+  const BOX = { recap: 'The seed list is in seeds.txt.', question: 'Order the seeds now?', buttons: [{ label: 'Yes, order them' }, { label: 'Not now' }] };
+  gpt.script(
+    (b, asked) => /seed list/i.test(asked) && outputs(b).length === 0,
+    () => [call('y1', 'mark_chapter', { title: 'Seed list', summary: 'A list of seeds for the beds.' })],
+  );
+  gpt.script(
+    (b, asked) => /seed list/i.test(asked) && outputs(b).length === 1,
+    () => [call('y2', 'list_chats', {})],
+  );
+  gpt.script(
+    (b, asked) => /seed list/i.test(asked) && outputs(b).length === 2,
+    () => [call('y3', 'exec_command', { cmd: "Set-Content -Path seeds.txt -Value 'leeks'", description: 'Write the seed list' })],
+  );
+  gpt.script(
+    (b, asked) => /seed list/i.test(asked) && outputs(b).length === 3,
+    () => [call('y4', 'suggest_next_step', BOX)],
+  );
+  gpt.script(
+    (b, asked) => /seed list/i.test(asked) && outputs(b).length === 4,
+    () => [message('The seed list is written.')],
+  );
+  const asked = gpt.responses.length;
+  await send(main, 'Make a seed list.');
+  // The other chats' words came in: the command that would run at once in Auto asks first.
+  let card = null;
+  await expect.poll(async () => (card = (await yap.invoke('claude_approve_pending')).find((p) => p.run === id)) ?? null, { timeout: 30_000 }).not.toBeNull();
+  expect(card.summary).toBe("Run a command: Set-Content -Path seeds.txt -Value 'leeks'");
+  expect(outputs(gpt.responses[asked + 2])[1].output).toBeTruthy();
+  await yap.invoke('claude_approve_answer', { id: card.id, allow: true });
+  await expect(thread(main)).toContainText('The seed list is written.', { timeout: 30_000 });
+  await ended(yap, id);
+  expect(read('seeds.txt').trim()).toBe('leeks');
+  // The chapter's divider and the box under its answer, as a Claude Code chat's.
+  await expect(thread(main).getByTestId('chat-chapter').last()).toHaveText('Seed list');
+  const box = thread(main).getByTestId('chat-next-step').last();
+  await expect(box).toContainText(BOX.recap);
+  await expect(box.getByTestId('chat-next-step-button')).toHaveText(['Yes, order them', 'Not now']);
+  await shot(main, '09-harness-yap-tools');
+  // Kept with its answer.
+  const saved = (await yap.invoke('chat_get', { id: conversation })).messages.filter((m) => m.role === 'assistant' && m.text === 'The seed list is written.');
+  expect(saved.at(-1).nextStep).toEqual(BOX);
+  expect(saved.at(-1).chapter).toEqual({ title: 'Seed list', summary: 'A list of seeds for the beds.' });
+  fs.rmSync(path.join(GARDEN, 'seeds.txt'));
+  gpt.unscript();
+});
+
 // (A plan waiting keeps the chat's next turn a plan until its go-ahead, as a Claude Code chat's: so Plan mode comes
 // after the cases that need Auto; the model call below is stopped in any Mode.)
 test('Plan mode has no edit tools: it finishes with a plan waiting for the go-ahead', async ({ yap, main, gpt }) => {
@@ -508,7 +564,11 @@ test('Plan mode has no edit tools: it finishes with a plan waiting for the go-ah
   const agent = await ended(yap, id);
   expect(agent.plan).toBe(true);
   const body = gpt.responses[asked];
-  expect(body.tools[0].tools.map((t) => t.name)).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan', 'exec_command', 'read_output', 'write_stdin', 'kill_command']);
+  // (No edit tools: the reads, the commands — looks only — and Yap's own.)
+  const planTools = body.tools[0].tools.map((t) => t.name);
+  expect(planTools.slice(0, 9)).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan', 'exec_command', 'read_output', 'write_stdin', 'kill_command']);
+  expect(planTools).not.toContain('apply_patch');
+  expect(planTools).not.toContain('write_file');
   expect(body.instructions).toContain('This is Plan mode');
   // A command that would change something: refused in Plan mode, nothing made.
   expect(outputs(gpt.responses[asked + 1])[0].output).toContain('This is Plan mode: only commands that look run');
