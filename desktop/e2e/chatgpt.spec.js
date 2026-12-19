@@ -213,7 +213,7 @@ test('one ChatGPT entry: the plan alone, then with an OpenAI key and "Your plan 
   await expect(ways.getByRole('tab')).toHaveText(['Your plan', 'API key']);
   await expect(ways.getByRole('tab', { name: 'API key' })).toHaveAttribute('aria-selected', 'true');
   await expect(head.locator('.keymask')).toHaveText('sk-…7890');
-  await expect(pane(main).getByRole('group', { name: 'Latest' }).locator('.nm')).toHaveText(['GPT-6 Astra', 'GPT-6 Luna']);
+  await expect(pane(main).getByRole('group', { name: 'Latest' }).locator('.nm')).toHaveText(['GPT-6.3 Astra', 'GPT-6 Luna']);
   await expect(pane(main).getByRole('button', { name: /instead…$/ })).toHaveCount(0);
   await shot(main, '07-picker-both-api-key');
   // The plan's list, a click away.
@@ -225,12 +225,12 @@ test('one ChatGPT entry: the plan alone, then with an OpenAI key and "Your plan 
 
   // An API model picked: provider "openai", and the chip says the key pays.
   await ways.getByRole('tab', { name: 'API key' }).click();
-  await pane(main).getByRole('group', { name: 'Latest' }).getByRole('button', { name: /^GPT-6 Astra/ }).click();
+  await pane(main).getByRole('group', { name: 'Latest' }).getByRole('button', { name: /^GPT-6\.3 Astra/ }).click();
   await expect(pop).toBeHidden();
-  await expect(chip(main)).toContainText('GPT-6 Astra');
+  await expect(chip(main)).toContainText('GPT-6.3 Astra');
   await expect(chip(main)).toContainText('· OpenAI API key');
   await expect(main.locator('.modelchip').getByRole('link', { name: 'Manage usage' })).toHaveCount(0);
-  await expectStore(yap, 'config.json', (c) => c.llmScopes.chat.provider === 'openai' && c.llmScopes.chat.model === 'gpt-6-astra' && c.llmScopes.chat.apiKey === OPENAI_KEY);
+  await expectStore(yap, 'config.json', (c) => c.llmScopes.chat.provider === 'openai' && c.llmScopes.chat.model === 'gpt-6.3-astra' && c.llmScopes.chat.apiKey === OPENAI_KEY);
 
   // Opened again: the switch on the way the model in use goes; back to the plan.
   await chip(main).click();
@@ -247,7 +247,7 @@ test('one ChatGPT entry: the plan alone, then with an OpenAI key and "Your plan 
   // Recent and search: each row says which way pays.
   await railTab(main, 'Recent').click();
   await expect(pane(main).locator('.mrow').filter({ hasText: 'GPT-6.1 Sol' })).toContainText('ChatGPT plan');
-  await expect(pane(main).locator('.mrow').filter({ hasText: 'GPT-6 Astra' })).toContainText('OpenAI API key');
+  await expect(pane(main).locator('.mrow').filter({ hasText: 'GPT-6.3 Astra' })).toContainText('OpenAI API key');
   await pop.getByRole('searchbox', { name: 'Search models and providers' }).fill('gpt-6 luna');
   await expect(pane(main).getByRole('group').locator('.gh')).toHaveText(['ChatGPT plan', 'OpenAI API key']);
   await main.keyboard.press('Escape');

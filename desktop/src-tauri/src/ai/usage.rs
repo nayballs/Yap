@@ -255,6 +255,14 @@ pub fn parse(v: &Value) -> Reported {
             r.answer = n(&usage["completion_tokens"]);
             // OpenAI's (and compatible endpoints') cached part of the prompt.
             r.cached.read = n(&usage["prompt_tokens_details"]["cached_tokens"]).unwrap_or(0);
+        } else if let Some(i) = n(&usage["input_tokens"]).filter(|_| usage["input_tokens_details"].is_object()) {
+            // **OpenAI's Responses API** (the ChatGPT plan's calls, an OpenAI key's; 19 Dec 2026): its `input_tokens`
+            // already holds the cached part, said apart in `input_tokens_details.cached_tokens` (and the reasoning is in
+            // `output_tokens`). Read as Anthropic's before, the cached part was never seen: a key's cost had no cache
+            // discount.
+            r.prompt = Some(i);
+            r.answer = n(&usage["output_tokens"]);
+            r.cached.read = n(&usage["input_tokens_details"]["cached_tokens"]).unwrap_or(0).min(i);
         } else if let Some(i) = n(&usage["input_tokens"]) {
             let read = n(&usage["cache_read_input_tokens"]).unwrap_or(0);
             let written = n(&usage["cache_creation_input_tokens"]).unwrap_or(0);
@@ -438,6 +446,12 @@ mod tests {
         // OpenAI's cached part of the prompt.
         let r = parse(&json!({ "usage": { "prompt_tokens": 1200, "completion_tokens": 30, "prompt_tokens_details": { "cached_tokens": 1024 } } }));
         assert_eq!((r.prompt, r.cached.read), (Some(1200), 1024));
+        // OpenAI's Responses API (the ChatGPT plan's calls): the cached part is inside `input_tokens`, the reasoning
+        // inside `output_tokens` — never added twice.
+        let r = parse(&json!({ "usage": { "input_tokens": 5000, "input_tokens_details": { "cached_tokens": 4096 }, "output_tokens": 300, "output_tokens_details": { "reasoning_tokens": 200 }, "total_tokens": 5300 } }));
+        assert_eq!((r.prompt, r.answer, r.cached.read, r.total_tokens()), (Some(5000), Some(300), 4096, 5300));
+        let r = parse(&json!({ "usage": { "input_tokens": 10, "input_tokens_details": { "cached_tokens": 0 }, "output_tokens": 2 } }));
+        assert_eq!((r.prompt, r.answer, r.cached.read, r.total_tokens()), (Some(10), Some(2), 0, 12));
         // A call priced from what it read: Claude Haiku 4.5, 1M read from the cache = $0.10, not $1.
         let r = parse(&json!({ "usage": { "input_tokens": 0, "cache_read_input_tokens": 1_000_000, "output_tokens": 0 } }));
         assert_eq!(call_cost("anthropic", "claude-haiku-4-5", false, &r), Some(100_000));

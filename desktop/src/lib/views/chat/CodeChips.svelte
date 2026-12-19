@@ -1,13 +1,14 @@
 <script>
   // **A Code chat's chips**, first under Chat's box (codeChats.svelte.js):
   // the workspace chip — "</> garden-planner ▾", the workspace picker above
-  // it to switch the chat's workspace or make it a plain chat — and Agents'
-  // Mode chip beside it. A plain chat shows neither (the Mode chip stays
+  // it to switch the chat's workspace or make it a plain chat — then Local and
+  // its branch (EnvChips, 19 Dec 2026), and Agents' Mode chip beside them. A plain chat shows neither (the Mode chip stays
   // mounted, hidden, so a new chat's pick still reaches its conversation),
   // but its own permissions chip: Ask, or Bypass permissions (ModeChip `plain`).
   import { tick } from 'svelte';
   import ModeChip from './ModeChip.svelte';
   import WorkspacePicker from './WorkspacePicker.svelte';
+  import EnvChips from './EnvChips.svelte';
 
   /** `chat`: the view's state; `code`: its Code chats. */
   let { chat, code } = $props();
@@ -44,6 +45,10 @@
   </button>
   {#if open}
     <WorkspacePicker {code} anchor={chipEl} place="above" current={ws} plain={!!ws} onpick={(w) => code.setWorkspace(w)} onplain={() => code.makePlain()} onclose={close} />
+  {/if}
+  {#if ws}
+    <!-- Where it works: Local, and the branch its folder is on (the Claude app's row under its box). -->
+    <EnvChips conversation={chat.activeId} workspace={ws} />
   {/if}
 {/if}
 <ModeChip {chat} shown={!!ws} />

@@ -89,7 +89,7 @@ const ANTHROPIC_LIST = [
 const CLAUDE_LATEST = ['Claude Opus 5.5', 'Claude Fable 5.2', 'Claude Sonnet 5.5', 'Claude Haiku 5.5'];
 const OPENAI_KEY = 'sk-proj-e2e-fake-0000004321';
 /** As OpenAI's /v1/models lists one: Yap's own nine, nothing new. */
-const OPENAI_LIST = ['gpt-5.6-luna', 'gpt-5-mini', 'gpt-5.6-terra', 'gpt-5.6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-5.5', 'gpt-5.4-mini'].map(
+const OPENAI_LIST = ['gpt-5.6-luna', 'gpt-5-mini', 'gpt-5.6-terra', 'gpt-5.6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.3-astra', 'gpt-6-astra', 'gpt-5.5', 'gpt-5.4-mini'].map(
   (id) => ({ id, object: 'model', created: 1760000000, owned_by: 'openai' })
 );
 const CLAUDE_OLDER = [
@@ -831,7 +831,8 @@ test('ChatGPT: one entry for the plan and an OpenAI key — nothing connected, t
     const search = pop.getByRole('searchbox', { name: 'Search models and providers' });
     await search.fill('chatgpt astra');
     await expect(pane(main).getByRole('group').locator('.gh')).toHaveText(['OpenAI API key']);
-    await expect(pane(main).locator('.mrow.locked .tag.key')).toHaveText('Add key');
+    // (Both Astras: 6.3 and 6.)
+    await expect(pane(main).locator('.mrow.locked .tag.key')).toHaveText(['Add key', 'Add key']);
     await pane(main).locator('.mrow.locked').first().click();
     await expect(tab(main, 'ChatGPT')).toHaveAttribute('aria-selected', 'true');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -848,8 +849,8 @@ test('ChatGPT: one entry for the plan and an OpenAI key — nothing connected, t
     await expect(tab(main, 'ChatGPT').locator('.st')).not.toHaveClass(/off/);
     await expect(head).toContainText('Connected · checked just now');
     await expect(head.locator('.keymask')).toHaveText('sk-…4321');
-    await expect(latest(main).locator('.nm')).toHaveText(['GPT-6 Astra', 'GPT-6 Luna']);
-    await expect(moreButton(main)).toHaveText('More models (7)');
+    await expect(latest(main).locator('.nm')).toHaveText(['GPT-6.3 Astra', 'GPT-6 Luna']);
+    await expect(moreButton(main)).toHaveText('More models (8)');
     await expect(pane(main).getByTestId('gpt-ways')).toHaveCount(0);
     // The other way, under the models.
     await expect(pane(main).getByRole('button', { name: 'Use your ChatGPT plan instead…' })).toBeVisible();
@@ -857,20 +858,20 @@ test('ChatGPT: one entry for the plan and an OpenAI key — nothing connected, t
     await shot(main, '16-picker-chatgpt-key-only');
 
     // Picked: provider "openai" as ever; the chip says the key pays.
-    await latest(main).getByRole('button', { name: /^GPT-6 Astra/ }).click();
+    await latest(main).getByRole('button', { name: /^GPT-6\.3 Astra/ }).click();
     await expect(pop).toBeHidden();
-    await expect(chip(main)).toContainText('GPT-6 Astra');
+    await expect(chip(main)).toContainText('GPT-6.3 Astra');
     await expect(chip(main)).toContainText('· OpenAI API key');
     await expect(main.locator('.modelchip').getByRole('link', { name: 'Manage usage' })).toHaveCount(0);
-    await expectStore(yap, 'config.json', (c) => c.llmScopes.chat.provider === 'openai' && c.llmScopes.chat.model === 'gpt-6-astra');
+    await expectStore(yap, 'config.json', (c) => c.llmScopes.chat.provider === 'openai' && c.llmScopes.chat.model === 'gpt-6.3-astra');
     expect(yap.readJson('config.json').llmScopes.chat.apiKey).toBe(OPENAI_KEY);
 
     // Opened again: on ChatGPT; Recent says which way.
     await chip(main).click();
     await expect(tab(main, 'ChatGPT')).toHaveAttribute('aria-selected', 'true');
-    await expect(latest(main).getByRole('button', { name: /^GPT-6 Astra/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(latest(main).getByRole('button', { name: /^GPT-6\.3 Astra/ })).toHaveAttribute('aria-pressed', 'true');
     await tab(main, 'Recent').click();
-    await expect(pane(main).locator('.mrow').first()).toContainText('GPT-6 Astra');
+    await expect(pane(main).locator('.mrow').first()).toContainText('GPT-6.3 Astra');
     await expect(pane(main).locator('.mrow').first()).toContainText('OpenAI API key · ');
     await main.keyboard.press('Escape');
     await expect(picker(main)).toBeHidden();

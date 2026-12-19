@@ -1754,7 +1754,9 @@ While signed in with the plan, the key store holds `PLAN_KEY` ("chatgpt-plan") f
 | An unsupported field (`error.param`) | Drops it and asks again, up to three times |
 | A plain 429 | Waited out like any provider's |
 
-Usage (from `response.completed`) goes to the AI usage tracker as "chatgpt", with no price: it's the plan.
+Usage (from `response.completed`) goes to the AI usage tracker as "chatgpt", with no price: it's the plan. Its `input_tokens` already holds the cached part, said apart in `input_tokens_details.cached_tokens` (and `output_tokens` the reasoning): read as such since 19 Dec 2026 (`usage::parse`), where it had been read as Anthropic's shape, so the cached part was never seen and an OpenAI key's cost had no cache discount. The totals were right.
+
+**GPT-6.3 Astra** (OpenAI, 11 Dec 2026; checked 19 Dec): 1.05M context, text, images and audio in. In the OpenAI key's list and priced ($8 / $0.40 cached / $40, $16 / $0.80 / $60 past 272K); on the plan it comes with the account's own list. Audio and video input are **refused on the plan's flow** (OpenAI's preview limitations: "Audio/video input, the Files upload API … are not supported by this flow"); on a key, a video goes through the Files API and the `video_read` tool, not as a part of its own — not built yet, so a recording still goes as its frames and what was said.
 
 ### The plan's models are OpenAI's
 

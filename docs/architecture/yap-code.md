@@ -36,7 +36,7 @@ What differs:
 | | A chat on the Chat side | A Code chat |
 |---|---|---|
 | Attached to | nothing | one workspace (`agents.json` `codeChats`) |
-| Under the message box | the model chip | the workspace chip and the Mode chip, then the model chip |
+| Under the message box | the model chip | the workspace chip, Local and its branch, the Mode chip, then the model chip |
 | The look | Chat's | a teal edge on the box, "Code · garden-planner", a slow light while its agent runs |
 | Empty | Chat's greeting | "Work in garden-planner", its path, three prompts (`CodeEmpty.svelte`) |
 | What the model is told | Chat's prompt | Chat's prompt without memory, About you without its note, and one more line: this chat's folder, that a request here is enough to start an agent, and its agent, which a follow-up continues (`code_chat::prompt_line_for`, `agent_line_in`) |
@@ -46,6 +46,19 @@ What differs:
 
 Everything else is the same on both sides: the model and its picker, the web,
 documents, the Voice Assistant, meetings, notes and tasks read on request.
+
+**Local and the branch under the box** (19 Dec 2026, the maintainer, of the
+Claude app's "Yap · Local · merge-278" under its box: "I like the merge and
+the local stuff"; `EnvChips.svelte` in `CodeChips`): beside the workspace chip,
+quiet until hovered, **Local** (Claude works on this PC; a click: its folder,
+and the workspace's Remote Control switch, asked first as the summary's is when
+Settings → Phone's is off; a dot while it's on) and **the branch** its folder
+is on ("Detached" off a branch; a side chat's own worktree says so in its menu;
+Copy branch name, and Open pull request #N when `gh` finds one for the branch).
+Both read the summary's own facts (`code_chat_environment`, `link_remote_status`,
+`code_chat_pull_requests`), read again when a turn of the chat ends (Claude may
+have switched branch) and when the window comes back. A folder that isn't a git
+repository shows Local alone.
 
 **When a chat moves:**
 
