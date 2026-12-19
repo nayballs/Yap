@@ -295,6 +295,11 @@ It didn't finish: {why}")
 /// Who answered a direct turn: the session's model, on the person's plan
 /// (or their key, when agents pay with it).
 fn session_model(agent: &Agent) -> crate::chat::chats::ChatModel {
+    // Yap's own harness: the chat's model on its own provider (19 Dec 2026: the ChatGPT plan first).
+    if agent.engine == crate::agents::harness::ENGINE {
+        let base_url = crate::ai::ai_model::standard_base_url(&agent.provider).unwrap_or_default();
+        return crate::ai::ai_model::describe(&agent.provider, &agent.model, base_url, "").chat_model();
+    }
     let (provider, base_url) = if agent.pay == "key" { ("anthropic", "https://api.anthropic.com") } else { (crate::ai::claude_plan::PROVIDER, crate::ai::claude_plan::BASE_URL) };
     crate::ai::ai_model::describe(provider, &agent.model, base_url, "").chat_model()
 }

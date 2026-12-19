@@ -305,6 +305,7 @@ pub async fn code_chat_compact(conversation: u64, instructions: Option<String>) 
 pub fn compact_ready(conversation: u64) -> Result<Agent, String> {
     let folder = super::code_chat::folder_of(Some(conversation)).ok_or("That isn't a Code chat any more.")?;
     let agent = crate::chat::tools::agents::chats_agent_in(Some(conversation), &folder).filter(|a| a.started_ts > 0 && !a.session.is_empty()).ok_or("There's nothing to compact yet: Claude hasn't answered here since it last started afresh.")?;
+    super::harness::not_yet(&agent, "/compact")?;
     if matches!(agent.status, Status::Queued | Status::Running | Status::Asking) || super::runner::active(&agent.id) {
         return Err("Claude is working: compact once this turn is done.".into());
     }

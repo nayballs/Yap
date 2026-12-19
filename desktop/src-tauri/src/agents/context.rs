@@ -527,7 +527,8 @@ fn run(program: &Program, agent: &Agent) -> Result<Breakdown, String> {
 /// Claude Code, or an answer that couldn't be read. Never an error.
 #[tauri::command]
 pub async fn code_chat_context(conversation: u64) -> Option<Breakdown> {
-    let agent = tauri::async_runtime::spawn_blocking(move || chats_session(conversation)).await.ok().flatten()?;
+    // (Claude Code's own breakdown: none for a chat on Yap's own harness.)
+    let agent = tauri::async_runtime::spawn_blocking(move || chats_session(conversation)).await.ok().flatten().filter(|a| a.engine.is_empty())?;
     if busy(&agent) {
         return kept(conversation, None);
     }

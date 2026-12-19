@@ -89,6 +89,7 @@ pub mod diff;
 pub mod editors;
 pub mod direct;
 pub mod files;
+pub mod harness;
 pub mod linked;
 pub mod mention;
 pub mod menu;

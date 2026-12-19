@@ -93,6 +93,8 @@
     agents: 0,
     // …and Code chats at work on the person's own words (agents/direct.rs): "Claude is working".
     chats: 0,
+    // …and who works each ("Claude", "ChatGPT": agents/harness.rs `who`): "ChatGPT is working".
+    who: [],
     // A phone connected with Remote Control on (its name, link/code.rs): a
     // small phone mark beside "1 agent working".
     phone: null,
@@ -335,7 +337,7 @@
   // and Chat says what's at work itself).
   const agentsLine = $derived(
     bar.enabled && bar.shown && bar.agents + bar.chats > 0 && (mode === 'idle' || mode === 'meeting') && !readingCard && !pointerText && !bar.overYap
-      ? workingLine(bar.agents, bar.chats)
+      ? workingLine(bar.agents, bar.chats, bar.who)
       : ''
   );
   const meetingNotes = () => act('meeting');

@@ -224,6 +224,18 @@ pub struct Agent {
     /// (`carry_on::MOST`); a turn that ends with no limit starts it again.
     #[serde(skip_serializing_if = "is_zero")]
     pub carry_ons: u32,
+    /// **What works its turns** (19 Dec 2026): "" the person's Claude Code, as
+    /// ever; "yap" Yap's own harness (`harness.rs`: a Code chat on another
+    /// model, ChatGPT on the plan first), its `session` then a transcript of
+    /// Yap's own (`agents/<id>/session.json`). A new field: an older Yap drops
+    /// it on its save, and the chat's next message starts a new session.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub engine: String,
+    /// The harness's provider ("chatgpt": the person's ChatGPT plan), its
+    /// calls' and the Yap bar's ("ChatGPT is working": `harness::who`).
+    /// Empty for Claude Code.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub provider: String,
     /// What else went wrong, in plain words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1061,6 +1073,13 @@ pub fn live_counts() -> (usize, usize) {
         let chats = live.iter().filter(|j| j.works_directly()).count();
         (live.len() - chats, chats)
     })
+}
+
+/// **Who works each Code chat at work on the person's own words**, newest
+/// first: "Claude", or the model of Yap's own harness ("ChatGPT":
+/// `harness::who`) — the Yap bar's "ChatGPT is working".
+pub fn live_workers() -> Vec<String> {
+    with_store(|s| newest_live(&s.agents).into_iter().filter(|j| j.works_directly()).map(|j| super::harness::who(j).to_string()).collect())
 }
 
 /// The agents not over yet, newest first. Pure.
