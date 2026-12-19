@@ -85,6 +85,12 @@ const fn row(provider: &'static str, model: &'static str, from: &'static str, up
     Row { provider, model, from, upto, price: Price { input, output, cached: None } }
 }
 
+/// An OpenAI row with its cached input's own price (`read`); OpenAI charges
+/// nothing to write its cache.
+const fn openai_cached(model: &'static str, upto: u64, input: f64, output: f64, read: f64) -> Row {
+    Row { provider: "openai", model, from: "", upto, price: Price { input, output, cached: Some(CachedPrice { read, write_5m: input, write_1h: input }) } }
+}
+
 /// A Claude row: its cache reads at `read`, its writes at Anthropic's 1.25×
 /// (5 minutes) and 2× (an hour) the input price.
 const fn claude(model: &'static str, upto: u64, input: f64, output: f64, read: f64) -> Row {
@@ -115,6 +121,9 @@ const TABLE: &[Row] = &[
     claude("claude-haiku-5-5", 0, 0.50, 2.50, 0.05),
     claude("claude-haiku-4-5", 0, 1.0, 5.0, 0.10),
     // OpenAI (standard tier; prompts up to 272K tokens).
+    // GPT-6.3 Astra (11 Dec 2026, its model page): $8 / $0.40 cached / $40; a prompt over 272K costs $16 / $0.80 / $60.
+    openai_cached("gpt-6.3-astra", 272_000, 8.0, 40.0, 0.40),
+    openai_cached("gpt-6.3-astra", 0, 16.0, 60.0, 0.80),
     row("openai", "gpt-6-astra", "", 272_000, 10.0, 50.0),
     row("openai", "gpt-6.1-sol", "", 272_000, 2.0, 10.0),
     row("openai", "gpt-6-luna", "", 272_000, 0.10, 0.50),

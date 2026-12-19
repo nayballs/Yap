@@ -38,8 +38,8 @@ test('Anthropic: the newest Opus, Fable, Sonnet and Haiku; the older ones under 
 
 test('OpenAI: its flagship and small tiers; Gemini: its flagship and Flash; Groq: its biggest and smallest GPT-OSS', () => {
   expect(split('openai')).toEqual({
-    latest: ['GPT-6 Astra', 'GPT-6 Luna'],
-    older: ['GPT-6.1 Sol', 'GPT-5.6 Luna', 'GPT-5.6 Terra', 'GPT-5.6 Sol', 'GPT-5.5', 'GPT-5.4 Mini', 'GPT-5 Mini'],
+    latest: ['GPT-6.3 Astra', 'GPT-6 Luna'],
+    older: ['GPT-6.1 Sol', 'GPT-6 Astra', 'GPT-5.6 Luna', 'GPT-5.6 Terra', 'GPT-5.6 Sol', 'GPT-5.5', 'GPT-5.4 Mini', 'GPT-5 Mini'],
   });
   expect(split('gemini').latest).toEqual(['Gemini 4 Argon', 'Gemini 3.8 Flash']);
   // Newest first by the id's version (Google's list has no dates); Gemma last.

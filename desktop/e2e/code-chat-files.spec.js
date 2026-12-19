@@ -966,6 +966,24 @@ test('▶ Run on a one-line shell block: asked first under Auto, run in the work
 
 test('the summary: the workspace, its branch and worktree, context, connectors, the files it changed, background tasks', async ({ yap, main, shot }) => {
   await rounded(yap, main);
+  // Under the box, the Claude app's row: Local (its menu: this PC, Remote Control) and the branch (its worktree; Copy).
+  const local = main.getByTestId('chat-local-chip');
+  await expect(local).toHaveText('Local');
+  const branchChip = main.getByTestId('chat-branch-chip');
+  await expect(branchChip).toHaveText('claude/round-inches');
+  await expect(branchChip).toHaveAttribute('data-worktree', 'true');
+  const chipMenu = main.locator('[data-context-menu]');
+  await branchChip.click();
+  await expect(chipMenu).toContainText("a worktree of this chat's own");
+  await expect(chipMenu.getByRole('menuitem', { name: 'Copy branch name' })).toBeVisible();
+  await shot(main, '05b-the-branch-chip');
+  await main.keyboard.press('Escape');
+  await expect(chipMenu).toHaveCount(0);
+  await local.click();
+  await expect(chipMenu).toContainText('Claude Code works on this PC');
+  await expect(chipMenu.getByRole('menuitemcheckbox', { name: 'Remote Control' })).toHaveAttribute('aria-checked', 'false');
+  await shot(main, '05c-the-local-chip');
+  await main.keyboard.press('Escape');
   // The title bar's button (a Code chat's only) opens it, and closes it again.
   const button = main.getByTestId('chat-summary-button');
   await expect(button).toBeVisible();
