@@ -1521,10 +1521,15 @@ The maintainer, after a Codex engine for ChatGPT was reverted (#281, #282:
 each message became a chat in their Codex app): "I'm hoping we can turn Yap
 Code Chat into an agent harness … make Yap Code work the same way but I can
 select a model, speak into it like I can now and I get a voice back." The
-design is the private repo's `docs/yap-code-agent-harness.md`, in phases;
-**phase 1 is built**: a Code chat on the person's **ChatGPT plan** works
-directly through Yap's own tool loop, **read only**. Never another vendor's
-CLI; the Claude plan stays on the person's own Claude Code.
+design is the private repo's `docs/yap-code-agent-harness.md`, in phases:
+**phase 1** (#283) a Code chat on the person's **ChatGPT plan** works
+directly through Yap's own tool loop, reading; **phase 2** (19 Dec 2026)
+it edits files too. No commands yet. Never another vendor's CLI; the Claude
+plan stays on the person's own Claude Code. (Why not hand ChatGPT to the
+Codex CLI: every open-source harness read in its source — Codex itself,
+OpenCode, Cline, Goose, OpenHands, Gemini CLI, Aider, mini-swe-agent —
+runs its own tools; wrapping another agent's CLI is always their side
+option, without permission prompts. The private design doc, §11b.)
 
 - **When** (`agents/harness.rs` `takes`): "Yap's own harness for other models
   (preview)" on (Settings → Yap Code, `agentsHarness`, off by default), Chat
@@ -1581,21 +1586,65 @@ CLI; the Claude plan stays on the person's own Claude Code.
   working"): `bar::Status.who` (`store::live_workers`, `harness::who`), and
   `core/working.js` `workingLine` says "ChatGPT is working", "Claude and
   ChatGPT are working", "ChatGPT and 1 agent working".
-- **Not yet** (`harness::not_yet`, said when asked): Rewind, Fork from here
-  and `/compact` (Claude Code's own); the Context breakdown shows none.
-  Edits, commands, Yap's other tools, helpers, compaction and other models
-  are the design's later phases.
+- **Edits** (phase 2; `harness.rs` `edit`, `harness/{patch,write,snap}.rs`):
+  - **The tools by model** (`tools::Edits`): GPT models get `apply_patch`
+    (one string in Codex's patch format — Add / Update / Move / Delete File,
+    `@@` lines, ` `/`-`/`+` lines — as OpenAI trains them, and as Codex,
+    OpenCode and Cline give GPT) and `write_file`; other models would get
+    `edit_file` (old → new, found once) and `write_file`. Plan mode and a
+    read-only turn get none (the instructions say so).
+  - **Worked out whole, then written** (`write::plan_*`, `commit`): a
+    patch's every part is found first (exactly, then ignoring spaces at line
+    ends, then at both ends, then typographic quotes and dashes as plain:
+    `patch::apply`); one that isn't found is an error naming its line, and
+    nothing anywhere changes. Each file keeps its shape (`patch::Text`: CRLF,
+    a BOM, its last newline); not UTF-8, refused.
+  - **Only the workspace** (`write::resolve_write`): never above it, never in
+    `.git`, no link out of it; a new file's folders made.
+  - **The stale-edit guard** (the session's `seen`, each file's SHA-256 as
+    the model last read or wrote it): `write_file` over a file needs it read
+    and unchanged since; a patch is checked by its own lines and says when
+    the file had changed since it was read.
+  - **Asked in a Manual turn**: the same card a Claude Code chat's edit asks
+    on (`claude_live::RunHandle::ask`, a run registered at the turn's first
+    edit; `approve::describe`'s "Edit file: notes.md" with the patch below),
+    the turn `asking` meanwhile, Stop ending the card. A no goes back to the
+    model in the card's words. Accept edits, Auto and Bypass write at once.
+  - **Shown as Claude Code's are**: each file a step ("Editing notes.md",
+    "Writing src/water.js") with its diff (`diff::of_change`, from the text
+    before and after), in the turn's files (`created` for new ones), so the
+    turn ends with "Edited N files" and View changes.
+  - **Rewind puts them back** (`rewind.rs` `rewind_harness`): before a file's
+    first change in a turn its bytes (or that it wasn't there) go in
+    `agents/<id>/snapshots/<turn>/` (`snap::keep`); a Rewind to a message
+    restores its turn's and the later ones' files, newest turn first
+    (`snap::restore`), and cuts the session where that turn began
+    (`session::cut_before`, from `turns` in `session.json`). A turn ends
+    with `end_uuid` "yap-<n>", so the message's Rewind is offered.
+  - **A Plan turn** done with nothing changed ends as a plan waiting for the
+    go-ahead (`plan`), as a Claude Code chat's does.
+- **Not yet** (`harness::not_yet`, said when asked): Fork from here and
+  `/compact`; the Context breakdown shows none. Commands, Yap's other
+  tools, helpers, compaction and other models are the design's later
+  phases.
 
 **Tests**: `harness/tools.rs`' (paging and numbering, paths kept inside,
 globs, grep's lines and context, build output left out, the plan, the cut),
 `harness/session.rs`' (a picture's words kept, never its bytes; a long
 session's newest turns; the instructions with the project's notes),
-`harness.rs`' (when it takes a chat; who the bar names);
-`code-chat-harness.spec.js` on the fake ChatGPT (no Claude Code installed):
-the model's reads in Yap's namespace, the steps, its words and thinking, the
-answer, the reasoning sent back, "ChatGPT is working" on the bar; the next
-message carrying the session on and a file outside refused; Stop; the
-preview off.
+`harness.rs`' (when it takes a chat; who the bar names), `patch.rs`' (the
+format read, parts found strictly then loosely, a file's shape kept,
+`edit_file`), `write.rs`' (paths kept in the workspace and out of `.git`; a
+patch worked out whole and written; the stale-edit guard), `snap.rs`' (files
+back as the earliest turn found them), `session.rs`' (a Rewind's cut),
+`diff.rs`' (`of_change`); `code-chat-harness.spec.js` on the fake ChatGPT
+(no Claude Code installed): the model's reads in Yap's namespace, the
+steps, its words and thinking, the answer, the reasoning sent back,
+"ChatGPT is working" on the bar; the next message carrying the session on
+and a file outside refused; a patch across three files (steps, diffs,
+"Edited 3 files", View changes, CRLF kept); Rewind putting them back and
+cutting the session; Manual mode's card (no, then yes); Plan mode with no
+edit tools; Stop; the preview off.
 
 ## /agents: the Agent panel (2026-11-18)
 

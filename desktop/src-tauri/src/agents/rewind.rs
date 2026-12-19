@@ -304,13 +304,16 @@ pub fn rewind_for_edit(conversation: u64, index: usize, files: bool) -> Result<c
 /// [`rewind`]; `keep_shots`: the message's own screenshots stay. What it did, and the message.
 fn rewind_as(conversation: u64, index: usize, files: bool, keep_shots: bool) -> Result<(Rewound, crate::chat::chats::ChatMessage), String> {
     let (agent, turn) = turn_at(conversation, index)?;
-    super::harness::not_yet(&agent, "Rewind")?;
     // (Above a /clear: Claude started afresh after it, and that session isn't the chat's any more.)
     if super::menu::cleared(conversation, &agent.id) {
         return Err("Rewind isn't available above a /clear: Claude started afresh after it. Fork from here still works.".into());
     }
     if agent.status.live() || runner::queue_state(conversation) != "idle" {
         return Err("Claude is working: rewind once it's done, or stop it first.".into());
+    }
+    // Yap's own harness: its own session cut, its files back from its own snapshots.
+    if agent.engine == super::harness::ENGINE {
+        return rewind_harness(conversation, index, files, keep_shots, &agent, &turn);
     }
     let at = point_before(&agent.turn_list, turn.n).ok_or("Yap can't rewind to here: the turn before it is from before Yap kept where each turn ends. Rewind works from the messages sent since.")?;
     // Before its first turn: a new session — or, in a chat forked from another, the original's at the fork.
@@ -352,6 +355,54 @@ fn rewind_as(conversation: u64, index: usize, files: bool, keep_shots: bool) -> 
     };
     store::saved().map_err(|e| e.to_string())?;
     tracing::info!(id = %agent.id, conversation, turn = turn.n, turns = out.turns, files, files_back = out.files_back, problems = out.problems.len(), fresh = branch.at.is_none(), seeded = branch.seed.is_some(), "Code chat: rewound");
+    runner::told_changed(&agent, "rewound");
+    Ok((out, message))
+}
+
+/// **A Rewind in a chat on Yap's own harness** (19 Dec 2026, phase 2): the
+/// files its turns from `turn` on changed put back from its snapshots
+/// (`harness/snap.rs`; `files`), its session cut where `turn` began
+/// (`harness/session.rs`), the chat's messages from `index` on gone, those
+/// turns marked rewound. Its next message goes on from there.
+fn rewind_harness(conversation: u64, index: usize, files: bool, keep_shots: bool, agent: &Agent, turn: &TurnNote) -> Result<(Rewound, crate::chat::chats::ChatMessage), String> {
+    crate::chat::chats::get(conversation).and_then(|c| c.messages.get(index).filter(|m| m.role == "user" && m.kind.is_empty()).cloned()).ok_or("That message isn't there any more.")?;
+    let gone = rewound_from(&agent.turn_list, turn.n);
+    let mut out = Rewound { turns: gone.len(), ..Default::default() };
+    if files {
+        let lost = gone.iter().filter(|n| agent.turn_list.iter().any(|t| t.n == **n && !t.files.is_empty()) && !super::harness::snap::kept(&agent.id, **n)).count();
+        let (back, problems) = super::harness::snap::restore(&agent.id, &gone);
+        out.files_back = back > 0 || problems.is_empty();
+        out.problems = problems;
+        if lost > 0 {
+            out.problems.push("Files changed more than 7 days ago stay as they are.".into());
+        }
+    }
+    if !super::harness::session::cut_before(&agent.id, turn.n) {
+        // (Where it began isn't known: its next message starts afresh.)
+        tracing::info!(id = %agent.id, turn = turn.n, "Code chat: its harness session had no record of that turn; the next message starts afresh");
+        if let Some(p) = super::harness::session::path(&agent.id) {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+    let message = crate::chat::chats::rewind(conversation, index, keep_shots)?;
+    out.text = message.text.clone();
+    let Some(agent) = store::update(&agent.id, |j| {
+        for t in j.turn_list.iter_mut() {
+            if gone.contains(&t.n) {
+                t.rewound = true;
+            }
+        }
+        j.plan = false;
+        j.plan_allowed = false;
+        j.asks = false;
+        if j.report_message_id.as_deref().and_then(|m| index_of(m, conversation)).is_some_and(|i| i >= index) {
+            j.report_message_id = None;
+        }
+    }) else {
+        return Err("The chat's agent isn't there any more.".into());
+    };
+    store::saved().map_err(|e| e.to_string())?;
+    tracing::info!(id = %agent.id, conversation, turn = turn.n, turns = out.turns, files, files_back = out.files_back, problems = out.problems.len(), "Code chat: rewound (Yap's own harness)");
     runner::told_changed(&agent, "rewound");
     Ok((out, message))
 }

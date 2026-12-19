@@ -1042,7 +1042,9 @@
   words, whole": kept when the log goes), `session.json` (an agent on Yap's
   own harness: its conversation with its model, the model's encrypted
   reasoning with it, never a picture's bytes; 19 Dec 2026, yap-code.md
-  "Yap's own harness for other models": swept with the log). No `backup/` since 16 Nov 2026
+  "Yap's own harness for other models": swept with the log), `snapshots/<turn>/`
+  (the files a harness turn changed, as they were before it, for Rewind;
+  `index.json` + copies). No `backup/` since 16 Nov 2026
   (an older Yap's is deleted at start): files go back through Claude Code's
   own checkpoints (yap-code.md "Rewind's files"). An agent's log and pictures go 7 days after it ended (its record
   stays, `swept`); an agent still live when Yap starts is marked interrupted.

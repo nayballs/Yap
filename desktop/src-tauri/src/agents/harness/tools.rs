@@ -11,6 +11,10 @@
 //! - `grep` — the lines matching a regular expression, `path:line:text`.
 //! - `update_plan` — the turn's to-do list (Codex's own shape: one step in
 //!   progress).
+//! - **Edits** (phase 2, [`Edits`]): `apply_patch` (the format GPT models
+//!   are trained on) or `edit_file` (find and replace, for other models),
+//!   and `write_file` — run by `harness.rs` through `write.rs`, never here:
+//!   they ask in a Manual turn and show diffs.
 //!
 //! **Only the workspace**: every path goes through `files::resolve` (a
 //! file) or [`resolve_dir`] (a folder) — canonicalized, inside the chat's
@@ -36,8 +40,102 @@ const GREP_FILE_MAX: u64 = 1_000_000;
 /// `list_dir`'s entries at most.
 const DIR_MOST: usize = 400;
 
-/// **The tools' definitions** (OpenAI function tools).
-pub fn definitions() -> Value {
+/// Which edit tools a turn has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edits {
+    /// None (Plan mode, a read-only turn).
+    None,
+    /// `apply_patch` and `write_file` (GPT models).
+    Patch,
+    /// `edit_file` and `write_file` (other models).
+    Replace,
+}
+
+impl Edits {
+    /// The edit tools for a model on `provider`.
+    pub fn for_provider(provider: &str) -> Edits {
+        match provider {
+            crate::ai::chatgpt::PROVIDER | "openai" => Edits::Patch,
+            _ => Edits::Replace,
+        }
+    }
+}
+
+/// The edit tools' names.
+pub const EDIT_TOOLS: &[&str] = &["apply_patch", "edit_file", "write_file"];
+
+/// **The tools' definitions** (OpenAI function tools): the reads, and the
+/// edit tools `edits` gives.
+pub fn definitions(edits: Edits) -> Value {
+    let mut all = reads();
+    if let Value::Array(list) = &mut all {
+        match edits {
+            Edits::None => {}
+            Edits::Patch => list.push(apply_patch_tool()),
+            Edits::Replace => list.push(edit_file_tool()),
+        }
+        if edits != Edits::None {
+            list.push(write_file_tool());
+        }
+    }
+    all
+}
+
+fn apply_patch_tool() -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": "apply_patch",
+            "description": "Change files in the workspace with a patch: add, update, move or delete files, all at once (if any part doesn't apply, nothing changes). Read a file before you change it, and make each part from its lines exactly as they are. The format:\n*** Begin Patch\n*** Add File: path/new.txt\n+every line of the new file, each starting with +\n*** Update File: path/file.py\n*** Move to: path/renamed.py   (only to move it)\n@@ def some_function():   (optional: a line to find first, when the lines around a change aren't unique)\n a line kept, starting with a space\n-a line taken out\n+a line put in\n*** Delete File: path/old.txt\n*** End Patch\nGive about 3 lines kept above and below each change. Paths are relative to the workspace.",
+            "parameters": {
+                "type": "object",
+                "properties": { "input": { "type": "string", "description": "The whole patch, from *** Begin Patch to *** End Patch." } },
+                "required": ["input"],
+                "additionalProperties": false
+            }
+        }
+    })
+}
+
+fn edit_file_tool() -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": "edit_file",
+            "description": "Change a file in the workspace: replace old with new. old must be the file's text exactly (read it first), and there once, unless replace_all.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string" },
+                    "old": { "type": "string" },
+                    "new": { "type": "string" },
+                    "replace_all": { "type": "boolean" }
+                },
+                "required": ["path", "old", "new"],
+                "additionalProperties": false
+            }
+        }
+    })
+}
+
+fn write_file_tool() -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": "write_file",
+            "description": "Write a whole file in the workspace: a new file, or all of one you've read (its line endings are kept). For a change to part of a file, patch it instead.",
+            "parameters": {
+                "type": "object",
+                "properties": { "path": { "type": "string" }, "content": { "type": "string" } },
+                "required": ["path", "content"],
+                "additionalProperties": false
+            }
+        }
+    })
+}
+
+/// The read tools.
+fn reads() -> Value {
     json!([
         {
             "type": "function",
@@ -145,6 +243,9 @@ pub struct Out {
     pub todos: Option<Vec<crate::agents::steps::Todo>>,
     /// It failed (a missing file, a bad pattern).
     pub failed: bool,
+    /// A file read whole or in part: its name and SHA-256, for the stale-edit
+    /// guard (`write.rs`).
+    pub seen: Option<(String, String)>,
 }
 
 fn failed(text: impl Into<String>) -> Out {
@@ -229,7 +330,7 @@ fn read_file(root: &Path, args: &Value) -> Out {
     } else {
         String::new()
     };
-    ok(format!("{numbered}{more}"))
+    Out { text: format!("{numbered}{more}"), seen: Some((file.rel.clone(), super::write::hash(&bytes))), ..Default::default() }
 }
 
 /// `text`'s lines `offset`.. (from 1), at most `limit`, each numbered and cut

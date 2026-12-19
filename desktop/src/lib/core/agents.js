@@ -1286,7 +1286,8 @@ export function messageTurn(agents, conversation, messageId) {
       : before && !before.endUuid
         ? "Can't rewind past a message from before this version of Yap"
         : '';
-    const fork = isLive(t.status) ? 'Unavailable while Claude is on this message' : !t.endUuid ? "Can't fork from a message from before this version of Yap" : '';
+    // (Yap's own harness, agents/harness.rs: Rewind puts its files back from its own snapshots; Fork isn't built yet.)
+    const fork = a.engine === 'yap' ? "Fork isn't in Yap's own harness yet" : isLive(t.status) ? 'Unavailable while Claude is on this message' : !t.endUuid ? "Can't fork from a message from before this version of Yap" : '';
     return { agent: a, turn: t, files, rewind, fork };
   }
   return null;

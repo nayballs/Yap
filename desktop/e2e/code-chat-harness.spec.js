@@ -12,6 +12,10 @@
 //   to ChatGPT or whatever model is working").
 // - The next message carries its session on (the earlier turn, its
 //   reasoning); a path outside the workspace is refused.
+// - Phase 2, edits: a patch across three files (each a step with its diff,
+//   "Edited 3 files", View changes, each file's line endings kept); Rewind
+//   puts them back and cuts the session; Manual mode asks on a card (no
+//   leaves the file, yes writes it); Plan mode has no edit tools.
 // - Stop ends a call at once.
 // - The preview off: a Code chat on ChatGPT is Chat's model's, as before.
 import fs from 'node:fs';
@@ -24,6 +28,9 @@ import { workingLine, workerName } from '../src/lib/core/working.js';
 
 const HERE = path.join(RUNS, 'code-chat-harness-spec');
 const GARDEN = path.join(HERE, 'folders', 'garden-beds');
+const NOTES0 = '# Beds\nNorth bed: carrots\nSouth bed: beans\n';
+const PLAN0 = 'Week 1: dig\r\nWeek 2: sow\r\n';
+const read = (rel) => fs.readFileSync(path.join(GARDEN, rel), 'utf8');
 const CHAT = { enabled: true, provider: 'chatgpt', baseUrl: 'https://api.openai.com/v1', model: 'gpt-6.1-sol', apiKey: '', apiKeys: {}, prompt: '', disableThinking: false };
 
 const test = base.extend({
@@ -39,9 +46,10 @@ const test = base.extend({
     async ({ gpt }, use) => {
       fs.rmSync(HERE, { recursive: true, force: true });
       fs.mkdirSync(path.join(GARDEN, 'src'), { recursive: true });
-      fs.writeFileSync(path.join(GARDEN, 'notes.md'), '# Beds\nNorth bed: carrots\nSouth bed: beans\n');
+      fs.writeFileSync(path.join(GARDEN, 'notes.md'), NOTES0);
       fs.writeFileSync(path.join(GARDEN, 'src', 'beds.js'), 'export const beds = 3;\nexport function water(bed) {\n  return bed.dry;\n}\n');
       fs.writeFileSync(path.join(GARDEN, 'AGENTS.md'), 'Beds are listed in notes.md.\n');
+      fs.writeFileSync(path.join(GARDEN, 'plan.txt'), PLAN0);
       fs.writeFileSync(path.join(HERE, 'folders', 'outside.txt'), 'not for the model\n');
       await use({
         name: 'code-chat-harness',
@@ -165,9 +173,10 @@ test('a Code chat on the ChatGPT plan works through Yap\'s own harness: it reads
   const first = gpt.responses[asked];
   const names = first.tools[0].tools.map((t) => t.name);
   expect(first.tools[0]).toMatchObject({ type: 'namespace', name: 'yap' });
-  expect(names).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan']);
+  // (Auto mode: the reads, and the edit tools GPT models are trained on.)
+  expect(names).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan', 'apply_patch', 'write_file']);
   expect(first.instructions).toContain('Beds are listed in notes.md.');
-  expect(first.instructions).toContain("can't change files or run commands yet");
+  expect(first.instructions).toContain("can't run commands yet");
   const second = gpt.responses[asked + 1];
   expect(outputs(second)[0].output).toContain('     2\tNorth bed: carrots');
   expect(second.input.some((i) => i.type === 'reasoning' && i.encrypted_content === 'gAAAA-r1' && !('id' in i))).toBe(true);
@@ -226,6 +235,162 @@ test('the next message carries its session on, and a file outside the workspace 
   const back = outputs(gpt.responses[asked + 1]).at(-1).output;
   expect(back).toBe("That file isn't in this chat's workspace.");
   expect(JSON.stringify(gpt.responses.slice(asked))).not.toContain('not for the model');
+  gpt.unscript();
+});
+
+test('a patch changes the workspace\'s files: a step and a diff each, "Edited 3 files", View changes, each file\'s line endings kept', async ({ yap, main, gpt, shot }) => {
+  test.setTimeout(120_000);
+  const { id } = await backToChat(yap, main);
+  const patch = [
+    '*** Begin Patch',
+    '*** Update File: notes.md',
+    ' # Beds',
+    '-North bed: carrots',
+    '+North bed: carrots and leeks',
+    ' South bed: beans',
+    '*** Update File: plan.txt',
+    '-Week 2: sow',
+    '+Week 2: sow the leeks',
+    '*** Add File: src/water.js',
+    '+export const days = 2;',
+    '*** End Patch',
+  ].join('\n');
+  gpt.script(
+    (b, asked) => /leeks/i.test(asked) && outputs(b).length === 0,
+    () => [message('Adding the leeks.'), call('p1', 'apply_patch', { input: patch })],
+  );
+  gpt.script(
+    (b, asked) => /leeks/i.test(asked) && outputs(b).length === 1,
+    () => [message('Done: leeks in the north bed, sown in week 2, watered every 2 days.')],
+  );
+  const asked = gpt.responses.length;
+  await send(main, 'Plant leeks in the north bed.');
+  await expect(thread(main)).toContainText('Done: leeks in the north bed', { timeout: 30_000 });
+  await ended(yap, id);
+  // On disk, each file in its own shape (plan.txt's CRLF kept; a new file LF).
+  expect(read('notes.md')).toBe('# Beds\nNorth bed: carrots and leeks\nSouth bed: beans\n');
+  expect(read('plan.txt')).toBe('Week 1: dig\r\nWeek 2: sow the leeks\r\n');
+  expect(read('src/water.js')).toBe('export const days = 2;\n');
+  expect(outputs(gpt.responses[asked + 1])[0].output).toBe('Done: updated notes.md, updated plan.txt, created src/water.js.');
+  // Each file a step of its own, with its diff.
+  const log = (await yap.invoke('agent_get', { id })).log;
+  expect(log.filter((e) => e.file).map((e) => e.step)).toEqual(['Editing notes.md', 'Editing plan.txt', 'Writing src/water.js']);
+  expect(log.filter((e) => e.diff).map((e) => [e.diff.file, e.diff.kind, e.diff.added, e.diff.removed])).toEqual([
+    ['notes.md', 'edit', 1, 1],
+    ['plan.txt', 'edit', 1, 1],
+    ['src/water.js', 'new', 1, 0],
+  ]);
+  // The thread: "Edited 3 files", and View changes beside the chat.
+  const changes = thread(main).getByTestId('chat-turn-changes').last();
+  await expect(changes.locator('.chead')).toHaveText('Edited 3 files');
+  await shot(main, '04-harness-edited-3-files');
+  await changes.getByTestId('chat-turn-changes-view').click();
+  const tab = main.getByTestId('chat-changes');
+  await expect(tab.getByTestId('chat-changes-file')).toHaveCount(3);
+  await expect(tab.getByTestId('chat-changes-diff').first()).toContainText('North bed: carrots and leeks');
+  await shot(main, '05-harness-view-changes');
+  gpt.unscript();
+});
+
+test('Rewind to before the message puts the files back and cuts the session there', async ({ yap, main, gpt, shot }) => {
+  test.setTimeout(90_000);
+  const agent = await backToChat(yap, main);
+  const turn = agent.turnList.find((t) => t.request?.includes('Plant leeks'));
+  // The message's Rewind, asked first, offering to put back the 3 files ChatGPT changed.
+  const bubble = thread(main).locator('.cbubble.user', { hasText: 'Plant leeks' });
+  await bubble.hover();
+  await bubble.locator('xpath=following-sibling::*[1][@data-testid="chat-message-actions"]').getByTestId('chat-rewind').click();
+  const ask = main.getByRole('alertdialog', { name: 'Rewind to before this message?' });
+  await expect(ask).toContainText("ChatGPT won't see them again");
+  await expect(ask.getByTestId('chat-rewind-files')).toContainText('Also put back the 3 files ChatGPT changed since');
+  await expect(ask.getByTestId('chat-rewind-files').getByRole('checkbox')).toBeChecked();
+  await shot(main, '06-harness-rewind-asked');
+  await ask.getByRole('button', { name: 'Rewind', exact: true }).click();
+  await expect(ask).toHaveCount(0);
+  // The thread is back to before it, its words in the box; the files as they were; the session cut there.
+  await expect(thread(main)).not.toContainText('Done: leeks in the north bed');
+  await expect(box(main)).toHaveValue('Plant leeks in the north bed.');
+  expect(read('notes.md')).toBe(NOTES0);
+  expect(read('plan.txt')).toBe(PLAN0);
+  expect(fs.existsSync(path.join(GARDEN, 'src', 'water.js'))).toBe(false);
+  const rewound = (await agents(yap)).find((a) => a.id === agent.id);
+  expect(rewound.turnList.find((t) => t.n === turn.n).rewound).toBe(true);
+  const kept = JSON.parse(fs.readFileSync(path.join(yap.dataDir, 'agents', agent.id, 'session.json'), 'utf8'));
+  expect(JSON.stringify(kept.messages)).not.toContain('Plant leeks');
+  expect(kept.turns.map((t) => t.n)).not.toContain(turn.n);
+  // The next message goes on from before it: the earlier turns, never the rewound one.
+  gpt.script(
+    (b, asked) => /which bed/i.test(asked),
+    () => [message('The south bed has the beans.')],
+  );
+  const asked = gpt.responses.length;
+  await box(main).fill('');
+  await send(main, 'Which bed has the beans?');
+  await expect(thread(main)).toContainText('The south bed has the beans.', { timeout: 30_000 });
+  const sent = JSON.stringify(gpt.responses[asked].input);
+  expect(sent).toContain('What is in the beds?');
+  expect(sent).not.toContain('Plant leeks');
+  await ended(yap, agent.id);
+  gpt.unscript();
+});
+
+test('Manual mode asks on a card before an edit: no leaves the file as it is, yes writes it', async ({ yap, main, gpt, shot }) => {
+  test.setTimeout(120_000);
+  const { id, conversation } = await backToChat(yap, main);
+  await yap.invoke('agent_mode_set', { conversation, mode: 'manual' });
+  const patch = '*** Begin Patch\n*** Update File: notes.md\n-North bed: carrots\n+North bed: carrots and onions\n*** End Patch';
+  gpt.script(
+    (b, asked) => /onions/i.test(asked) && outputs(b).length < 2,
+    () => [call(`m${Date.now()}`, 'apply_patch', { input: patch })],
+  );
+  gpt.script(
+    (b, asked) => /onions/i.test(asked) && outputs(b).length === 2,
+    () => [message('Onions are in the north bed now.')],
+  );
+  const asked = gpt.responses.length;
+  await send(main, 'Add onions to the north bed.');
+  const card = async () => {
+    let found = null;
+    await expect.poll(async () => (found = (await yap.invoke('claude_approve_pending')).find((p) => p.run === id)) ?? null, { timeout: 30_000 }).not.toBeNull();
+    return found;
+  };
+  // The card says what it would change; the turn waits for the person.
+  const first = await card();
+  expect(first.summary).toBe('Edit file: notes.md');
+  expect(first.detail).toContain('+North bed: carrots and onions');
+  expect((await agents(yap)).find((a) => a.id === id).status).toBe('asking');
+  await shot(main, '07-harness-manual-asks');
+  // No: the model hears it, the file stays as it is.
+  await yap.invoke('claude_approve_answer', { id: first.id, allow: false });
+  const second = await card();
+  expect(read('notes.md')).toBe(NOTES0);
+  expect(outputs(gpt.responses[asked + 1])[0].output).toContain('The user said no');
+  // Yes: written.
+  await yap.invoke('claude_approve_answer', { id: second.id, allow: true });
+  await expect(thread(main)).toContainText('Onions are in the north bed now.', { timeout: 30_000 });
+  await ended(yap, id);
+  expect(read('notes.md')).toBe('# Beds\nNorth bed: carrots and onions\nSouth bed: beans\n');
+  await yap.invoke('agent_mode_set', { conversation, mode: 'auto' });
+  gpt.unscript();
+});
+
+test('Plan mode has no edit tools: it finishes with a plan waiting for the go-ahead', async ({ yap, main, gpt }) => {
+  test.setTimeout(90_000);
+  const { id, conversation } = await backToChat(yap, main);
+  await yap.invoke('agent_mode_set', { conversation, mode: 'plan' });
+  gpt.script(
+    (b, asked) => /fence/i.test(asked),
+    () => [message('Plan: 1. Add a fence line to notes.md. 2. Mark the gate.')],
+  );
+  const asked = gpt.responses.length;
+  await send(main, 'Plan a fence round the beds.');
+  await expect(thread(main)).toContainText('Plan: 1. Add a fence line', { timeout: 30_000 });
+  const agent = await ended(yap, id);
+  expect(agent.plan).toBe(true);
+  const body = gpt.responses[asked];
+  expect(body.tools[0].tools.map((t) => t.name)).toEqual(['read_file', 'list_dir', 'glob', 'grep', 'update_plan']);
+  expect(body.instructions).toContain('This is Plan mode');
+  await yap.invoke('agent_mode_set', { conversation, mode: 'auto' });
   gpt.unscript();
 });
 

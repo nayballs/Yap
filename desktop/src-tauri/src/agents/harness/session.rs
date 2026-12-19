@@ -17,9 +17,13 @@
 //!   (Compaction is a later phase.)
 //! - **Its instructions** ([`instructions`]): Yap's, then the workspace's own
 //!   `AGENTS.md` and `CLAUDE.md`, as the person wrote them for their tools.
+//! - **Where each turn starts** (`turns`, phase 2): a Rewind to a message
+//!   cuts the session there ([`cut_before`]); and what the model has seen of
+//!   each file (`seen`, the stale-edit guard: `write.rs`).
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 /// The file, in the agent's own folder.
@@ -43,30 +47,67 @@ pub fn path(id: &str) -> Option<PathBuf> {
     crate::agents::store::dir(id).map(|d| d.join(FILE))
 }
 
-/// **The session's messages so far** (none: a new session).
-pub fn load(id: &str) -> Vec<Value> {
-    let Some(p) = path(id) else { return Vec::new() };
-    let Ok(text) = std::fs::read_to_string(&p) else { return Vec::new() };
-    match serde_json::from_str::<Value>(&text) {
-        Ok(Value::Object(o)) => o.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(),
-        _ => {
-            tracing::info!(id, "Harness: its session file couldn't be read; a new session");
-            Vec::new()
-        }
+/// Where turn `n`'s messages start (its first, the person's).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnAt {
+    pub n: u32,
+    pub at: usize,
+}
+
+/// **A session as its file keeps it.**
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Saved {
+    #[serde(default)]
+    pub messages: Vec<Value>,
+    #[serde(default)]
+    pub turns: Vec<TurnAt>,
+    /// Each file as the model last read or wrote it (`write::Seen`).
+    #[serde(default)]
+    pub seen: super::write::Seen,
+}
+
+impl Saved {
+    /// Turn `n` starts now: where its messages begin (a turn of that number from before goes).
+    pub fn begin(&mut self, n: u32) {
+        self.turns.retain(|t| t.n < n);
+        self.turns.push(TurnAt { n, at: self.messages.len() });
     }
 }
 
-/// **Save the session's messages** (pictures left out: [`saved`]).
-pub fn save(id: &str, messages: &[Value]) {
+/// **The session so far** (empty: a new session).
+pub fn load(id: &str) -> Saved {
+    let Some(p) = path(id) else { return Saved::default() };
+    let Ok(text) = std::fs::read_to_string(&p) else { return Saved::default() };
+    serde_json::from_str::<Saved>(&text).unwrap_or_else(|_| {
+        tracing::info!(id, "Harness: its session file couldn't be read; a new session");
+        Saved::default()
+    })
+}
+
+/// **Save the session** (pictures left out: [`saved`]).
+pub fn save(id: &str, s: &Saved) {
     let Some(p) = path(id) else { return };
     if let Some(dir) = p.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let kept: Vec<Value> = messages.iter().map(saved).collect();
-    if let Err(e) = SAVER.write_json(&p, &json!({ "version": 1, "messages": kept }), false) {
+    let kept = Saved { messages: s.messages.iter().map(saved).collect(), turns: s.turns.clone(), seen: s.seen.clone() };
+    if let Err(e) = SAVER.write_json(&p, &kept, false) {
         tracing::info!(id, "Harness: its session couldn't be saved ({})", e.reason.words());
         SAVER.nothing_to_save();
     }
+}
+
+/// **The session cut before turn `n`** (a Rewind to its message): its
+/// messages and the later turns' gone, what the model saw forgotten (the
+/// files are put back). False when Yap doesn't know where it starts.
+pub fn cut_before(id: &str, n: u32) -> bool {
+    let mut s = load(id);
+    let Some(at) = s.turns.iter().find(|t| t.n == n).map(|t| t.at) else { return false };
+    s.messages.truncate(at);
+    s.turns.retain(|t| t.n < n);
+    s.seen.clear();
+    save(id, &s);
+    true
 }
 
 /// Is there a session to carry on (its file there)?
@@ -137,10 +178,21 @@ pub fn fit(messages: &[Value], window: u64) -> &[Value] {
     &messages[from..]
 }
 
+/// What a turn may do, as its instructions say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum May {
+    /// Read and change files.
+    Edit,
+    /// Plan mode: read, then a plan to approve.
+    Plan,
+    /// A read-only turn ("have a look").
+    Read,
+}
+
 /// **The harness's instructions** for a Code chat in `folder` on `model`:
 /// what it is and how it works (Yap's words), then the workspace's own
 /// notes for its tools. Blocking (reads the notes).
-pub fn instructions(folder: &Path, model: &str, read_only: bool) -> String {
+pub fn instructions(folder: &Path, model: &str, may: May) -> String {
     let place = folder.display();
     let mut out = format!(
         "You are the coding agent in a Code chat in Yap, a desktop app on the user's Windows PC: their own model ({model}) working in their project folder, {place}. \
@@ -151,8 +203,10 @@ How to work:\n\
 - For a task of several steps, keep a short plan with update_plan as you go.\n\
 - Between steps, say in a sentence what you're doing when it helps the user follow; finish with your answer, plainly.\n"
     );
-    if read_only {
-        out.push_str("- This is a preview of Yap's own harness: you can read, list and search the project's files and keep a plan, but you can't change files or run commands yet. If the task needs a change, say exactly what you'd change (the file and the edit) and that this preview can't make it yet.\n");
+    match may {
+        May::Edit => out.push_str("- Change files with your edit tools, keeping to the project's own style. Make focused changes: only what the task needs.\n- This preview of Yap's own harness can't run commands yet: when a command is needed (tests, a build, an install), say which one, and the user can run it.\n"),
+        May::Plan => out.push_str("- This is Plan mode: don't change any files. Look at what's needed, then finish with a plan for the user to approve: the steps, and the files each one changes. They'll say when to go ahead.\n"),
+        May::Read => out.push_str("- This turn is read only: don't change any files. Finish with a short summary of what you found.\n"),
     }
     for name in ["AGENTS.md", "CLAUDE.md"] {
         let Ok(text) = std::fs::read_to_string(folder.join(name)) else { continue };
@@ -184,6 +238,35 @@ mod tests {
     }
 
     #[test]
+    fn a_rewind_cuts_the_session_where_its_turn_began() {
+        let id = format!("sesstest{}", std::process::id());
+        let mut s = Saved::default();
+        s.begin(1);
+        s.messages.push(json!({ "role": "user", "content": "one" }));
+        s.messages.push(json!({ "role": "assistant", "content": "1" }));
+        s.begin(2);
+        s.messages.push(json!({ "role": "user", "content": "two" }));
+        s.seen.insert("a.md".into(), "h".into());
+        save(&id, &s);
+        assert!(exists(&id));
+        assert!(cut_before(&id, 2));
+        let back = load(&id);
+        assert_eq!(back.messages.len(), 2);
+        assert_eq!(back.turns, vec![TurnAt { n: 1, at: 0 }]);
+        assert!(back.seen.is_empty());
+        // A turn it never kept: not cut.
+        assert!(!cut_before(&id, 5));
+        // A turn begun again (after a Rewind) replaces the old record of it.
+        let mut again = load(&id);
+        again.begin(2);
+        again.begin(2);
+        assert_eq!(again.turns.len(), 2);
+        if let Some(d) = crate::agents::store::dir(&id) {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    #[test]
     fn a_long_session_sends_its_newest_turns() {
         let long = "x".repeat(4_000);
         let msgs: Vec<Value> = (0..6).flat_map(|i| [json!({ "role": "user", "content": format!("turn {i} {long}") }), json!({ "role": "assistant", "content": long.clone() })]).collect();
@@ -204,12 +287,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("AGENTS.md"), "Run the tests with npm test.\n").unwrap();
-        let text = instructions(&dir, "gpt-6.3-astra", true);
+        let text = instructions(&dir, "gpt-6.3-astra", May::Edit);
         assert!(text.contains("their own model (gpt-6.3-astra)"));
         assert!(text.contains("<AGENTS.md>\nRun the tests with npm test.\n</AGENTS.md>"));
         assert!(!text.contains("CLAUDE.md>"));
-        assert!(text.contains("can't change files or run commands yet"));
-        assert!(!instructions(&dir, "m", false).contains("can't change files"));
+        assert!(text.contains("can't run commands yet"));
+        assert!(instructions(&dir, "m", May::Plan).contains("This is Plan mode: don't change any files"));
+        assert!(instructions(&dir, "m", May::Read).contains("read only"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
