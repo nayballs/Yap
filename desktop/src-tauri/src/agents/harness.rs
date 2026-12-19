@@ -34,6 +34,12 @@
 //!   shown_beside`), kept for the answer. After outside content (a page,
 //!   the screen, another chat's words) a command asks in every Mode but
 //!   Bypass. Computer use stays Claude's.
+//! - **Phase 4b, helpers** (`harness/helpers.rs`): `spawn_helper` hands part
+//!   of the work to another loop of the same model with a fresh context,
+//!   read only (reads and commands that look), its report the call's result;
+//!   the helpers a step asks for work at once; shown as Claude Code's
+//!   helpers are (the crew: its steps `under` its call, "back" with its
+//!   report).
 //! - **Phase 3 commands** ([`command`]): `exec_command` and its background
 //!   sessions (`harness/exec.rs`), each line sorted and decided by the Mode
 //!   (`harness/rules.rs`: runs, asks on the card, or refused), shown as
@@ -54,6 +60,7 @@
 //! The log has ids, counts and outcomes, never the words.
 
 pub mod exec;
+pub mod helpers;
 pub mod patch;
 pub mod rules;
 pub mod session;
@@ -149,14 +156,15 @@ enum Called {
 
 /// **One model call**, its words streamed to the page as they come; Stop
 /// ends it at once.
-async fn call(id: &str, n: u32, req: &crate::ai::llm::ChatRequest) -> Called {
+/// (`say`: its words stream to the chat as the turn's answer is written — never a helper's.)
+async fn call(id: &str, n: u32, req: &crate::ai::llm::ChatRequest, say: bool) -> Called {
     let id_owned = id.to_string();
     let mut written = String::new();
     let mut last_sent = Instant::now() - SAYING_EVERY;
     let mut on = move |d: crate::ai::llm::Delta<'_>| match d {
         crate::ai::llm::Delta::Content(t) => {
             written.push_str(t);
-            if last_sent.elapsed() >= SAYING_EVERY {
+            if say && last_sent.elapsed() >= SAYING_EVERY {
                 last_sent = Instant::now();
                 runner::emit_saying(&id_owned, n, &written);
             }
@@ -291,6 +299,10 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
     };
     let window = crate::chat::budget::context_window(&cfg, &agent.provider, &agent.model, &base_url).await.0;
     let mut defs = tools::definitions(edits);
+    // Helpers (phase 4b), read only: in every turn.
+    if let Value::Array(list) = &mut defs {
+        list.push(helpers::definition());
+    }
     // **Yap's own tools** (phase 4): the run a Claude Code chat's own session has, by the same spec — its tools,
     // its cards, its browser turn.
     let run = match claude_live::register_run(run_spec(&cfg, &agent, &folder, mode, phone.is_some())) {
@@ -333,7 +345,7 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
         let mut sent = vec![json!({ "role": "system", "content": instructions })];
         sent.extend(session::fit(&saved.messages, window).iter().cloned());
         let req = crate::ai::llm::ChatRequest::chat(&base_url, &api_key, &agent.model, &agent.provider, 0.2, Value::Array(sent), Some(&defs), None);
-        let answer = match call(id, n, &req).await {
+        let answer = match call(id, n, &req, true).await {
             Called::Answer(m) => m,
             Called::Stopped => break End { status: Status::Stopped, text: said.join("\n\n"), error: None },
             Called::Failed(why) => {
@@ -375,6 +387,27 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
         }
         let mut stuck = false;
         let mut step_pictures: Vec<(String, Vec<crate::ai::claude_code::session::Image>)> = Vec::new();
+        // **The helpers this step asks for work at once** (read only: nothing they do can clash), before its other
+        // calls; each one's report is its call's result.
+        let asked_helpers: Vec<(String, Value)> = calls
+            .iter()
+            .filter(|c| c["function"]["name"] == helpers::NAME)
+            .filter_map(|c| Some((c["id"].as_str().unwrap_or("").to_string(), serde_json::from_str::<Value>(c["function"]["arguments"].as_str().unwrap_or("{}")).ok().filter(Value::is_object)?)))
+            .collect();
+        let mut helped: std::collections::HashMap<String, tools::Out> = std::collections::HashMap::new();
+        if !asked_helpers.is_empty() {
+            let hctx = helpers::Ctx { agent: &agent, n, folder: &folder, base_url: &base_url, api_key: &api_key, window };
+            let s = |a: &Value, k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+            let outs = futures_util::future::join_all(asked_helpers.iter().map(|(cid, a)| {
+                let (desc, brief) = (s(a, "description"), s(a, "brief"));
+                let hctx = &hctx;
+                async move { helpers::run(hctx, cid, &desc, &brief).await }
+            }))
+            .await;
+            for ((cid, _), out) in asked_helpers.iter().zip(outs) {
+                helped.insert(cid.clone(), out);
+            }
+        }
         for c in &calls {
             let call_id = c["id"].as_str().unwrap_or("").to_string();
             let name = c["function"]["name"].as_str().unwrap_or("").to_string();
@@ -386,6 +419,8 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
                 stuck = true;
             }
             let result = match serde_json::from_str::<Value>(&raw) {
+                // A helper: it worked above, with the step's others; its report.
+                Ok(args) if args.is_object() && name == helpers::NAME => helped.remove(&call_id).unwrap_or_else(|| refused("That helper didn't run.")),
                 // An edit: worked out, asked (a Manual turn), written, shown.
                 Ok(args) if args.is_object() && tools::EDIT_TOOLS.contains(&name.as_str()) => edit(&mut editing, &mut saved.seen, &name, &args, &call_id).await,
                 // A command: decided by the Mode, run (or asked, or refused), shown with its output.
@@ -527,7 +562,7 @@ fn run_spec(cfg: &crate::config::YapConfig, agent: &Agent, folder: &Path, mode: 
 
 /// A name the harness's own tools have (one of Yap's of that name is left out).
 fn tool_taken(name: &str) -> bool {
-    tools::COMMAND_TOOLS.contains(&name) || tools::EDIT_TOOLS.contains(&name) || ["read_file", "list_dir", "glob", "grep", "update_plan"].contains(&name)
+    tools::COMMAND_TOOLS.contains(&name) || tools::EDIT_TOOLS.contains(&name) || ["read_file", "list_dir", "glob", "grep", "update_plan", helpers::NAME].contains(&name)
 }
 
 /// An MCP tool (`{name, description, inputSchema}`) as a function tool.
