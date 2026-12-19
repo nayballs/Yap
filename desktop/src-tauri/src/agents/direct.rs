@@ -65,6 +65,13 @@ use crate::integrations::claude_live::Origin;
 /// chat's next message, and are said there). Yap's own words, no model's.
 pub const SENT_SHOWN: &str = "Sent to this chat's Claude Code. Its reply comes here.";
 
+/// **Chat's model works a Code chat directly** (`provider`): on the person's
+/// Claude plan through their Claude Code; on their ChatGPT plan, since 19 Dec
+/// 2026, through their Codex when it's on this PC (`codex_run.rs`). Quick.
+pub fn works_directly_on(provider: &str) -> bool {
+    provider == crate::ai::claude_plan::PROVIDER || (provider == crate::ai::chatgpt::PROVIDER && super::codex_run::usable())
+}
+
 /// What a turn is, as far as going directly is concerned.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Message {
@@ -142,7 +149,10 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
     let text = stand_in.as_deref().unwrap_or(text);
     let cfg = crate::config::load();
     let effort = effort.map(str::to_string).filter(|e| Effort::parse(e).is_some());
-    let prev = tools::chats_agent_in(Some(conversation), folder).filter(|j| tools::cant_resume(j).is_none());
+    // **Its engine** (19 Dec 2026): a GPT model's turns go to the person's Codex, any other's to their Claude Code.
+    // The chat's agent carries on only on the same engine: switched to the other, a new session (the old one stays).
+    let engine = super::codex_run::engine_of_model(model);
+    let prev = tools::chats_agent_in(Some(conversation), folder).filter(|j| tools::cant_resume(j).is_none() && j.engine == engine);
     if let Some(prev) = prev {
         // A plain go-ahead to a plan waiting carries it out, as it always did.
         let go = crate::agents::consent::go_ahead(text) || (prev.plan && crate::apps::is_affirmative(text));
@@ -177,8 +187,8 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
     let model = if model.trim().is_empty() { cfg.agents_model.clone() } else { model.to_string() };
     let effort = effort.and_then(|e| Effort::parse(&e)).or_else(|| Effort::parse(&cfg.agents_effort)).unwrap_or(Effort::Medium);
     let now = store::now_secs();
-    // A chat forked from another (Fork from here): its first turn is Claude Code's own fork of that session.
-    let fork = store::take_fork(conversation);
+    // A chat forked from another (Fork from here): its first turn is Claude Code's own fork of that session (Codex: none).
+    let fork = if engine.is_empty() { store::take_fork(conversation) } else { None };
     let agent = Agent {
         id: store::new_id(),
         conversation: Some(conversation),
@@ -200,6 +210,7 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
             None => store::Branch { at: Some(f.at.clone()), ..Default::default() },
         }),
         forked: fork,
+        engine: engine.to_string(),
         status: Status::Queued,
         created_ts: now,
         updated_ts: now,

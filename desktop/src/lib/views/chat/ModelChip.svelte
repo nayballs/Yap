@@ -176,6 +176,8 @@
     </button>
     {#if model?.provider === 'chatgpt'}
       <a class="usage" href={USAGE_URL} onclick={createExternalLinkHandler(USAGE_URL)}>Manage usage</a>
+      <!-- The plan's limits as the person's Codex reports them (none without Codex: no ring). -->
+      <PlanUsageRing {conversationId} usageUrl={USAGE_URL} plan="chatgpt" />
     {:else if model?.provider === 'claude-plan'}
       <PlanUsageRing {conversationId} usageUrl={CLAUDE_USAGE_URL} />
     {/if}

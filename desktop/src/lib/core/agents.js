@@ -71,6 +71,8 @@ export const money = (usd) => dollars((Number(usd) || 0) * 1_000_000);
  * what it cost ("API key · $0.0042"). Nothing yet: the way alone.
  */
 export function costLine(agent) {
+  // (Codex works on the person's ChatGPT plan, its cost never said: agents/codex_run.rs, 19 Dec 2026.)
+  if (agent?.engine === 'codex') return 'Your ChatGPT plan';
   const cost = Number(agent?.cost) || 0;
   const way = agent?.pay === 'key' ? 'API key' : 'Your Claude plan';
   if (!(cost > 0)) return way;
@@ -689,7 +691,7 @@ export function stepRow(s, live = false) {
 
 /** Yap's and Claude Code's own plumbing among a stretch's steps: no row of its own once it's past (the next-step
  * box and a chapter, chat/cards.rs, show as themselves: the box, the divider). */
-const PLUMBING = /^(Starting Claude Code|Thinking|Picking up your request|Picking up where it left off|Finding a tool|Using yap · approve|Wrapping up|Marking a chapter)$/;
+const PLUMBING = /^(Starting Claude Code|Starting Codex|Thinking|Picking up your request|Picking up where it left off|Finding a tool|Using yap · approve|Wrapping up|Marking a chapter)$/;
 
 /**
  * **The rows of a stretch opened**: `[{ step, i, now, times }]` — its

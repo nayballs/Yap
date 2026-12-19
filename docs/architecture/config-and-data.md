@@ -391,7 +391,7 @@
   at the Claude plan's limit is told to carry on once it resets — the agent's
   `carryOnAt` and `carryOns` in agents.json, the message a `kind: "carryOn"`
   one in chats.json; on. A new field: an older Yap drops it on its save, on
-  again) +
+  again; since 2026-12-19 the ChatGPT plan's limit too, a Codex turn's) +
   agents_open_files (`agentsOpenFiles`, "Open file links in", Settings → Yap
   Code → Files in Code chats, 2026-11-16, `agents/editors.rs`: where a Code
   chat's file link opens on a click — "yap", Yap's file view, the default;
@@ -995,7 +995,9 @@
   isn't taken (`agents::moved`, [yap-code.md](./yap-code.md#names)).
   `%APPDATA%/yap/agents.json` — every agent Chat started (its conversation and the
   message that asked, typed or by voice, the folder's name and path, the
-  brief, model, effort, mode, how it pays, Claude Code's session id, status
+  brief, model, effort, mode, how it pays, its `engine` ("" Claude Code,
+  "codex" the person's Codex since 2026-12-19, its `session` then a Codex
+  thread's id), Claude Code's session id, status
   and times, the files it changed, the commands it ran, what it wasn't
   allowed to do, its final words, its cost so far — Claude Code's estimate —,
   a problem, whether it was a plan or asks something, reported and swept

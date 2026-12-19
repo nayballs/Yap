@@ -82,6 +82,7 @@ pub mod away;
 pub mod carry_on;
 pub mod changes;
 pub mod code_chat;
+pub mod codex_run;
 pub mod commands;
 pub mod consent;
 pub mod context;
@@ -187,7 +188,8 @@ pub fn renamed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Erro
 /// **Agents are offered**: switched on (Settings → Yap Code), and Claude Code is
 /// on this PC (found, not run: cheap enough for every prompt).
 pub fn offered(cfg: &crate::config::YapConfig) -> bool {
-    cfg.agents_enabled && crate::ai::claude_code::cli::find().is_some()
+    // (Claude Code, or since 19 Dec 2026 the person's Codex: a Code chat on ChatGPT works through it, `codex_run.rs`.)
+    cfg.agents_enabled && (crate::ai::claude_code::cli::find().is_some() || crate::ai::codex::cli::find().is_some())
 }
 
 /// At start (lib.rs setup): the app's handle; agents the last Yap left

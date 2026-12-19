@@ -112,6 +112,7 @@ One line per module: what it is, and at most the one or two facts to know before
 - `ai/llm.rs` (+ `llm/anthropic.rs`, `llm/responses.rs`) — the OpenAI-compatible client, immutable base prompts; Anthropic's and the ChatGPT plan's APIs.
 - `ai/chatgpt.rs` — Sign in with ChatGPT (tokens in Credential Manager).
 - `ai/claude_code.rs` (+ `claude_code/`) — the person's Claude Code as a child process; `yap.exe fake-claude` is the tests' stand-in.
+- `ai/codex.rs` (+ `codex/`) — the person's Codex (`codex app-server`, JSON-RPC) on their ChatGPT sign-in; the plan's limits; `yap.exe fake-codex` the stand-in.
 - `ai/claude_plan.rs` (+ `claude_plan/`) — your Claude plan in every scope; signed out → Sign in again, watched until back; a question asked out loud from another app gets a lean session.
 - `ai/cleanup_styles.rs` / `cleanup_strength.rs` / `cleanup_format.rs` / `cleanup_context.rs` — cleanup's tone per kind of app (an answer that lost the dictation is thrown out), strength, lists, the text before the cursor.
 - `ai/writing_samples.rs` — your own writing for rewrites, never cleanup.
@@ -216,6 +217,7 @@ One line per module: what it is, and at most the one or two facts to know before
 - `agents/rewind.rs` — Rewind and Fork from here through Claude Code's own fork and checkpoints; not while Claude works.
 - `agents/slash.rs` / `away.rs` — `/clear` and `/compact`; a long chat compacted while the person is away.
 - `agents/carry_on.rs` — a Code chat stopped at the plan's limit carried on once it resets (`carry_on_at`, kept over a restart); anything sent first clears it.
+- `agents/codex_run.rs` — a Code chat on ChatGPT: its turns through Codex (`engine`), the Mode as its sandbox, its asks as Yap's cards, Yap's endpoint its MCP server.
 - `agents/servers.rs` — dev servers from `.claude/launch.json`, never outliving Yap.
 - `agents/files.rs` / `editors.rs` / `mention.rs` — paths as links (workspace files only, after `canonicalize`); where links open; `@` mentions.
 - `agents/usage.rs` / `context.rs` / `words.rs` — a turn's tokens and cost; Context broken down (never written into the session); a turn's words kept whole.

@@ -11,6 +11,31 @@ export function limitLabel(l) {
   return [l?.title, l?.scope].filter(Boolean).join(' · ');
 }
 
+/**
+ * **The ChatGPT plan's limits as Codex reports them** (`codex_plan_limits`,
+ * ai/codex/limits.rs: `{ plan, windows: [{ title, usedPercent, windowMins,
+ * resetsAt }], reached }`) in PlanUsageRows' shape (`{ limits }`), a window's
+ * severity by how much of it is used (90 % critical, 75 % a warning). `null`
+ * with none. Pure.
+ */
+export function fromCodexLimits(l) {
+  const windows = Array.isArray(l?.windows) ? l.windows : [];
+  if (!windows.length) return null;
+  const severity = (p) => (p >= 90 ? 'critical' : p >= 75 ? 'warning' : 'normal');
+  return {
+    limits: windows.map((w) => ({
+      kind: 'window',
+      title: w.title || 'Limit',
+      scope: null,
+      percent: Number(w.usedPercent) || 0,
+      resetsAt: w.resetsAt > 0 ? w.resetsAt : null,
+      severity: l.reached && Number(w.usedPercent) >= 100 ? 'critical' : severity(Number(w.usedPercent) || 0),
+      active: true,
+    })),
+    extra: null,
+  };
+}
+
 /** A percent as shown: whole, never below 0. */
 export function pct(p) {
   return Math.max(0, Math.round(Number(p) || 0));
