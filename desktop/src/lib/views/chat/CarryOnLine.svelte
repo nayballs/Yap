@@ -6,8 +6,9 @@
   import { invoke } from '@tauri-apps/api/core';
   import { carryOnWhen } from '../../core/agents.js';
 
-  /** `at`: when it carries on (unix seconds); `conversation`: the chat. */
-  let { at, conversation } = $props();
+  /** `at`: when it carries on (unix seconds); `conversation`: the chat; `who`: whose plan ("Claude", or the model of
+   * Yap's own harness — "ChatGPT", whose limit says no reset time, so it tries again every 30 minutes). */
+  let { at, conversation, who = 'Claude' } = $props();
 
   let now = $state(Date.now() / 1000);
   $effect(() => {
@@ -31,7 +32,11 @@
   <svg class="cicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v5h-5" /><path d="M12 8v4l2.5 1.5" />
   </svg>
-  <span class="ctext">Carries on by itself {when}, when your Claude plan's limit resets.</span>
+  {#if who === 'Claude'}
+    <span class="ctext">Carries on by itself {when}, when your Claude plan's limit resets.</span>
+  {:else}
+    <span class="ctext">Tries again by itself {when}, in case your {who} plan's limit has reset.</span>
+  {/if}
   <button type="button" class="cbtn" onclick={cancel} disabled={busy} data-testid="chat-carry-on-cancel" title="Leave it stopped: you'll carry it on yourself">Don't carry on</button>
 </div>
 

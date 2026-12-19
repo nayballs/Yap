@@ -216,7 +216,7 @@ One line per module: what it is, and at most the one or two facts to know before
 - `agents/rewind.rs` — Rewind and Fork from here through Claude Code's own fork and checkpoints; not while Claude works.
 - `agents/slash.rs` / `away.rs` — `/clear` and `/compact`; a long chat compacted while the person is away.
 - `agents/carry_on.rs` — a Code chat stopped at the plan's limit carried on once it resets (`carry_on_at`, kept over a restart); anything sent first clears it.
-- `agents/harness.rs` (+ `harness/`) — Yap's own harness (preview): a Code chat on the ChatGPT plan worked by Yap's own tool loop; reads, edits (snapshots for Rewind), commands by the Mode's rules, Yap's own tools in-process, read-only helpers; never another vendor's CLI.
+- `agents/harness.rs` (+ `harness/`) — Yap's own harness (preview): a Code chat on the ChatGPT plan worked by Yap's own tool loop; reads, edits (snapshots for Rewind), commands by the Mode's rules, Yap's own tools in-process, read-only helpers, compaction; never another vendor's CLI.
 - `agents/servers.rs` — dev servers from `.claude/launch.json`, never outliving Yap.
 - `agents/files.rs` / `editors.rs` / `mention.rs` — paths as links (workspace files only, after `canonicalize`); where links open; `@` mentions.
 - `agents/usage.rs` / `context.rs` / `words.rs` — a turn's tokens and cost; Context broken down (never written into the session); a turn's words kept whole.

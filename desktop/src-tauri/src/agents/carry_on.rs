@@ -84,6 +84,43 @@ pub fn due(at: i64, now: i64) -> Due {
     }
 }
 
+/// **Yap's own harness** (a ChatGPT plan, `harness.rs`): its limit says no reset time, so it's tried again every
+/// [`RETRY_SECS`], [`RETRIES`] times at most (8 hours; the maintainer's pick, 19 Dec 2026).
+pub const RETRY_SECS: i64 = 30 * 60;
+pub const RETRIES: u32 = 16;
+
+/// The most carry-ons in a row for agent `agent`.
+fn most_for(agent: &Agent) -> u32 {
+    if agent.engine == super::harness::ENGINE {
+        RETRIES
+    } else {
+        MOST
+    }
+}
+
+/// What Yap tells agent `agent`'s model when it carries it on ([`MESSAGE`], its own plan named). Pure.
+pub fn message_for(agent: &Agent) -> String {
+    MESSAGE.replacen("Your Claude plan's", &format!("Your {} plan's", super::harness::who(agent)), 1)
+}
+
+/// **A harness chat's try that found the limit still there** (`harness::limit_gone`): another in [`RETRY_SECS`],
+/// unless that was its last; nothing in the chat either way.
+fn retry_later(agent: &Agent, now: i64) {
+    let tries = agent.carry_ons + 1;
+    if tries >= most_for(agent) {
+        tracing::info!(id = %agent.id, tries, "Code chat: its plan's limit still there after every try; not tried again");
+        store::touch(&agent.id, |j| j.carry_ons = tries);
+        return;
+    }
+    if let Some(a) = store::update(&agent.id, |j| {
+        j.carry_ons = tries;
+        j.carry_on_at = Some(now + RETRY_SECS);
+    }) {
+        tracing::info!(id = %agent.id, tries, "Code chat: its plan's limit is still there; tried again later");
+        super::runner::told_changed(&a, "carryOn");
+    }
+}
+
 fn now() -> i64 {
     i64::try_from(store::now_secs()).unwrap_or(i64::MAX)
 }
@@ -102,7 +139,7 @@ pub fn on_limit(id: &str, resets_at: i64) {
         return;
     }
     let Some(agent) = store::get(id).filter(|a| a.conversation.is_some()) else { return };
-    if agent.carry_ons >= MOST {
+    if agent.carry_ons >= most_for(&agent) {
         tracing::info!(id, times = agent.carry_ons, "Code chat: at the plan's limit again after carrying on; not carried on again");
         return;
     }
@@ -159,11 +196,12 @@ fn carry_on(agent: &Agent) -> Result<(), String> {
         return Err("the chat isn't working directly in Claude Code now".into());
     }
     let folder = super::code_chat::folder_of(Some(conversation)).ok_or("the chat has no workspace now")?;
-    let index = crate::chat::chats::append_whole(conversation, crate::chat::chats::ChatMessage { role: "user".into(), text: MESSAGE.into(), kind: "carryOn".into(), ..Default::default() })?;
+    let message = message_for(agent);
+    let index = crate::chat::chats::append_whole(conversation, crate::chat::chats::ChatMessage { role: "user".into(), text: message.clone(), kind: "carryOn".into(), ..Default::default() })?;
     let _ = crate::chat::chats::saved();
     store::touch(&agent.id, |j| j.carry_ons += 1);
     let effort = Some(agent.effort.as_str()).filter(|e| !e.is_empty());
-    let sent = super::direct::send(conversation, &folder, MESSAGE, &[], format!("chat:{conversation}:{index}"), false, None, &agent.model, effort, None);
+    let sent = super::direct::send(conversation, &folder, &message, &[], format!("chat:{conversation}:{index}"), false, None, &agent.model, effort, None);
     if let Some(app) = super::runner::app() {
         use tauri::Emitter;
         let _ = app.emit(super::linked::CHANGED, serde_json::json!({ "conversation": conversation, "chat": null }));
@@ -188,6 +226,12 @@ pub fn pass(now: i64, only: Option<u64>) -> Vec<u64> {
         store::update(&agent.id, |j| j.carry_on_at = None);
         if due == Due::Stale || !on() {
             tracing::info!(id = %agent.id, late_secs = now - at, stale = due == Due::Stale, "Code chat: not carried on after the plan's limit");
+            continue;
+        }
+        // A harness chat (no reset time known): a tiny call first; still over the limit, it's tried again later and
+        // nothing reaches the chat.
+        if agent.engine == super::harness::ENGINE && !super::harness::limit_gone(&agent) {
+            retry_later(&agent, now);
             continue;
         }
         match carry_on(&agent) {

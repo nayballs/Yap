@@ -143,7 +143,8 @@ test("stopped at the plan's limit, it says when it carries on; at the reset Yap 
   expect(agent.carryOnAt).toBe(resetsAt + 60);
   await expect(line(main)).toBeVisible();
   await expect(line(main)).toHaveAttribute('data-at', String(resetsAt + 60));
-  await expect(line(main)).toContainText(/Carries on by itself at .+, when your Claude plan's limit resets\./);
+  // (Run late in the evening the reset falls after midnight: "tomorrow at 0:59", agents.js `carryOnWhen`.)
+  await expect(line(main)).toContainText(/Carries on by itself (tomorrow )?at .+, when your Claude plan's limit resets\./);
   await expect(line(main).getByRole('button', { name: "Don't carry on" })).toBeVisible();
   await shot(main, '01-carries-on-at-the-reset-light');
   await theme(yap, main, 'dark');
