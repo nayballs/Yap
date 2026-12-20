@@ -617,6 +617,18 @@ pub fn speak(text: &str, message_id: Option<String>) -> Result<(), String> {
     say(utterances(text), message_id, voicing(&cfg), cfg.tts_rate, cfg.output_device)
 }
 
+/// [`speak`] in Yap's own voice `voice` when Kokoro is the one speaking
+/// (Models together: a voice for each model, `agents/together.rs`); a cloud
+/// voice, or Windows', speaks as [`speak`] does.
+pub fn speak_in(text: &str, message_id: Option<String>, voice: Option<&str>) -> Result<(), String> {
+    let cfg = crate::config::load();
+    let mut voicing = voicing(&cfg);
+    if let Some(voice) = voice.filter(|v| voicing.cloud.is_none() && voicing.engine.id() == kokoro::ID && kokoro::VOICES.contains(v)) {
+        voicing.voice = voice.to_string();
+    }
+    say(utterances(text), message_id, voicing, cfg.tts_rate, cfg.output_device)
+}
+
 /// **Start saying a streamed answer** (the Voice Assistant, `assistant.rs`):
 /// the voice Settings picked, as [`speak`] uses it, with no sentences yet —
 /// they come through the returned [`Feed`] as the answer is written.

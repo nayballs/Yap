@@ -311,6 +311,10 @@ fn rewind_as(conversation: u64, index: usize, files: bool, keep_shots: bool) -> 
     if agent.status.live() || runner::queue_state(conversation) != "idle" {
         return Err("Claude is working: rewind once it's done, or stop it first.".into());
     }
+    // (Models together: two sessions, each with its own way back — not in yet.)
+    if super::together::mixed(conversation) {
+        return Err(super::together::NO_REWIND.into());
+    }
     // Yap's own harness: its own session cut, its files back from its own snapshots.
     if agent.engine == super::harness::ENGINE {
         return rewind_harness(conversation, index, files, keep_shots, &agent, &turn);

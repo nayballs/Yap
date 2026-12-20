@@ -69,7 +69,7 @@ mod text;
 
 pub use playback::{set_volume, Opened, Opener, Playback};
 pub use speaker::{
-    init, meeting_quiet, pause, position, prepare_for_reading, read, ready_sentences, resume, speak, speak_streamed,
+    init, meeting_quiet, pause, position, prepare_for_reading, read, ready_sentences, resume, speak, speak_in, speak_streamed,
     speak_streamed_to, speaking_id, stop, stop_for_dictation, Feed, Track, TtsState,
 };
 pub use text::{brief, lead, sentences, speakable_blocks, utterances};

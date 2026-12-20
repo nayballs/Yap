@@ -1236,7 +1236,8 @@ pub(crate) fn beside_context(agent: &Agent, n: u32, eyes: claude_live::eyes::Eye
     // (Its workspace: the dev servers its Claude starts, `chat/pages/preview.rs`.)
     let workspace = (!agent.path.trim().is_empty()).then(|| agent.path.clone());
     // An element picked on a page beside the chat: web content from the turn's start (`chat/pages/pick.rs`).
-    let web = crate::chat::pages::pick::has_element(&question);
+    // (Models together: another model's answer from the web in what this turn was caught up on, agents/together.rs.)
+    let web = crate::chat::pages::pick::has_element(&question) || super::together::outside_before(agent, n);
     claude_live::turn::Context { question, conversation: agent.conversation, eyes, said, watched: true, unattended, workspace, web, visuals, ..Default::default() }
 }
 
