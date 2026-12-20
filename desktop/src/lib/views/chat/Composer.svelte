@@ -46,6 +46,8 @@
   // box's edge (codeChats.svelte.js, codeChat.css).
   import CodeChips from './CodeChips.svelte';
   import CodeEdge from './CodeEdge.svelte';
+  // Models together (agents/together.rs): the models in a Code chat, above its box.
+  import TogetherRow from './TogetherRow.svelte';
   import ContextRing from './ContextRing.svelte';
   import ThinkButton from './ThinkButton.svelte';
   import ElementChip from './ElementChip.svelte';
@@ -1003,6 +1005,9 @@
       <span class="cmddots" aria-hidden="true"><span></span><span></span><span></span></span>
       <span>Compacting the conversation while you were away… a message sent now goes to Claude once it's done</span>
     </div>
+  {/if}
+  {#if code?.current && chat.activeId != null}
+    <TogetherRow conversation={chat.activeId} />
   {/if}
   <div class="inputbar">
     <CodeEdge {code} conversation={chat.activeId} folders={codeMenu.folders} />

@@ -236,6 +236,15 @@ pub fn marker_text(agent: &Agent, covered: &[TurnNote], room: u64) -> String {
     lines.join("\n")
 }
 
+/// **The facts of a report marker** ([`marker_text`]): the files it changed
+/// or its commands made, how many commands it ran, what wasn't allowed and
+/// what went wrong — never its words (Models together's catch-up gives the
+/// answer's own, `agents/together.rs`). Pure.
+pub fn marker_facts(text: &str) -> Vec<String> {
+    const FACTS: &[&str] = &["Files it changed:", "Files its commands made:", "Files its commands changed:", "Commands it ran:", "Not allowed:", "What went wrong:"];
+    text.lines().map(str::trim).filter(|l| FACTS.iter().any(|f| l.starts_with(f))).map(str::to_string).collect()
+}
+
 /// **Chat's own answer told a turn's end already**: its model read it with
 /// `agent_status` when the chat had `told_at` messages, and an answer has
 /// been saved since (the chat is longer, and ends with the model's words).
@@ -453,9 +462,11 @@ async fn report(id: &str, n: u32, held: bool) {
         // the rest is in Chat. A report Chat's model worded is short already.
         let said = if by_model { reply.clone() } else { crate::chat::assistant::spoken_answer(&reply, 0, crate::chat::assistant::SpokenLength::configured(&crate::config::load())).0 };
         let (reply, message_id) = (said, message_id.clone());
+        // (Models together: each model in its own voice, agents/together.rs.)
+        let voice = crate::agents::together::voice_of(conv, &agent);
         match said_where(by, crate::link::phone_connected) {
             Said::Pc => {
-                tauri::async_runtime::spawn(async move { say(&reply, &message_id).await });
+                tauri::async_runtime::spawn(async move { say(&reply, &message_id, voice.as_deref()).await });
             }
             Said::Phone(device) => {
                 tauri::async_runtime::spawn(async move {
@@ -586,7 +597,7 @@ pub fn asked_by_voice(agent: &Agent, n: u32, phone: bool, voice_of: impl Fn(u64,
 
 /// Say `reply` once the speaker is free and nobody's dictating — never in
 /// a meeting or a call.
-async fn say(reply: &str, message_id: &str) {
+async fn say(reply: &str, message_id: &str, voice: Option<&str>) {
     let since = Instant::now();
     loop {
         if crate::voice::tts::meeting_quiet().is_some() {
@@ -603,7 +614,7 @@ async fn say(reply: &str, message_id: &str) {
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    if let Err(e) = crate::voice::tts::speak(reply, Some(message_id.to_string())) {
+    if let Err(e) = crate::voice::tts::speak_in(reply, Some(message_id.to_string()), voice) {
         tracing::info!("Agents: a report couldn't be read aloud ({e})");
     }
 }

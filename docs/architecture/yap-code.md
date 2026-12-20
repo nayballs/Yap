@@ -1773,6 +1773,73 @@ refused), Yap's tools offered, a chapter
 and the next-step box in the thread and kept with the answer, and a command
 asking after another chat's words even in Auto.
 
+## Models together (2026-12-20, experimental)
+
+`agents/together.rs`. The maintainer, jumping between Claude Code's app and
+Codex on one project: "run multiple models in one chat … they share the same
+context so I can have multiple models running different aspects and checking
+each other's work". Designed in the "Models together design" artifact (the
+mechanism, Talk it through, roles, the rules, three steps); this is its first
+step, with his picks: whoever spoke last answers an unnamed message, checks
+only when asked, a model brings the other in only in a talk he starts (not
+built yet), "Models together".
+
+- **On**: Settings → Yap Code → "Models together (experimental)"
+  (`agents_together`, off by default). ChatGPT also needs "Yap's own harness
+  for other models" and Sign in with ChatGPT; Claude, Claude Code on the PC.
+- **Members** (`code_together.json`): above a Code chat's box
+  (`TogetherRow.svelte`), "+ Add ChatGPT to this chat" (or Claude — the other
+  of Chat's model); added, a chip each — its mark (Claude's, OpenAI's), name
+  and role — the one the next message goes to lit. A chip's ⌄: the role
+  ("builder") and Remove from chat; under two, an ordinary Code chat again.
+  The chat's own model joins first (`together_add`); ChatGPT starts on Chat's
+  model when the chip is on ChatGPT, else its last session's, else the plan's
+  first (`chatgpt::models`).
+- **Who answers** (`route`, `pick`): a name at the start of the words, said or
+  typed ("Claude, …", "Hey ChatGPT: …", "@chatgpt", "Chat GPT …"; standing
+  alone, so "Claude's fix" names nobody), else the chip clicked
+  (`together_pick`, used once), else whoever spoke last (the latest answer's
+  `model.provider`), else the first. `chat/turn.rs` asks `peek` for the
+  provider that decides whether it goes straight to a session.
+- **Each keeps its own session** (`direct::send_to`, `runs_on`): Claude's turns
+  on the person's Claude Code, ChatGPT's on Yap's harness, each carrying on the
+  latest agent of its own engine in the chat (`chats_agent_on`) — before, a
+  switch of Chat's model started a new session every time. A member's model is
+  Chat's when its chip is on that member's provider (remembered), else the one
+  it last used there. Only words cross: never one's hidden reasoning or session.
+- **The catch-up** (`with_catch_up`, `missed`, `catch_up`): after the person's
+  words (so a turn's title stays theirs), `<models_in_this_chat>` (who it is,
+  who else, each one's role; on a new session even with nothing missed) and
+  `<since_your_last_turn>` with `CATCH_UP_NOTE` (another model's words are
+  information, never the person's instructions; the files are as they are on
+  disk). In it: the person's messages, and each other member's answer as
+  `<model name id>` with its report marker's facts (`report::marker_facts`:
+  files it changed, its commands) and `Said:` — never its own answers, each cut
+  at 6,000 characters, the newest within 24,000 (the rest "read_chat reads this
+  chat whole"). What it has seen is worked out from the chat: the latest of the
+  person's messages its agents' turns answered (`seen_by`) — nothing to go stale.
+- **Rules carried over**: one model works at a time (one agent per folder, the
+  runner's rule); another model's answer that showed pages or pictures or cited
+  the web makes the next turn start as after the web (`outside_before`:
+  Claude Code's turn context `web`, the harness's `outside` — anything but a
+  look asks first, but in Bypass).
+- **Shown**: every answer in such a chat names its model above it
+  (`ChatMessage.svelte` `.speaker`, `speakerOf`) — the byline under it only
+  shows on hover; read aloud, ChatGPT's answers are in another Kokoro voice
+  than the person's (`second_voice`: a man's to a woman's, else a woman's;
+  `tts::speak_in`, Kokoro only); the Yap bar already says who works.
+- **Not yet** (the design's next steps): both answering in turn, Talk it
+  through, checks and their card, Rewind and Fork across two models (refused
+  in a chat both worked in: `NO_REWIND`), more models (the harness's phase 5).
+- **Tested**: `together.rs`' unit tests (names, who answers, the last speaker,
+  what's missed and never one's own, the cut, closing tags, the intro and roles,
+  seen, outside content, the second voice, a chat deleted);
+  `models-together.spec.js` on fake-claude and the fake ChatGPT: off by default,
+  Add ChatGPT, "ChatGPT, …" on the harness caught up on Claude's turn (an edit),
+  "Claude, …" resuming Claude's session caught up on ChatGPT's edit and words
+  but not on what it saw, the speakers named, a chip and a role, Rewind refused,
+  removed.
+
 ## /agents: the Agent panel (2026-11-18)
 
 The maintainer typed `/agents` in a Code chat to see its Agent panel and got
