@@ -10,6 +10,9 @@
 //   facts (the files it changed) and words — never its own answers, never what it saw already.
 // - Every answer names its model above it. A chip clicked sends the next message there; a role goes into that
 //   model's catch-up. Rewind is refused in a chat both worked in. Taken out, it's an ordinary Code chat again.
+// - Step 2: "Both of you, …" — each answers in turn, the second caught up on the first; Talk it through — they take
+//   turns, each only looking, until one ends with an agreed plan (a card, Build it); "Ask Claude to check" — a turn
+//   that only looks, its answer marked as a check with "Ask ChatGPT to fix" under it.
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect, openView, openSettings, closeSettings, setConfig, jsonLines } from './support/fixtures.js';
@@ -31,6 +34,16 @@ const Q3 = 'Claude, check that.';
 const CHECKED = '× 7 is right, but the Corner bed still throws: pumpkin is not in plants.js.';
 const Q4 = 'Fix what was found.';
 const FIXED2 = 'Added pumpkin at 6 litres a day.';
+// Step 2.
+const QB = 'Both of you, which bed first?';
+const BOTH_GPT = 'The Corner bed first: pumpkins need the longest.';
+const BOTH_CLAUDE = 'Agreed: the Corner bed first, then the Front bed.';
+const QT = 'How should watering work?';
+const TALK_CLAUDE = "ChatGPT, I'd water each bed by its size. Agree?";
+const TALK_GPT = 'Yes, by size, and skip rainy days.\n<agreed>\n- Water each bed by its size\n- Skip rainy days\n</agreed>';
+const BUILT = 'Built it: water.js waters by bed size and skips rainy days.';
+const CHECK_CLAUDE = 'The rainy-day skip is right, but nothing tests it.';
+const FIXED3 = 'Added a test for rainy days.';
 
 const init = () => ({
   type: 'system',
@@ -58,6 +71,13 @@ const claudeLines = () => [
   ...ends('c1', FOUND),
   { _if_text: Q3 },
   ...ends('c2', CHECKED),
+  // Step 2's parts, each by words only its own turn carries.
+  { _if_text: 'the person asked you both' },
+  ...ends('c3', BOTH_CLAUDE),
+  { _if_text: "check ChatGPT's last turn" },
+  ...ends('c5', CHECK_CLAUDE),
+  { _if_text: QT },
+  ...ends('c4', TALK_CLAUDE),
   { _if_text: '' },
   { _wait_user: true },
 ];
@@ -105,6 +125,8 @@ const test = base.extend({
     { scope: 'worker' },
   ],
 });
+
+test.describe.configure({ mode: 'serial' });
 
 const thread = (main) => main.locator('.msgs');
 const box = (main) => main.getByRole('textbox', { name: 'Message' });
@@ -262,5 +284,80 @@ test('Claude and ChatGPT in one Code chat: a name picks who answers, each is cau
   await expect(main.getByTestId('together-member-chatgpt')).toHaveCount(0);
   await expect(main.getByTestId('together-add-chatgpt')).toBeVisible();
   expect((await yap.invoke('together_get', { conversation: conv })).active).toBe(false);
+  expect(gpt.problems).toEqual([]);
+});
+
+test('step 2: Both answer in turn, they talk it through to an agreed plan, Build it, and one checks the other with a fix to ask for', async ({ yap, main, gpt, shot }) => {
+  test.setTimeout(240_000);
+  // The first test's chat, ChatGPT added again.
+  const conv = (await agents(yap))[0].conversation;
+  await openView(main, 'Chat');
+  await main.locator(`.conv[data-conv="${conv}"]`).click();
+  await main.getByTestId('together-add-chatgpt').click();
+  await expect(main.getByTestId('together-member-chatgpt')).toBeVisible();
+  const turns0 = (await agents(yap)).filter((a) => a.conversation === conv).flatMap((a) => a.turnList || []).length;
+
+  // "Both of you, …": ChatGPT (it spoke last) answers, then Claude, caught up on its answer.
+  gpt.script((b, asked) => asked.startsWith(QB), () => [message(BOTH_GPT)]);
+  await send(main, QB);
+  await turnsEnded(yap, conv, turns0 + 2);
+  await expect(thread(main)).toContainText(BOTH_CLAUDE);
+  const bothLine = thread(main).locator('[data-testid="chat-together-line"][data-kind="both"]');
+  await expect(bothLine).toHaveText("Claude's turn · you asked both");
+  const toClaudeBoth = jsonLines(ARGS).find((r) => (r.user_text || '').startsWith('Claude, your turn: the person asked you both'));
+  expect(toClaudeBoth.user_text).toContain(`<person>\n${QB}\n</person>`);
+  expect(toClaudeBoth.user_text).toContain(`Said: ${BOTH_GPT}`);
+  expect(toClaudeBoth.args).toContain('--resume');
+
+  // Talk it through (the chip, then the topic): Claude (it spoke last) opens, only looking; ChatGPT answers, only
+  // looking, and ends with the agreed plan — two messages, a line, a card.
+  await main.getByTestId('together-talk').click();
+  await expect(main.getByTestId('together-talk')).toHaveAttribute('aria-pressed', 'true');
+  gpt.script((b, asked) => asked.startsWith('ChatGPT, your turn in the talk with Claude.'), () => [message(TALK_GPT)]);
+  const askedTalk = gpt.responses.length;
+  await send(main, QT);
+  await turnsEnded(yap, conv, turns0 + 4);
+  await expect(thread(main).locator('[data-testid="chat-together-line"][data-kind="talk"]')).toHaveText("ChatGPT's turn · talking it through");
+  await expect(thread(main).locator('[data-testid="chat-together-line"][data-kind="end"]').last()).toHaveText('They agreed after 2 messages · back to you');
+  const toClaudeTalk = jsonLines(ARGS).find((r) => (r.user_text || '').startsWith(QT));
+  expect(toClaudeTalk.user_text).toContain('<talk_it_through>');
+  const off = toClaudeTalk.args[toClaudeTalk.args.indexOf('--disallowedTools') + 1] || '';
+  expect(off.split(',')).toEqual(expect.arrayContaining(['Edit', 'Write']));
+  const toGptTalk = gpt.responses.slice(askedTalk).find((b) => lastAsked(b).startsWith('ChatGPT, your turn in the talk with Claude.'));
+  expect(lastAsked(toGptTalk)).toContain(`Said: ${TALK_CLAUDE}`);
+  expect(toGptTalk.tools[0].tools.map((t) => t.name)).not.toContain('apply_patch');
+  const plan = thread(main).getByTestId('together-plan');
+  await expect(plan).toBeVisible();
+  await expect(plan.locator('li')).toHaveText(['Water each bed by its size', 'Skip rainy days']);
+  // (The plan is drawn as the card, not in the answer's words too.)
+  await expect(thread(main).locator('.cbubble.assistant').last()).not.toContainText('Water each bed by its size');
+  await expect(main.getByTestId('together-chain')).toHaveCount(0);
+  await shot(main, '04-talk-agreed');
+
+  // Build it, ChatGPT (it wrote the plan): the person's own message to ChatGPT.
+  gpt.script((b, asked) => asked.startsWith('ChatGPT, build the agreed plan.'), () => [message(BUILT)]);
+  await plan.getByTestId('together-build-chatgpt').click();
+  await turnsEnded(yap, conv, turns0 + 5);
+  await expect(thread(main)).toContainText(BUILT);
+  expect((await yap.invoke('chat_get', { id: conv })).messages.some((m) => m.role === 'user' && !m.kind && m.text === 'ChatGPT, build the agreed plan.')).toBe(true);
+
+  // Ask Claude to check: a turn that only looks; its answer is marked a check, with the fix to ask for under it.
+  await thread(main).getByTestId('together-check-claude').click();
+  await turnsEnded(yap, conv, turns0 + 6);
+  await expect(thread(main)).toContainText(CHECK_CLAUDE);
+  await expect(thread(main).locator('[data-testid="chat-together-line"][data-kind="check"]')).toHaveText("Claude is checking ChatGPT's last turn");
+  const toClaudeCheck = jsonLines(ARGS).find((r) => (r.user_text || '').startsWith("Claude, check ChatGPT's last turn"));
+  expect(toClaudeCheck.user_text).toContain(`Said: ${BUILT}`);
+  const offCheck = toClaudeCheck.args[toClaudeCheck.args.indexOf('--disallowedTools') + 1] || '';
+  expect(offCheck.split(',')).toEqual(expect.arrayContaining(['Edit', 'Write']));
+  await expect(thread(main).getByTestId('chat-speaker-checked').last()).toHaveText("checked ChatGPT's last turn");
+  const fix = thread(main).getByTestId('together-fix-chatgpt');
+  await expect(fix).toBeVisible();
+  await expect(thread(main).getByTestId('together-fix-claude')).toBeVisible();
+  await shot(main, '05-checked');
+  gpt.script((b, asked) => asked.startsWith('ChatGPT, fix what Claude found.'), () => [message(FIXED3)]);
+  await fix.click();
+  await turnsEnded(yap, conv, turns0 + 7);
+  await expect(thread(main)).toContainText(FIXED3);
   expect(gpt.problems).toEqual([]);
 });

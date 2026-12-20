@@ -144,15 +144,17 @@ pub fn alone_words(screenshots: usize, recordings: usize) -> String {
 /// (`agents/linked.rs`).
 #[allow(clippy::too_many_arguments)]
 pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], message_id: String, by_voice: bool, phone: Option<String>, model: &str, effort: Option<&str>, cap: Option<modes::Mode>) -> Result<Sent, String> {
-    send_to(conversation, folder, text, shots, message_id, by_voice, phone, model, effort, cap, None)
+    send_to(conversation, folder, text, shots, message_id, by_voice, phone, model, effort, cap, None, false)
 }
 
 /// [`send`] to member `to` of a chat with models together (`together.rs`):
 /// `None`, whoever [`together::route`](super::together::route) picks — its
 /// name in the words, the chip clicked, whoever spoke last. A chat without
-/// models together: as ever, on Chat's model.
+/// models together: as ever, on Chat's model. `read_only`: a turn that only
+/// looks (a check, a talk's turn handed on); a message that begins a talk is
+/// read only too.
 #[allow(clippy::too_many_arguments)]
-pub fn send_to(conversation: u64, folder: &Folder, text: &str, shots: &[String], message_id: String, by_voice: bool, phone: Option<String>, model: &str, effort: Option<&str>, cap: Option<modes::Mode>, to: Option<&str>) -> Result<Sent, String> {
+pub fn send_to(conversation: u64, folder: &Folder, text: &str, shots: &[String], message_id: String, by_voice: bool, phone: Option<String>, model: &str, effort: Option<&str>, cap: Option<modes::Mode>, to: Option<&str>, read_only: bool) -> Result<Sent, String> {
     use crate::chat::tools::agents as tools;
     // Pictures sent with no words (a screenshot alone, a screen recording —
     // what was said during it is in its index): words that say what came, so
@@ -167,7 +169,15 @@ pub fn send_to(conversation: u64, folder: &Folder, text: &str, shots: &[String],
     let effort = effort.map(str::to_string).filter(|e| Effort::parse(e).is_some());
     // **Models together** (20 Dec 2026, `together.rs`): the member this goes to, on its own engine and model — Chat's
     // when its chip is on that member's provider — carrying on its own session, whichever spoke last.
-    let member = to.and_then(|k| super::together::KEYS.iter().copied().find(|key| *key == k)).filter(|_| super::together::of(conversation).is_some()).or_else(|| super::together::route(conversation, text));
+    let routed = if to.is_some() { None } else { super::together::route(conversation, text, &message_id) };
+    let member = to.and_then(|k| super::together::KEYS.iter().copied().find(|key| *key == k)).filter(|_| super::together::of(conversation).is_some()).or(routed.map(|r| r.key));
+    // (A message that begins a talk: its first turn only looks, and is told how the talk goes.)
+    let talk = routed.and_then(|r| r.chain).filter(|c| *c == super::together::TALK).and_then(|_| {
+        let me = routed?.key;
+        let other = super::together::of(conversation)?.members.into_iter().find(|m| m.key != me)?.key;
+        Some(super::together::talk_note(me, &other))
+    });
+    let read_only = read_only || talk.is_some();
     let scope = crate::chat::turn::resolve_chat_endpoint(&cfg).map(|e| (e.3, e.2)).unwrap_or_default();
     let runs = member.map(|k| super::together::runs_on(&cfg, conversation, k, &scope.0, &scope.1, effort.as_deref()));
     // **Its engine** (19 Dec 2026): a Claude model's turns go to the person's Claude Code, any other's to Yap's own
@@ -189,6 +199,10 @@ pub fn send_to(conversation: u64, folder: &Folder, text: &str, shots: &[String],
     let prev = prev.filter(|j| j.engine == engine && if engine.is_empty() { tools::cant_resume(j).is_none() } else { super::harness::resumable(j) });
     // What it missed since it last spoke, after the person's words (`together::with_catch_up`).
     let caught_up = member.map(|k| super::together::with_catch_up(conversation, k, text, &message_id, prev.is_some(), model));
+    let caught_up = match (caught_up, &talk) {
+        (Some(c), Some(note)) => Some(format!("{c}\n\n{note}")),
+        (c, _) => c,
+    };
     let said = text;
     let text = caught_up.as_deref().unwrap_or(text);
     if let Some(prev) = prev {
@@ -203,6 +217,7 @@ pub fn send_to(conversation: u64, folder: &Folder, text: &str, shots: &[String],
             effort_asked: effort.is_some(),
             effort,
             direct: true,
+            read_only,
             shots: shots.to_vec(),
             // A phone's words: a turn at most at Auto, the phone's. Another chat's: at most its sender's.
             mode: match (phone.as_ref().map(|_| crate::agents::remote::phone_mode(crate::agents::remote::PHONE_MAX)), cap) {
@@ -264,6 +279,7 @@ pub fn send_to(conversation: u64, folder: &Folder, text: &str, shots: &[String],
             model,
             effort: effort.as_str().to_string(),
             direct: true,
+            read_only,
             shots: shots.to_vec(),
             ..Default::default()
         }],
