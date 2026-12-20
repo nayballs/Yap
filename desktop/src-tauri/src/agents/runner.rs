@@ -1236,8 +1236,7 @@ pub(crate) fn beside_context(agent: &Agent, n: u32, eyes: claude_live::eyes::Eye
     // (Its workspace: the dev servers its Claude starts, `chat/pages/preview.rs`.)
     let workspace = (!agent.path.trim().is_empty()).then(|| agent.path.clone());
     // An element picked on a page beside the chat: web content from the turn's start (`chat/pages/pick.rs`).
-    // (Models together: another model's answer from the web in what this turn was caught up on, agents/together.rs.)
-    let web = crate::chat::pages::pick::has_element(&question) || super::together::outside_before(agent, n);
+    let web = crate::chat::pages::pick::has_element(&question);
     claude_live::turn::Context { question, conversation: agent.conversation, eyes, said, watched: true, unattended, workspace, web, visuals, ..Default::default() }
 }
 
@@ -3230,10 +3229,6 @@ fn outcome_of(r: &TurnResult, stopping: bool, problem: Option<&ProblemNote>) -> 
 /// **Stop agent `id`**: a queued one comes off the queue, a running one is
 /// interrupted (ended if it doesn't stop within a few seconds).
 pub fn stop(id: &str) -> Result<Agent, String> {
-    // (Models together: a talk or Both waiting on this turn ends here: agents/together.rs.)
-    if let Some(agent) = store::get(id) {
-        super::together::stopped(&agent);
-    }
     enum Was {
         Queued,
         Live(Option<Arc<Session>>),

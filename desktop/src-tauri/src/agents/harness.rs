@@ -362,9 +362,7 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
         list.extend(yap_defs.iter().filter(|t| t["name"].as_str().is_some_and(|n| yap_names.iter().any(|y| y == n))).map(function_of));
     }
     let instructions = if yap_told.is_empty() { instructions } else { format!("{instructions}\n{yap_told}\n") };
-    // (Models together: another model's answer from the web in what it was caught up on counts from the start.)
-    let outside = super::together::outside_before(&agent, n);
-    let mut editing = Editing { id, n, folder: &folder, agent: &agent, mode, edits, read_only, asker: run.clone(), diff_used: 0, edited: false, edited_files: Vec::new(), before: None, scanned: false, ran: 0, outside };
+    let mut editing = Editing { id, n, folder: &folder, agent: &agent, mode, edits, read_only, asker: run.clone(), diff_used: 0, edited: false, edited_files: Vec::new(), before: None, scanned: false, ran: 0, outside: false };
     let mut usage = super::usage::TurnUsage { window, ..Default::default() };
     let mut todos: Vec<steps::Todo> = Vec::new();
     let mut said: Vec<String> = Vec::new();

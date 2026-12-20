@@ -71,9 +71,6 @@
 //!   app's sessions: a chat's Claude lists and reads the other Code chats,
 //!   starts a side chat (or proposes one: a card), messages one; a turn
 //!   another chat's words began reports back to it (`code_links.json`).
-//! - [`together`]: Models together (20 Dec 2026, experimental) — Claude and
-//!   ChatGPT in one Code chat, the person picking who answers, each caught
-//!   up on what the other said and did before its turn (`code_together.json`).
 //!
 //! Chat's side: `chat/tools/agents.rs` (`start_agent`, `agent_status`,
 //! `message_agent`, `stop_agent`), `chat/turn/report.rs` (the report turn).
@@ -112,7 +109,6 @@ pub mod sizing;
 pub mod slash;
 pub mod steps;
 pub mod store;
-pub mod together;
 pub mod usage;
 pub mod voice;
 pub mod words;

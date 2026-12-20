@@ -288,15 +288,6 @@
       desc="With Chat on your ChatGPT plan, a {CODE_NAME} chat works directly too: ChatGPT reads, searches and edits the workspace's files and runs commands itself, and answers in its own words, spoken back when you asked out loud. The chat's Mode says what asks first (risky commands always do, but in Bypass), and Rewind puts its edits back. No Claude Code needed."
     />
   </Row>
-  <!-- Models together (agents/together.rs, 20 Dec 2026): Claude and ChatGPT in one Code chat, the person picking who
-       answers, each caught up on what the other said and did. Experimental, off by default. -->
-  <Row setting="yap-code-together">
-    <Toggle
-      bind:checked={cfg.agentsTogether}
-      label="Models together (experimental)"
-      desc="Have Claude and ChatGPT in the same {CODE_NAME} chat: add a model at the top of the chat, then start a message with its name (or click its chip) to pick who answers. Before its turn, each is told what the other said and changed since it last spoke, and you can give each a role. ChatGPT needs Yap's own harness on."
-    />
-  </Row>
   <!-- What's said into a Code chat, cleaned up as an AI prompt, word for
        word (ai/cleanup_styles.rs `cleans_question`); plain chats have their
        own switch in Settings → Voice Assistant. -->

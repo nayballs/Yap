@@ -201,8 +201,7 @@ fn carry_on(agent: &Agent) -> Result<(), String> {
     let _ = crate::chat::chats::saved();
     store::touch(&agent.id, |j| j.carry_ons += 1);
     let effort = Some(agent.effort.as_str()).filter(|e| !e.is_empty());
-    // (Models together: back to the model the limit stopped, whoever the chat would pick next: agents/together.rs.)
-    let sent = super::direct::send_to(conversation, &folder, &message, &[], format!("chat:{conversation}:{index}"), false, None, &agent.model, effort, None, super::together::key_of_agent(agent), false);
+    let sent = super::direct::send(conversation, &folder, &message, &[], format!("chat:{conversation}:{index}"), false, None, &agent.model, effort, None);
     if let Some(app) = super::runner::app() {
         use tauri::Emitter;
         let _ = app.emit(super::linked::CHANGED, serde_json::json!({ "conversation": conversation, "chat": null }));

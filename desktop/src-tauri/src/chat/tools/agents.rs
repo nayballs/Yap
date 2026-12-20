@@ -599,13 +599,6 @@ pub(crate) fn chats_agent_in(conversation: Option<u64>, folder: &Folder) -> Opti
     store::of_conversation(conversation).into_iter().find(|j| workspaces::norm(&j.path) == workspaces::norm(&folder.path) && !crate::agents::menu::cleared(conversation, &j.id))
 }
 
-/// [`chats_agent_in`] on engine `engine` only (Models together, `agents/together.rs`: each member carries on its own
-/// session, whichever spoke last).
-pub(crate) fn chats_agent_on(conversation: Option<u64>, folder: &Folder, engine: &str) -> Option<Agent> {
-    let conversation = conversation?;
-    store::of_conversation(conversation).into_iter().find(|j| j.engine == engine && workspaces::norm(&j.path) == workspaces::norm(&folder.path) && !crate::agents::menu::cleared(conversation, &j.id))
-}
-
 /// **Why `agent`'s session can't be carried on** (`None`: it can). One that
 /// never ran has none yet: it runs from its brief, the request added.
 pub(crate) fn cant_resume(agent: &Agent) -> Option<String> {
