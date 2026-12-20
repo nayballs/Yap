@@ -39,8 +39,6 @@
   import { thoughtLabel } from './chatThink.svelte.js';
   import { appLabel } from '../../core/appNames.js';
   import SourcesRow from './SourcesRow.svelte';
-  import ProviderMark from './ProviderMark.svelte';
-  import { markOf } from './together.svelte.js';
   import ChatSteps from './ChatSteps.svelte';
   import BranchSwitch from './BranchSwitch.svelte';
   import { actionTip } from '../../ui/actionTip.js';
@@ -65,9 +63,7 @@
    * since the answer was read (chat/pages/thumb.rs), for its card.
    */
   const codeFiles = getContext(CODE_FILES) ?? null;
-  let { m, last, sources, reading, keepDays, room = 0, onview, onmenu, onread, onsource = null, ondoc = null, onpicture = null, onpage = null, conversation = null, onshared = null, tick = null, pagethumb = null, actions = null, answer = null, visuals = null, onvisualprompt = null, keptPages = null, onkept = null, branch = null, editing = null, onedited = null, oneditcancel = null, onnext = null, busy = false, changes = null, onchanges = null, speaker = null } = $props();
-  // `speaker`: in a Code chat with models together (agents/together.rs), who wrote this answer — `{key, name, role}`,
-  // its mark, name and role always shown above it (the byline under it shows only on hover).
+  let { m, last, sources, reading, keepDays, room = 0, onview, onmenu, onread, onsource = null, ondoc = null, onpicture = null, onpage = null, conversation = null, onshared = null, tick = null, pagethumb = null, actions = null, answer = null, visuals = null, onvisualprompt = null, keptPages = null, onkept = null, branch = null, editing = null, onedited = null, oneditcancel = null, onnext = null, busy = false, changes = null, onchanges = null } = $props();
   // `changes`: a Code chat's answer to its own Claude's turn that changed files — `{agent, n}`, its "Edited N files"
   // under the words (TurnChanges.svelte, 6 Dec 2026); `onchanges(changes, file?)` opens the turn's changes beside the chat (at `file`).
   // `visuals`: what the answer made to be seen, not read (chat/made.rs: "Made a visual", above its words;
@@ -249,13 +245,6 @@
     </details>
   {/if}
 {:else}
-{#if speaker}
-  <p class="speaker" data-testid="chat-speaker" data-member={speaker.key}>
-    <ProviderMark icon={markOf(speaker.key)} size={14} />
-    <span class="spname">{speaker.name}</span>
-    {#if speaker.role}<span class="sprole">{speaker.role}</span>{/if}
-  </p>
-{/if}
 <!-- Focusable for its menu from the keyboard (the ContextMenu key, Shift+F10). -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
@@ -1320,21 +1309,5 @@
     line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-  }
-  /* Models together (agents/together.rs): who wrote the answer, above it. */
-  .speaker {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 6px 0 -2px;
-    font-size: 12.5px;
-    color: var(--yap-paper-muted);
-  }
-  .spname {
-    font-weight: 650;
-    color: var(--yap-paper-ink);
-  }
-  .sprole::before {
-    content: '· ';
   }
 </style>

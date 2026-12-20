@@ -226,8 +226,8 @@ pub const KINDS: &[About] = &[
         group: CHAT,
         label: crate::agents::FEATURE,
         says: "Every agent Chat sent, with its log and the backups Undo uses, each chat's Mode and your workspaces. The files the agents changed stay as they are",
-        files: &["agents.json", "agents/", "workspaces.json", "code_menu.json", "code_links.json", "code_together.json", "code_worktrees.json", "pr_watch.json", "page_folders.json", "(remote_control.json)"],
-        stores: &["agents", "workspaces", "code_menu", "code_links", "code_together", "code_worktrees", "pr_watch"],
+        files: &["agents.json", "agents/", "workspaces.json", "code_menu.json", "code_links.json", "code_worktrees.json", "pr_watch.json", "page_folders.json", "(remote_control.json)"],
+        stores: &["agents", "workspaces", "code_menu", "code_links", "code_worktrees", "pr_watch"],
     },
     About {
         kind: Kind::Suggestions,
@@ -604,7 +604,6 @@ const STORES: &[(&str, Rule)] = &[
     ("workspaces.json", Choice::agents),
     ("code_menu.json", Choice::agents),
     ("code_links.json", Choice::agents),
-    ("code_together.json", Choice::agents),
     ("code_worktrees.json", Choice::agents),
     ("pr_watch.json", Choice::agents),
     ("page_folders.json", Choice::agents),
@@ -637,7 +636,6 @@ const SET_ASIDE: &[(&str, Rule)] = &[
     ("workspaces", Choice::agents),
     ("code_menu", Choice::agents),
     ("code_links", Choice::agents),
-    ("code_together", Choice::agents),
     ("code_worktrees", Choice::agents),
     ("pr_watch", Choice::agents),
 ];
@@ -832,7 +830,7 @@ fn measure(pages: Option<&Path>) -> Vec<Line> {
                 Kind::Agents => {
                     let n = crate::agents::store::list().len();
                     let folders = crate::agents::workspaces::list().len();
-                    let bytes = crate::agents::store::disk_bytes() + file_bytes(&data.join("agents.json")) + file_bytes(&data.join("workspaces.json")) + file_bytes(&data.join("code_menu.json")) + file_bytes(&data.join("code_links.json")) + file_bytes(&data.join("code_together.json")) + file_bytes(&data.join("code_worktrees.json")) + file_bytes(&data.join("pr_watch.json")) + file_bytes(&data.join("page_folders.json"));
+                    let bytes = crate::agents::store::disk_bytes() + file_bytes(&data.join("agents.json")) + file_bytes(&data.join("workspaces.json")) + file_bytes(&data.join("code_menu.json")) + file_bytes(&data.join("code_links.json")) + file_bytes(&data.join("code_worktrees.json")) + file_bytes(&data.join("pr_watch.json")) + file_bytes(&data.join("page_folders.json"));
                     (counts([count(n, "agent", "agents"), count(folders, "workspace", "workspaces")]), bytes, n == 0 && folders == 0 && bytes == 0)
                 }
                 Kind::Suggestions => {
@@ -1089,7 +1087,6 @@ fn clear_files(app: &AppHandle, c: &Choice, done: &mut Done) -> Result<(), Strin
         // (And each Code chat's + menu: its folders, servers off, what Claude Code offered.)
         crate::agents::menu::reset();
         crate::agents::linked::reset();
-        crate::agents::together::reset();
         crate::agents::worktrees::reset();
         crate::agents::prs::watch::reset();
         // (And the folders of pages opened beside Code chats: chat/pages/files.rs.)
@@ -1196,7 +1193,6 @@ fn run(app: &AppHandle, c: &Choice, signed: crate::integrations::connectors::pri
         crate::agents::workspaces::saved()?;
         crate::agents::menu::saved()?;
         crate::agents::linked::saved()?;
-        crate::agents::together::saved()?;
         crate::agents::worktrees::saved()?;
         crate::agents::prs::watch::saved()?;
         crate::chat::pages::files::saved()?;

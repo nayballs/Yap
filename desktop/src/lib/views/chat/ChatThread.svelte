@@ -26,8 +26,6 @@
   import CompactedLine from './CompactedLine.svelte';
   import ActivityLine from './ActivityLine.svelte';
   import CodeEmpty from './CodeEmpty.svelte';
-  // Models together (agents/together.rs): who wrote each answer, named above it.
-  import { together, speakerOf } from './together.svelte.js';
   // Yap Code (desktop/src-tauri/src/agents.rs): the pills of the agents an answer
   // started, an agent's report as an agent card (`kind: "agentReport"`), in a
   // Code chat each turn's to-do card under its pill (AgentTodoCard), and a
@@ -605,7 +603,6 @@
               onedited={(words) => chat.saveEdit(m, words)}
               oneditcancel={() => chat.cancelEdit()}
               changes={changesOf(i)}
-              speaker={code?.current && together.conversation === chat.activeId ? speakerOf(together.state, m) : null}
               onchanges={(c, file) => chat.doc.showChanges({ agentId: c.agent.id, n: c.n, title: (c.agent.turnList || []).find((t) => t.n === c.n)?.title || '', file })}
             />
           {/if}

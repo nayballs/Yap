@@ -1444,14 +1444,6 @@ pub struct YapConfig {
     /// default while it's a preview.
     #[serde(default)]
     pub agents_harness: bool,
-    /// **"Models together (experimental)"** (Settings → Yap Code, 20 Dec
-    /// 2026; the maintainer, jumping between Claude Code's app and Codex on one
-    /// project: "run multiple models in one chat … they share the same
-    /// context"): a Code chat can have Claude and ChatGPT in it, the person
-    /// picking who answers, each caught up on what the other said and did
-    /// (`agents/together.rs`). Off by default.
-    #[serde(default)]
-    pub agents_together: bool,
     /// **"Open file links in"** (Settings → Yap Code, 16 Nov 2026,
     /// `agents/editors.rs`): where a file link in a Code chat opens on a
     /// click — "yap" (Yap's file view beside the chat, the default),
@@ -1916,7 +1908,6 @@ impl Default for YapConfig {
             agents_compact_away: true,
             agents_carry_on: true,
             agents_harness: false,
-            agents_together: false,
             agents_open_files: default_agents_open_files(),
             memory_search_chats: true,
             memory_learn_chats: true,

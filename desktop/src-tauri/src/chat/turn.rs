@@ -35,7 +35,7 @@ use crate::config::{self, YapConfig};
 
 pub(crate) use history::next_room;
 // An agent's report, a turn Yap starts itself (report.rs).
-pub(crate) use report::{asked_by_voice, marker_facts, open_agent, queue_agent_report, queue_held_report, AGENT_REPORT, AGENT_REPORT_PREFIX, AGENT_REPORT_UNTOLD_PREFIX, EVENT as AGENT_REPORT_EVENT, REPORT_OPENING, TOLD_ALREADY};
+pub(crate) use report::{asked_by_voice, open_agent, queue_agent_report, queue_held_report, AGENT_REPORT, AGENT_REPORT_PREFIX, AGENT_REPORT_UNTOLD_PREFIX, EVENT as AGENT_REPORT_EVENT, REPORT_OPENING, TOLD_ALREADY};
 
 /// Resolve the **Chat** scope's endpoint + persona (falling back to the global
 /// cleanup endpoint when the scope is off) and fail fast on keyless cloud
@@ -144,9 +144,7 @@ pub(crate) fn goes_to_session(cfg: &YapConfig, conversation: Option<u64>, away: 
     if !code_chat {
         return false;
     }
-    // (Models together: the provider of the model that would answer, whatever Chat's chip is on: agents/together.rs.)
-    let together = conversation.and_then(|c| crate::agents::together::peek(c, "")).map(crate::agents::together::provider_of);
-    let provider = together.map(str::to_string).unwrap_or_else(|| resolve_chat_endpoint(cfg).map(|e| e.3).unwrap_or_default());
+    let provider = resolve_chat_endpoint(cfg).map(|e| e.3).unwrap_or_default();
     let on_plan = crate::agents::direct::works_directly_on(cfg, &provider);
     crate::agents::direct::applies(crate::agents::direct::Message {
         setting: cfg.agents_direct,
@@ -575,16 +573,11 @@ async fn sent_directly(t: &Asked<'_>, opened: &Opened) -> Result<Option<ChatTurn
     // app, is Chat's model's (it may look at the window in front).
     let phone = crate::agents::remote::phone_of_message(&message_id);
     let away = t.scope == Some("assistant") && phone.is_none() && !crate::chat::assistant::asked_in_chat();
-    // (Models together: the provider of the model this goes to — its name in the words, the chip, who spoke last.)
-    let provider: &str = match crate::agents::together::peek(opened.conv.id, &t.text) {
-        Some(key) => crate::agents::together::provider_of(key),
-        None => t.ep.provider.as_str(),
-    };
     let message = crate::agents::direct::Message {
         setting: t.cfg.agents_direct,
-        offered: crate::agents::direct::offered_on(&t.cfg, provider),
+        offered: crate::agents::direct::offered_on(&t.cfg, &t.ep.provider),
         code_chat: true,
-        on_plan: crate::agents::direct::works_directly_on(&t.cfg, provider),
+        on_plan: crate::agents::direct::works_directly_on(&t.cfg, &t.ep.provider),
         away,
         with_more: t.skill.is_some() || t.meetings || t.about_selection.is_some() || opened.selection.is_some() || taken_by_yap || crate::chat::think::wanted(),
     };
