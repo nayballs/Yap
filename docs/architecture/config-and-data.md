@@ -1068,8 +1068,11 @@
   `%APPDATA%/yap/code_together.json` (`agents/together.rs`, 20 Dec 2026) — Models
   together: each Code chat's models (`members`: Claude or ChatGPT, the role the
   person gave each, the model each last worked on there) and the chip clicked for
-  the next message (`next`, used once). What each model was caught up on isn't
-  kept: it's worked out from the chat and its agents' turns.
+  the next message (`next`, used once: a model, `both` or `talk`), the turns Yap
+  is handing on (`chain`: Both, a talk or a check — whose turn, how many) and
+  Yap's own lines in the thread (`lines`: the chats.json message each is, its
+  kind, whose turn it began). What each model was caught up on isn't kept: it's
+  worked out from the chat and its agents' turns.
   `%APPDATA%/yap/code_worktrees.json` (`agents/worktrees.rs`, 10 Dec 2026) — each
   side chat's own git worktree: the chat, where it works, the worktree's folder,
   its branch, what it was cut from (a branch and its commit) and its workspace.

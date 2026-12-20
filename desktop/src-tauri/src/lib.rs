@@ -672,6 +672,8 @@ pub fn run() {
             agents::together::together_remove,
             agents::together::together_role,
             agents::together::together_pick,
+            agents::together::together_check,
+            agents::together::together_stop,
             agents::servers::dev_servers,
             agents::servers::dev_server_start,
             agents::servers::dev_server_stop,

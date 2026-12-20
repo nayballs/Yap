@@ -1828,9 +1828,37 @@ built yet), "Models together".
   shows on hover; read aloud, ChatGPT's answers are in another Kokoro voice
   than the person's (`second_voice`: a man's to a woman's, else a woman's;
   `tts::speak_in`, Kokoro only); the Yap bar already says who works.
-- **Not yet** (the design's next steps): both answering in turn, Talk it
-  through, checks and their card, Rewind and Fork across two models (refused
-  in a chat both worked in: `NO_REWIND`), more models (the harness's phase 5).
+- **Turns Yap hands on by itself** (step 2, 20 Dec 2026, "Start step 2"):
+  a `Chain` in `code_together.json`, begun only by the person, so models never
+  summon each other otherwise. Each handed-on turn begins with Yap's line in the
+  thread (chats.json `kind` `together`, its `Line` in the store; drawn as a
+  divider, never the person's bubble), and `together::turn_ended` (from the
+  report, once the answer is in) hands on — `after` decides.
+  - **Both**: "Both of you, …" (`wants`) or the Both chip — whoever would answer
+    goes first, then the other ("Claude's turn · you asked both"), caught up on
+    the first's answer.
+  - **Talk it through**: "Both of you, talk it through: …", "Talk it through:
+    …" or the chip. Turns alternate, each read only and told how the talk goes
+    (`talk_note`: speak to the other by name, only look, end with the plan in
+    `<agreed></agreed>`); "ChatGPT's turn · talking it through". It ends when a
+    message carries `<agreed>` ("They agreed after 2 messages · back to you"),
+    a turn doesn't finish, the person speaks (`route` ends it), Stop
+    (`runner::stop` → `together::stopped`) or the row's "Stop the talk", or 20
+    in a row (`linked::AUTO_MOST`). The plan is drawn as a card under its
+    answer (`TogetherExtras.svelte`, the block left out of the words) with
+    "Build it, ChatGPT" / "Build it, Claude" (a role that builds first, else
+    the plan's writer) — the person's own message to that model.
+  - **Checks** (only when asked, the maintainer's pick): "Ask ChatGPT to check"
+    under the chat's latest answer → `together_check`: Yap's line "ChatGPT is
+    checking Claude's last turn" and a read-only turn told to say what's right,
+    wrong or missing and how sure it is. Its answer says "checked Claude's last
+    turn" and gets "Ask Claude to fix" / "Fix it, ChatGPT" (the person's own
+    messages).
+  - The row above the box: Both and Talk it through chips beside the models';
+    while a chain runs, "Talking it through · ChatGPT's turn" with Stop the talk.
+- **Not yet**: Rewind and Fork across two models (refused in a chat both worked
+  in: `NO_REWIND`), an automatic check after edits, more models (the harness's
+  phase 5).
 - **Tested**: `together.rs`' unit tests (names, who answers, the last speaker,
   what's missed and never one's own, the cut, closing tags, the intro and roles,
   seen, outside content, the second voice, a chat deleted);
@@ -1838,7 +1866,9 @@ built yet), "Models together".
   Add ChatGPT, "ChatGPT, …" on the harness caught up on Claude's turn (an edit),
   "Claude, …" resuming Claude's session caught up on ChatGPT's edit and words
   but not on what it saw, the speakers named, a chip and a role, Rewind refused,
-  removed.
+  removed; then step 2 — Both (the second caught up on the first), a talk by
+  the chip (both turns read only, ended by the agreed plan, its card, Build it),
+  a check (read only, marked, Ask ChatGPT to fix).
 
 ## /agents: the Agent panel (2026-11-18)
 

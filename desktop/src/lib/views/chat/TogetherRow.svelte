@@ -4,7 +4,7 @@
   // message goes to lit (whoever spoke last, unless you click another or start the message with a name). A chip's ⌄
   // opens its role and "Remove from chat".
   import ProviderMark from './ProviderMark.svelte';
-  import { together, markOf } from './together.svelte.js';
+  import { together, markOf, nameOf } from './together.svelte.js';
 
   let { conversation = null } = $props();
 
@@ -36,6 +36,11 @@
     if (key) await together.remove(key);
   }
   const editingName = $derived(s?.members?.find((m) => m.key === editing)?.name ?? '');
+  // Turns Yap hands on by itself (Both, a talk, a check): who's at it now.
+  const chain = $derived(s?.active ? s.chain : null);
+  const chainLine = $derived(
+    !chain ? '' : chain.kind === 'talk' ? `Talking it through · ${nameOf(chain.current)}'s turn` : chain.kind === 'check' ? `${nameOf(chain.current)} is checking` : `You asked both · ${nameOf(chain.current)}'s turn`,
+  );
 </script>
 
 {#if shown}
@@ -61,6 +66,19 @@
           </button>
         </span>
       {/each}
+      {#if chain}
+        <span class="tchain" role="status" data-testid="together-chain" data-kind={chain.kind}>
+          <span class="tdots" aria-hidden="true"><span></span><span></span><span></span></span>
+          {chainLine}
+        </span>
+        {#if chain.kind === 'talk'}
+          <button type="button" class="tstop" data-testid="together-stop" title="Nothing more is handed on; the turn under way finishes (■ stops it)" onclick={() => together.stop()}>Stop the talk</button>
+        {/if}
+      {:else}
+        <!-- Both answer, one after the other; or they talk it through until they agree (the next message's words are the topic). -->
+        <button type="button" class="tway" class:on={s.next === 'both'} aria-pressed={s.next === 'both'} data-testid="together-both" title="Both answer the next message, one after the other — the second sees the first's answer" onclick={() => together.pick('both')}>Both</button>
+        <button type="button" class="tway" class:on={s.next === 'talk'} aria-pressed={s.next === 'talk'} data-testid="together-talk" title="They talk the next message through, taking turns, until they agree on a plan — you can jump in any time" onclick={() => together.pick('talk')}>Talk it through</button>
+      {/if}
     {/if}
     {#each s.canAdd ?? [] as a (a.key)}
       <button
@@ -170,6 +188,71 @@
   .tpick:hover,
   .tmore:hover {
     background: var(--yap-paper-s1);
+  }
+  .tway {
+    font: inherit;
+    padding: 3px 10px;
+    min-height: 26px;
+    border: 1px solid var(--yap-paper-s2-strong);
+    border-radius: 999px;
+    background: var(--yap-paper-card);
+    color: var(--yap-paper-ink);
+    cursor: pointer;
+  }
+  .tway:hover {
+    background: var(--yap-paper-s1);
+  }
+  .tway.on {
+    border-color: color-mix(in srgb, var(--yap-paper-snag) 70%, transparent);
+    box-shadow: 0 0 0 2px var(--yap-paper-ring);
+  }
+  .tchain {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--yap-paper-ink);
+  }
+  .tdots {
+    display: inline-flex;
+    gap: 3px;
+  }
+  .tdots span {
+    width: 4px;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--yap-paper-muted);
+    animation: tdot 1.2s infinite ease-in-out;
+  }
+  .tdots span:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .tdots span:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  @keyframes tdot {
+    0%,
+    80%,
+    100% {
+      opacity: 0.3;
+    }
+    40% {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tdots span {
+      animation: none;
+    }
+  }
+  .tstop {
+    font: inherit;
+    padding: 3px 10px;
+    min-height: 26px;
+    border: 1px solid var(--yap-paper-s2-strong);
+    border-radius: 999px;
+    background: var(--yap-paper-card);
+    color: var(--yap-paper-danger);
+    cursor: pointer;
   }
   .tadd {
     display: inline-flex;

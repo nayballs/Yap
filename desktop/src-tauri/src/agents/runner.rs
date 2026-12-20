@@ -3230,6 +3230,10 @@ fn outcome_of(r: &TurnResult, stopping: bool, problem: Option<&ProblemNote>) -> 
 /// **Stop agent `id`**: a queued one comes off the queue, a running one is
 /// interrupted (ended if it doesn't stop within a few seconds).
 pub fn stop(id: &str) -> Result<Agent, String> {
+    // (Models together: a talk or Both waiting on this turn ends here: agents/together.rs.)
+    if let Some(agent) = store::get(id) {
+        super::together::stopped(&agent);
+    }
     enum Was {
         Queued,
         Live(Option<Arc<Session>>),
