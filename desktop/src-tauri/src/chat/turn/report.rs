@@ -451,8 +451,6 @@ async fn report(id: &str, n: u32, held: bool) {
     // for it goes now (agents/linked.rs).
     if direct {
         crate::agents::linked::turn_ended(conv, &agent, &covered, &reply);
-        // (Models together: Both's second answer, a talk's next message, or the chain's end: agents/together.rs.)
-        crate::agents::together::turn_ended(conv, &agent, &reply);
     }
     if speaks(&agent, n) {
         // Where it's said follows who asked (Remote Control, 2026-11-08): a

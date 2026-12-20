@@ -253,7 +253,7 @@
   <p class="speaker" data-testid="chat-speaker" data-member={speaker.key}>
     <ProviderMark icon={markOf(speaker.key)} size={14} />
     <span class="spname">{speaker.name}</span>
-    {#if speaker.checked}<span class="sprole" data-testid="chat-speaker-checked">checked {speaker.checked}'s last turn</span>{:else if speaker.role}<span class="sprole">{speaker.role}</span>{/if}
+    {#if speaker.role}<span class="sprole">{speaker.role}</span>{/if}
   </p>
 {/if}
 <!-- Focusable for its menu from the keyboard (the ContextMenu key, Shift+F10). -->

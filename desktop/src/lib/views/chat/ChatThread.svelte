@@ -27,8 +27,7 @@
   import ActivityLine from './ActivityLine.svelte';
   import CodeEmpty from './CodeEmpty.svelte';
   // Models together (agents/together.rs): who wrote each answer, named above it.
-  import { together, speakerOf, withoutAgreed } from './together.svelte.js';
-  import TogetherExtras from './TogetherExtras.svelte';
+  import { together, speakerOf } from './together.svelte.js';
   // Yap Code (desktop/src-tauri/src/agents.rs): the pills of the agents an answer
   // started, an agent's report as an agent card (`kind: "agentReport"`), in a
   // Code chat each turn's to-do card under its pill (AgentTodoCard), and a
@@ -554,16 +553,6 @@
               <span class="ctitle">Your plan's limit reset · Yap told {carriedWho(m.text)} to carry on</span>
               <span class="rule"></span>
             </div>
-          {:else if m.kind === 'together'}
-            <!-- Models together (agents/together.rs): Yap handed the turn on ("ChatGPT's turn · talking it through", "Claude
-                 is checking ChatGPT's last turn") or a talk ended ("They agreed after 4 messages · back to you"): Yap's
-                 words, never the person's bubble. -->
-            {@const tline = (together.state?.lines || []).find((l) => l.at === i)}
-            <div class="cleareddiv carried togetherline" role="separator" aria-label={m.text} data-testid="chat-together-line" data-kind={tline?.kind || ''}>
-              <span class="rule"></span>
-              <span class="ctitle">{m.text}</span>
-              <span class="rule"></span>
-            </div>
           {:else if m.kind === 'chatBrief' || m.kind === 'chatEvent' || m.kind === 'prEvent'}
             <!-- A side chat's brief, or what other Code chats sent as this turn (agents/linked.rs), or GitHub's news about
                  its pull request (Auto-fix): theirs, never the person's bubble; a click on a chat's name opens it. -->
@@ -585,9 +574,8 @@
               {/await}
             {/if}
           {:else}
-            {@const inTogether = !!code?.current && together.conversation === chat.activeId && !!together.state?.active}
             <ChatMessage
-              m={inTogether && m.role === 'assistant' && !m.streaming && /<agreed>/i.test(m.text || '') ? { ...m, text: withoutAgreed(m.text) } : m}
+              {m}
               tick={m.role === 'user' ? chat.tickOf(m.id) : null}
               last={i === chat.messages.length - 1}
               sources={chat.citedSources(i)}
@@ -617,12 +605,9 @@
               onedited={(words) => chat.saveEdit(m, words)}
               oneditcancel={() => chat.cancelEdit()}
               changes={changesOf(i)}
-              speaker={inTogether ? speakerOf(together.state, m, chat.messages, i) : null}
+              speaker={code?.current && together.conversation === chat.activeId ? speakerOf(together.state, m) : null}
               onchanges={(c, file) => chat.doc.showChanges({ agentId: c.agent.id, n: c.n, title: (c.agent.turnList || []).find((t) => t.n === c.n)?.title || '', file })}
             />
-            {#if inTogether && m.role === 'assistant'}
-              <TogetherExtras {chat} {m} {i} />
-            {/if}
           {/if}
           {#if chapterAt.has(`${i}:below`)}
             <!-- An answer to this question pinned as a chapter (Pin as chapter): its title above the answer's turn, as
