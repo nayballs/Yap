@@ -13,7 +13,8 @@
   // screenshot frame (app.css .shotframe, snip.md "How a screenshot
   // looks"), and a row of them beside the folded line so they're seen
   // without opening it; a click opens it large (ShotViewer, `onview`).
-  import { chipKind, shotsOf, stepShots, stepsSummary } from './chatSteps.js';
+  import { chipKind, openedApp, shotsOf, stepShots, stepsSummary } from './chatSteps.js';
+  import { appIcons } from './appIcons.svelte.js';
   import { placed, shown } from './chatImages.js';
   import { screenPixels } from './chatShots.svelte.js';
 
@@ -70,9 +71,12 @@
       {#each tools as t, j (j)}
         {@const kind = chipKind(t)}
         {@const shot = paired.on[j]}
+        {@const logo = appIcons[openedApp(t) ?? ''] ?? null}
         <span class="toolchip {kind}" class:withshot={!!shot} role="listitem">
           <span class="line">
-            {#if kind === 'web'}
+            {#if logo}
+              <img class="applogo" src={logo} alt="" draggable="false" />
+            {:else if kind === 'web'}
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z" /></svg>
             {:else if kind === 'calendar'}
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17" /><path d="M8 3v4M16 3v4" /></svg>
@@ -191,6 +195,13 @@
     display: flex;
     align-items: flex-start;
     gap: 6px;
+  }
+  .toolchip .applogo {
+    flex: 0 0 auto;
+    width: 13px;
+    height: 13px;
+    margin-top: 1px;
+    object-fit: contain;
   }
   .toolchip svg {
     width: 11px;

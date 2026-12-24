@@ -782,6 +782,7 @@ pub fn run() {
             calls::app_icons::meeting_app_icons,
             apps::apps_list,
             apps::apps_icons,
+            apps::apps_icons_by_name,
             meetings::end::meeting_end,
             meetings::end::meeting_pause,
             meetings::end::meeting_summarise,

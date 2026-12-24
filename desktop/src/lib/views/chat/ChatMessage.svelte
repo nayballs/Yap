@@ -40,6 +40,8 @@
   import { appLabel } from '../../core/appNames.js';
   import SourcesRow from './SourcesRow.svelte';
   import ChatSteps from './ChatSteps.svelte';
+  import { openedApps } from './chatSteps.js';
+  import { appIcons, wantAppIcons } from './appIcons.svelte.js';
   import BranchSwitch from './BranchSwitch.svelte';
   import { actionTip } from '../../ui/actionTip.js';
   import { whenSaid, whenFull } from '../../core/whenSaid.js';
@@ -127,6 +129,10 @@
   const offers = $derived(m.role === 'assistant' ? (m.offers?.length ? m.offers : m.liveOffers || []) : []);
   // The files it shared into the conversation (chat/shares.rs): the same.
   const shared = $derived(m.role === 'assistant' ? (m.files?.length ? m.files : m.liveFiles || []) : []);
+  // The apps it opened ("open ChatGPT": "Opening ChatGPT."), each with its own logo in the bubble (appIcons.svelte.js).
+  const openedNames = $derived(m.role === 'assistant' ? openedApps(m.tools) : []);
+  $effect(() => wantAppIcons(openedNames));
+  const appMarks = $derived(openedNames.filter((n) => appIcons[n]).slice(0, 4));
   // Its cards that ask: a question of the model's own, a document's outline before the writing and apps on the
   // PC asked for (above the answer, where it asked), and the rest (under it).
   const above = (c) => c.act === 'question' || c.act === 'outline' || c.act === 'access';
@@ -253,6 +259,7 @@
   class:reading
   class:streaming={m.streaming}
   class:fresh={freshCard}
+  class:withapp={appMarks.length > 0}
   role="article"
   tabindex="0"
   aria-label={m.role === 'assistant' ? 'Answer' : 'Your question'}
@@ -264,6 +271,14 @@
   onkeydown={(e) => e.target === e.currentTarget && menuKey(e, onmenu)}
 >
   {#if m.role === 'assistant'}
+    {#if appMarks.length}
+      <!-- The logo of each app it opened, beside its words (as Explorer draws it). -->
+      <span class="appmarks" data-testid="chat-opened-app">
+        {#each appMarks as n (n)}
+          <img src={appIcons[n]} alt="" title={n} draggable="false" data-app={n} />
+        {/each}
+      </span>
+    {/if}
     <!-- (Its passage pills are links: Enter on one clicks it.) -->
     <!-- eslint-disable-next-line svelte/no-at-html-tags — renderMarkdown sanitises its output -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -672,6 +687,30 @@
     margin-top: var(--answer-pull, 0px);
     background: var(--yap-s2);
     border: 1px solid var(--yap-border-subtle);
+  }
+  /* An answer that opened an app: its logo before the words, the words' column beside it. */
+  .cbubble.assistant.withapp {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: start;
+  }
+  .cbubble.assistant.withapp > :global(:not(.appmarks)) {
+    grid-column: 2;
+  }
+  .appmarks {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    display: flex;
+    gap: 4px;
+    /* The first line's middle (under its paragraph's 4px): its height less the logo's, halved. */
+    padding-top: calc(4px + (1.6em * var(--yap-reading-leading) - 20px) / 2);
+  }
+  .appmarks img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+    user-select: none;
   }
   .cbubble.assistant.fresh {
     animation: yap-card-in 280ms ease-out both;

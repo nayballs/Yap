@@ -123,6 +123,8 @@ test('Chat opens an app by itself, with no AI model set up', async ({ yap, main,
   await send(main, 'open notepad');
   await expect(lastAnswer(main)).toHaveText('Opening Notepad.');
   await expect(chipsOfLast(main)).toHaveText(['Opened Notepad']);
+  // The app's own logo in the answer, beside its words (appIcons.svelte.js; test mode's stand-in mark).
+  await expect(lastAnswer(main).getByTestId('chat-opened-app').locator('img')).toHaveAttribute('data-app', 'Notepad');
   // Yap answered, not a model: no model named under it.
   await expect(thread(main).locator('.byline')).toHaveCount(0);
   await expect.poll(() => opened(yap)).toEqual(['Notepad']);
@@ -145,6 +147,7 @@ test('Chat opens an app by itself, with no AI model set up', async ({ yap, main,
   await send(main, 'open spotifire');
   await expect(lastAnswer(main)).toHaveText('I couldn\'t find an app called “spotifire” on this PC. Did you mean Spotify?');
   await expect(chipsOfLast(main)).toHaveText(['Couldn\'t find an app called "spotifire"']);
+  await expect(lastAnswer(main).getByTestId('chat-opened-app')).toHaveCount(0);
   await shot(main, '02-chat-no-such-app');
   // Never a model call, and nothing else opened.
   expect(fakeLlm.requests.length).toBe(calls);

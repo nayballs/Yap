@@ -188,6 +188,37 @@ pub async fn apps_icons(ids: Vec<String>) -> Result<HashMap<String, String>, Str
     tauri::async_runtime::spawn_blocking(move || icons(&ids)).await.map_err(|e| e.to_string())
 }
 
+/// The icons of the apps Chat's answers say Yap opened (an "Opened Spotify"
+/// step: `{ name: PNG data URL }`), shown on the answer. Found by the name
+/// the Start menu shows, which is what the step says; a name that's no app
+/// (or has no icon) is left out. Test mode: a plain stand-in mark for each
+/// app of the stand-in index, so a spec sees it placed.
+#[tauri::command]
+pub async fn apps_icons_by_name(names: Vec<String>) -> Result<HashMap<String, String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let index = apps(false);
+        let found: Vec<(String, String)> = names
+            .iter()
+            .take(20)
+            .filter_map(|n| {
+                let app = index.iter().find(|a| a.name == *n).or_else(|| index.iter().find(|a| a.name.eq_ignore_ascii_case(n)))?;
+                Some((n.clone(), app.id.clone()))
+            })
+            .collect();
+        if crate::shell::e2e::active() {
+            return found.into_iter().map(|(n, _)| (n, STAND_IN_MARK.to_string())).collect();
+        }
+        let ids: Vec<String> = found.iter().map(|(_, id)| id.clone()).collect();
+        let by_id = icons(&ids);
+        found.into_iter().filter_map(|(n, id)| by_id.get(&id).map(|url| (n, url.clone()))).collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Test mode's icon for an app (`apps_icons_by_name`): a plain square.
+const STAND_IN_MARK: &str = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%234a7bd0'/></svg>";
+
 fn icons(ids: &[String]) -> HashMap<String, String> {
     let index = apps(false);
     let missing: Vec<App> = {
