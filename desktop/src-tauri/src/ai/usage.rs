@@ -196,7 +196,7 @@ pub struct Speed {
 impl Speed {
     /// Tokens written a second.
     pub fn per_second(&self) -> Option<f64> {
-        (self.gen_ms > 0 && self.gen_tokens > 0).then(|| self.gen_tokens as f64 * 1000.0 / self.gen_ms as f64)
+        (self.gen_ms > 0 && self.gen_tokens > 0).then_some(self.gen_tokens as f64 * 1000.0 / self.gen_ms as f64)
     }
 }
 

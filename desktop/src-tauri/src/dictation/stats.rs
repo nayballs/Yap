@@ -349,7 +349,7 @@ impl Store {
             .days
             .iter()
             .fold((0, 0, 0.0), |(t, w, s), d| (t + d.timed, w + d.timed_words, s + d.speaking_secs));
-        (timed >= MEASURED_DICTATIONS && secs >= MEASURED_SECS && words > 0).then(|| words as f64 * 60.0 / secs)
+        (timed >= MEASURED_DICTATIONS && secs >= MEASURED_SECS && words > 0).then_some(words as f64 * 60.0 / secs)
     }
 
     /// Minutes saved against typing: every word at [`TYPING_WPM`] against

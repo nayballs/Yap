@@ -91,7 +91,7 @@ fn is_zero(n: &u64) -> bool {
 impl Kept {
     /// [`Kept::total_micros`] in dollars; none kept: not known.
     pub fn total(&self) -> Option<f64> {
-        (self.total_micros > 0).then(|| self.total_micros as f64 / 1_000_000.0)
+        (self.total_micros > 0).then_some(self.total_micros as f64 / 1_000_000.0)
     }
 
     /// Where Claude Code filed this session ([`Kept::cwd`], else Yap's own
