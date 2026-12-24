@@ -538,7 +538,7 @@ pub fn totals(store: &Store, today: NaiveDate, days: i64, name: &dyn Fn(&str) ->
         .map(|(m, priced)| ModelUse {
             name: if m.provider == crate::ai::local_llm::PROVIDER_ONDEVICE { name(&m.model) } else { String::new() },
             tokens: m.tokens(),
-            per_second: (m.gen_ms > 0 && m.gen_tokens > 0).then(|| m.gen_tokens as f64 * 1000.0 / m.gen_ms as f64),
+            per_second: (m.gen_ms > 0 && m.gen_tokens > 0).then_some(m.gen_tokens as f64 * 1000.0 / m.gen_ms as f64),
             cost_micros: priced.then_some(m.cost_micros),
             plan: m.provider == crate::ai::claude_plan::PROVIDER,
             provider: m.provider,
@@ -570,7 +570,7 @@ pub fn speed(store: &Store, today: NaiveDate, days: i64) -> Vec<DaySpeed> {
             (gt > 0 && gm > 0).then(|| DaySpeed {
                 day: day.clone(),
                 per_second: gt as f64 * 1000.0 / gm as f64,
-                read_per_second: (rt > 0 && rm > 0).then(|| rt as f64 * 1000.0 / rm as f64),
+                read_per_second: (rt > 0 && rm > 0).then_some(rt as f64 * 1000.0 / rm as f64),
                 tokens: gt,
             })
         })

@@ -126,7 +126,7 @@ pub fn usual_stt_ms(audio_ms: u64, bench: &[(u64, u64)], recent: &[(u64, u64)]) 
         .iter()
         .filter_map(|&(x, ms)| {
             let expected = at(line, x);
-            (expected >= 1.0).then(|| ms as f64 / expected)
+            (expected >= 1.0).then_some(ms as f64 / expected)
         })
         .collect();
     let scale = median(ratios).unwrap_or(1.0).clamp(SCALE_RANGE.0, SCALE_RANGE.1);

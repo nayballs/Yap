@@ -202,6 +202,28 @@ export function stepsSummary(chips) {
 }
 
 /**
+ * The apps an answer's steps say Yap opened ("Opened Spotify": the fast
+ * path's and `open_app`'s, apps.rs; computer use's `open_application`),
+ * each once, in order — never a page's tab ("Opened a search in tab 2") or
+ * a dev server ("Opened ‘web’ beside the chat"). Pure.
+ */
+export function openedApps(chips) {
+  const out = [];
+  for (const chip of chips ?? []) {
+    const name = openedApp(chip);
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/** The app one step says Yap opened, else null. Pure. */
+export function openedApp(chip) {
+  const m = String(chip ?? '').trim().match(/^Opened (.+)$/);
+  if (!m || /^(a search in tab |‘)/.test(m[1])) return null;
+  return m[1];
+}
+
+/**
  * **The shots the model took, on their steps** (chat/pages/see.rs: a
  * `ShownPicture` with its step's `chip`, "Looked at the page · example.com"):
  * for each chip, the next shot of that chip not yet placed, else null — the

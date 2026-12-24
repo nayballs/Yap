@@ -651,10 +651,18 @@ Chat's and the Voice Assistant's two ways of reaching outside Yap: looking thing
   is off during meetings; Chat's auto-speak stays quiet; TTS reads
   "Battle.net" as "Battle dot net"). Commands `apps_list {refresh}`,
   `apps_icons {ids}` (`IShellItemImageFactory`, 32 px →
-  `app_icons::encode_png`, cached per run). Test mode: nothing launched
+  `app_icons::encode_png`, cached per run), `apps_icons_by_name {names}`
+  (the same icons by the name an "Opened …" step says). **The logo on the
+  answer** (24 Dec 2026): an answer whose steps say "Opened ChatGPT" (the
+  fast path, `open_app`, computer use's `open_application`; never "Opened
+  a search in tab" or a dev server: `openedApps`, chatSteps.js) shows that
+  app's icon at 20 px before its words (ChatMessage.svelte `.appmarks`) and
+  on its step (ChatSteps.svelte), asked once per name per run
+  (`views/chat/appIcons.svelte.js`); no icon, nothing shown. Test mode: nothing launched
   (recorded, debug-only `e2e_opened_apps {clear}`), index =
   `YAP_E2E_APPS` (a JSON `[{id, name, target?, args?}]`, read each call),
-  no icons; unit tests never read `config.json` or this PC's apps
+  no icons (`apps_icons_by_name`: a plain stand-in square per app found,
+  so a spec sees the logo placed); unit tests never read `config.json` or this PC's apps
   (`run_tool`, a thread-local stand-in index; `games()` = the test PC's WoW /
   Classic / Battle.net / Baldur's Gate 3 / Steam entries). `#[ignore]`d
   `this_pcs_apps` (read-only: names, junk, the games' shortcuts and
