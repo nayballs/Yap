@@ -271,21 +271,15 @@
   onkeydown={(e) => e.target === e.currentTarget && menuKey(e, onmenu)}
 >
   {#if m.role === 'assistant'}
-    {#if appMarks.length}
-      <!-- The logo of each app it opened, beside its words (as Explorer draws it). -->
-      <span class="appmarks" data-testid="chat-opened-app">
-        {#each appMarks as n (n)}
-          <img src={appIcons[n]} alt="" title={n} draggable="false" data-app={n} />
-        {/each}
-      </span>
-    {/if}
     <!-- (Its passage pills are links: Enter on one clicks it.) -->
     <!-- eslint-disable-next-line svelte/no-at-html-tags — renderMarkdown sanitises its output -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="cbody" onclick={clickAnswer} use:colourCode use:codeCopy use:markdownVisuals use:fileLinks={codeFiles} use:codeRun={m.streaming ? null : codeFiles}>{@html renderMarkdown(m.streaming ? closePartial(m.text) : m.text, { sources })}</div>
     {#if m.streaming && m.waiting}
       <p class="cwait" aria-live="polite">Waiting for your dictation to finish…</p>
-    {/if}
+    {/if}{#if appMarks.length}<span class="appmarks" data-testid="chat-opened-app">{#each appMarks as n (n)}<img src={appIcons[n]} alt="" title={n} draggable="false" data-app={n} />{/each}</span>{/if}
+    <!-- (↑ The logo of each app it opened, as Explorer draws it: put before its words by the grid, `.appmarks`. Glued to
+         the block before it, so the answer's text gains no space before or after: a spec reads it exactly.) -->
   {:else}
     {#if shotList.length}
       <!-- The screenshots it asked about (snip.rs), over its words as the
@@ -700,7 +694,7 @@
   }
   .appmarks {
     grid-column: 1;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 9;
     display: flex;
     gap: 4px;
     /* The first line's middle (under its paragraph's 4px): its height less the logo's, halved. */
