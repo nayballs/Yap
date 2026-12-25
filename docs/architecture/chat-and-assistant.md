@@ -5306,6 +5306,33 @@ read as one long bar. Now (`ChatThread.svelte`, `ChatView.svelte`,
   picked by a hash of the day and the band (`seedOf`; after midnight the
   night is still the evening before's), so it never changes between
   renders; the band is followed while the screen shows (a minute's tick).
+- **The day itself** (25 Dec 2026, the maintainer: "Merry Christmas… festive
+  greetings or greetings on relevant season days… happy birthday"): on a day
+  that means something the line says so, every band (`occasionOf`, first
+  match wins; `data-occasion` on the start screen). **Your birthday** first
+  ("Happy birthday, Sam" / "Many happy returns, Sam"; About you's
+  `aboutBirthday`, 29 February's on the 28th in other years); then
+  Christmas ("Merry Christmas, Sam", "Christmas morning, Sam", "A cosy
+  Christmas evening, Sam"), Christmas Eve ("'Twas the night before
+  Christmas, Sam" in the evening), New Year's Day ("Happy New Year, Sam",
+  "Here's to 2027, Sam"; at 00:30 already, though the night's seed is the
+  evening before's) and Eve ("Counting down, Sam?" late), Easter (worked
+  out, Western), Halloween, Valentine's, St Patrick's; the seasons turning
+  on the PC's own day (Meeus' equinox and solstice formulas: "First day of
+  spring", "The longest day", "First day of autumn" — "fall" in the US and
+  Canada —, "The shortest day"), flipped in the southern hemisphere; days
+  only a region keeps (Boxing Day in GB, AU, NZ, CA, ZA; Pancake Day in GB,
+  IE, AU, NZ; Bonfire Night in GB; Thanksgiving and the Fourth of July in
+  the US; Thanksgiving and Canada Day in Canada; Australia Day); and a few
+  for fun (a leap day, Pi Day, 4 May, Talk Like a Pirate Day's "Ahoy, Sam",
+  Friday the 13th — not in the small hours, which keep their own line).
+  December 1st–23rd has "'Tis the season, Sam" or "Festive greetings, Sam"
+  about one day-and-band in three. **Where you are** (`greetPlace`):
+  About you's region, else the app's language's ("en-GB"); the south by
+  that country or the PC's time zone. Mother's and Father's Day are left
+  out on purpose (not a happy day for everyone), and so are festivals whose
+  dates need tables or a moon sighting (Lunar New Year, Diwali, Eid,
+  Hanukkah) until they can be got right.
   The e2e suite and Yap Lab put a time of their own in the clock's place
   (`window.__yapTestClock` in ms, then a `yap-test-clock` event; null: the
   real time).

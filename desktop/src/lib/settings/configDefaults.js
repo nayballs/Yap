@@ -284,6 +284,8 @@ export const FIELD_DEFAULTS = {
   // cleanup (RegionSpelling.svelte).
   aboutName: '',
   aboutMe: '',
+  // "Your birthday", "MM-DD" ('' none): Chat's greeting on the day, never told to an AI model.
+  aboutBirthday: '',
   regionCountry: '',
   regionSpelling: true,
   // Connectors (preview): "Let connectors work during meetings", Settings →

@@ -20,7 +20,7 @@
   import { openContextMenu } from '../../ui/contextMenu.svelte.js';
   import { STILL_WORKING_S } from './chatState.svelte.js';
   import { SUMMARY_DIVIDER } from './chatBudget.js';
-  import { greetingFor } from '../../core/greeting.js';
+  import { greetingFor, greetPlace } from '../../core/greeting.js';
   import yapMark from '../../../assets/yap-logo.svg';
   import ChatMessage from './ChatMessage.svelte';
   import CompactedLine from './CompactedLine.svelte';
@@ -216,7 +216,9 @@
     const t = setInterval(() => (clockNow = Date.now()), 60_000);
     return () => clearInterval(t);
   });
-  const hello = $derived(greetingFor(chat.aboutName, new Date(testClock ?? clockNow)));
+  // The day too (Christmas, your birthday — About you's —, the days your region keeps): `place`.
+  const place = $derived({ ...greetPlace(chat.regionCountry), birthday: chat.aboutBirthday });
+  const hello = $derived(greetingFor(chat.aboutName, new Date(testClock ?? clockNow), place));
 
   // The answer's words have begun (a slow start's hint goes).
   const answering = $derived(chat.messages.some((m) => m.streaming && m.text));
@@ -456,7 +458,7 @@
        time of day in the display serif, centred, the message box right under it in the middle of the thread
        (ChatView's `.thread.start`); the first message sends the box down to its place at the foot. A new chat with
        its ghost on (chat/incognito.rs) says so in the greeting's place. -->
-  <div class="hello chatstart" data-testid="chat-start" data-band={chat.incognito ? 'incognito' : hello.band}>
+  <div class="hello chatstart" data-testid="chat-start" data-band={chat.incognito ? 'incognito' : hello.band} data-occasion={chat.incognito ? undefined : hello.occasion}>
     <h1 class="greet">
       {#if chat.incognito}
         <svg class="ghostmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11a7 7 0 0 1 14 0v9l-2.33-1.5L14.33 20 12 18.5 9.67 20l-2.34-1.5z" /><circle cx="9.5" cy="11" r="1" fill="currentColor" stroke="none" /><circle cx="14.5" cy="11" r="1" fill="currentColor" stroke="none" /></svg>

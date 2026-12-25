@@ -282,7 +282,9 @@ on an element that also has a `settings.css` class (`set-note`,
   PC's clock. The spelling switch is in Language Models → Dictation cleanup.
   **About you** (`#settings-about-you`): "What should Yap call you?"
   (`aboutName`, ≤ 60), "Anything the AI should know about you" (`aboutMe`, 300
-  characters, counted), one line on where it goes ("Kept on this PC, and sent
+  characters, counted), "Your birthday" (`aboutBirthday`, "MM-DD": a day and
+  a month picker, saved once both are picked, 29 February included; Chat's
+  greeting on the day, never told to the AI; 25 Dec 2026), one line on where it goes ("Kept on this PC, and sent
   only to the AI model you use with each question: never sent to Yap."), "See
   what the AI is told" (the block as it reads now) and a link to Privacy &
   data; the status re-reads as the fields change. **Startup and updates**

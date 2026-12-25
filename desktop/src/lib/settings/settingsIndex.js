@@ -25,6 +25,7 @@ export const SETTINGS_INDEX = [
   // ---- General ----
   { page: 'general', section: 'Language and region', label: 'Region', desc: 'Prices, units and spelling follow your country', keywords: 'country currency units language location locale time zone', anchor: 'region' },
   { page: 'general', section: 'About you', label: 'What should Yap call you?', desc: 'Your first name, for the AI', keywords: 'name about you profile', anchor: 'about-name' },
+  { page: 'general', section: 'About you', label: 'Your birthday', desc: 'Chat wishes you a happy birthday on the day', keywords: 'birthday birth date greeting', anchor: 'about-birthday' },
   { page: 'general', section: 'About you', label: 'Anything the AI should know about you', desc: 'A line or two the AI keeps in mind', keywords: 'about me personal profile context custom instructions', anchor: 'about-me' },
   { page: 'general', section: 'Startup and updates', label: 'Start Yap when you sign in', desc: 'Yap waits in the tray, ready for your hotkey', keywords: 'login startup boot windows autostart launch', anchor: 'autostart' },
   { page: 'general', section: 'Startup and updates', label: 'Check for updates automatically', desc: 'Downloads new versions in the background', keywords: 'update upgrade version auto-update nightly', anchor: 'update-checks', toggle: 'updateChecksEnabled' },
