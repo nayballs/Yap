@@ -1138,7 +1138,7 @@
   </div>
   <div class="composerfoot">
     <CodeChips {chat} {code} />
-    <ModelChip bind:this={chipRef} {onopensettings} quiet conversationId={chat.activeId} />
+    <ModelChip bind:this={chipRef} {onopensettings} quiet conversationId={chat.activeId} own={code?.engine ?? null} ongiveback={() => code?.unpin()} />
     <!-- (A plain chat's Style and Research are in the + menu since 16 Nov 2026, their chips in the box while on.) -->
     <!-- How much of the model's context this chat uses (bottom right, as
          Claude's chat box shows it); its panel has the day's AI use. -->

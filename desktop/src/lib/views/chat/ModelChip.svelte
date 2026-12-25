@@ -46,8 +46,15 @@
 
   // `quiet`: no pill, just the words (under the Chat composer, as Claude
   // Code shows its model). `conversationId`: the open conversation (the
-  // plan's usage ring says how full it is).
-  let { onopensettings = null, quiet = false, conversationId = null } = $props();
+  // plan's usage ring says how full it is). `own`: a side chat's own engine
+  // (`{provider, model, effort}`, agents/linked.rs `Engine`, 25 Dec 2026): it
+  // works on the other model than Chat's (Claude beside ChatGPT), so the chip
+  // shows that one, and a click offers Chat's model instead (`ongiveback`).
+  let { onopensettings = null, quiet = false, conversationId = null, own = null, ongiveback = null } = $props();
+
+  const ownModel = $derived(own ? { provider: own.provider, id: own.model } : null);
+  const ownWho = $derived(own?.provider === 'chatgpt' ? 'ChatGPT' : 'Claude');
+  let ownOpen = $state(false);
 
   let status = $state(null);
   let open = $state(false);
@@ -133,6 +140,7 @@
   // to Download in front of you.
   function onWindowPointer(e) {
     if (open && wrapEl && !menuOrDialogOpen() && !e.composedPath().includes(wrapEl)) close(false);
+    if (ownOpen && wrapEl && !e.composedPath().includes(wrapEl)) ownOpen = false;
   }
 
   onMount(() => {
@@ -148,7 +156,37 @@
 <svelte:window onpointerdowncapture={onWindowPointer} />
 
 <div class="modelchip" bind:this={wrapEl}>
-  {#if status}
+  {#if ownModel}
+    <button
+      class="chip"
+      class:quiet
+      aria-label={`This side chat works on ${ownWho}: ${modelName(ownModel)}. Change`}
+      aria-haspopup="dialog"
+      aria-expanded={ownOpen}
+      title={`${ownWho} works this side chat, whatever Chat's model is`}
+      onclick={() => (ownOpen = !ownOpen)}
+      data-testid="chip-own-engine"
+    >
+      <ProviderMark icon={modelIcon(ownModel)} glyph="spark" size={14} />
+      <span class="cname">{modelName(ownModel)}</span>
+      <span class="cprov">· this chat's own</span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+    </button>
+    {#if ownOpen}
+      <div class="ownpop" role="dialog" aria-label="This side chat's model" data-testid="chip-own-engine-pop">
+        <p>The chat that started this one picked {ownWho} for it, so it stays on {modelName(ownModel)} whatever Chat's model is.</p>
+        <button
+          type="button"
+          class="ownbtn"
+          onclick={async () => {
+            ownOpen = false;
+            await ongiveback?.();
+          }}
+          data-testid="chip-own-engine-giveback">Use Chat's model instead</button
+        >
+      </div>
+    {/if}
+  {:else if status}
     <button
       class="chip"
       class:quiet
@@ -206,6 +244,38 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .ownpop {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+    z-index: 20;
+    width: 260px;
+    padding: 10px 12px;
+    border: 1px solid var(--yap-border-subtle);
+    border-radius: var(--yap-r-lg);
+    background: var(--yap-s1);
+    box-shadow: var(--yap-shadow-popover);
+    font-size: 12px;
+    color: var(--yap-fg-80);
+  }
+  .ownpop p {
+    margin: 0 0 8px;
+    line-height: 1.4;
+  }
+  .ownbtn {
+    font: inherit;
+    font-weight: 600;
+    padding: 4px 10px;
+    border: 1px solid var(--yap-border-subtle);
+    border-radius: var(--yap-r-full);
+    background: var(--yap-s3);
+    color: var(--yap-fg-80);
+    cursor: pointer;
+  }
+  .ownbtn:focus-visible {
+    outline: none;
+    box-shadow: var(--yap-focus);
   }
   .usage {
     flex: none;

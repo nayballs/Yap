@@ -71,6 +71,8 @@ export function createCodeChats(chat, { opensettings = () => null } = {}) {
   let startedBy = $state({});
   /** The side chats chats' Claude proposed (`{id, by, asked, title, brief, workspace, state, chat}`): cards in their chats. */
   let proposals = $state([]);
+  /** A side chat's id → its own engine (`{provider, model, effort}`, agents/linked.rs `Engine`): its chip shows it. */
+  let engines = $state({});
   let side = $state(read(SIDE_KEY, 'chat') === 'code' ? 'code' : 'chat');
   /** A new chat's workspace, until its first question makes its conversation. */
   let pending = $state(null);
@@ -109,6 +111,7 @@ export function createCodeChats(chat, { opensettings = () => null } = {}) {
       workspaces = r?.workspaces ?? [];
       startedBy = r?.startedBy ?? {};
       proposals = r?.proposals ?? [];
+      engines = r?.engines ?? {};
       loaded = true;
       // A new code chat's pick that's no longer a workspace (removed in
       // Settings → Yap Code) lets it go: the most recent one instead, or none
@@ -337,6 +340,19 @@ export function createCodeChats(chat, { opensettings = () => null } = {}) {
     get workspaces() { return workspaces; },
     get chats() { return chats; },
     get startedBy() { return startedBy; },
+    /** The open chat's own engine, when it's a side chat on one (`{provider, model, effort}`), else null. */
+    get engine() { return chat.activeId != null ? (engines[chat.activeId] ?? null) : null; },
+    /** Give the open chat back to Chat's model (a model picked in its chip). */
+    async unpin() {
+      const id = chat.activeId;
+      if (id == null || !engines[id]) return;
+      try {
+        await invoke('code_chat_unpin', { conversation: id });
+      } catch {
+        /* the list says how it stands */
+      }
+      await refresh();
+    },
     get proposals() { return proposals; },
     /** The chat that started side chat `id` (null: none). */
     parentOf: (id) => (id == null ? null : (startedBy[id] ?? null)),

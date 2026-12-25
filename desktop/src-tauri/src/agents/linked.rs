@@ -38,10 +38,23 @@
 //! its report names the branch. `worktree: false`, or no Git: it shares the
 //! folder, and in its starter's own takes its turn after the starter's.
 //!
+//! **Claude and ChatGPT side by side** (25 Dec 2026, the threads plan's
+//! phase 1: "the ability for claude-codes to message back and forth or
+//! Claude → ChatGPT inside these threads"): `start_chat` takes an `engine`
+//! (`claude` or `chatgpt`), and a side chat on the other one than Chat's
+//! model keeps it ([`Engine`], [`engine_of`]): its turns go to the person's
+//! Claude Code or to Yap's own harness on the ChatGPT plan whatever the
+//! model chip says, so a Claude chat and a ChatGPT chat work at once and
+//! talk through these same tools (the harness has them as function tools).
+//! The chip in such a chat shows its own model; picking one there gives it
+//! back to Chat's ([`unpin`]).
+//!
 //! Kept in `code_links.json` (never `agents.json` or `chats.json`, whose
 //! fields an older Yap sharing the data folder would drop): which chat
-//! started which, the proposals, and what waits to be delivered. The
-//! messages themselves are the chats' own (`chatBrief`, `chatEvent`).
+//! started which, the proposals, what waits to be delivered, and a side
+//! chat's own engine (an older Yap drops that one: the chat then follows
+//! Chat's model, as before). The messages themselves are the chats' own
+//! (`chatBrief`, `chatEvent`).
 //!
 //! The log has ids and counts, never the words.
 
@@ -57,6 +70,12 @@ use super::workspaces::Folder;
 use crate::chat::chats::{self, ChatMessage};
 
 pub const LIST: &str = "list_chats";
+/// `start_chat`'s `engine`: the person's Claude Code.
+pub const CLAUDE: &str = "claude";
+/// `start_chat`'s `engine`: Yap's own harness on the ChatGPT plan.
+pub const CHATGPT: &str = "chatgpt";
+/// A ChatGPT side chat's model when the plan's list was never fetched.
+const CHATGPT_FALLBACK_MODEL: &str = "gpt-5.5";
 pub const READ: &str = "read_chat";
 pub const START: &str = "start_chat";
 pub const MESSAGE: &str = "message_chat";
@@ -142,6 +161,47 @@ pub struct Proposal {
     pub state: String,
     /// The side chat it started.
     pub chat: Option<u64>,
+    /// The engine it starts on (none: Chat's model's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<Engine>,
+}
+
+/// **A side chat's own engine** ([`engine_of`]): the provider its turns go
+/// to (`claude-plan`: the person's Claude Code; `chatgpt`: Yap's harness),
+/// its model and effort. Set when it starts on the other engine than Chat's
+/// model; none: it follows Chat's model chip, as every Code chat did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Engine {
+    pub provider: String,
+    pub model: String,
+    pub effort: String,
+}
+
+impl Engine {
+    /// `claude` or `chatgpt`.
+    pub fn family(&self) -> &'static str {
+        family(&self.provider)
+    }
+}
+
+/// A provider's engine, as `start_chat` names it: `chatgpt` for the ChatGPT
+/// plan, `claude` for anything else (Claude Code takes every other turn). Pure.
+pub fn family(provider: &str) -> &'static str {
+    if provider == crate::ai::chatgpt::PROVIDER {
+        CHATGPT
+    } else {
+        CLAUDE
+    }
+}
+
+/// Its name, as a chat's Claude and the person read it. Pure.
+fn family_name(family: &str) -> &'static str {
+    if family == CHATGPT {
+        "ChatGPT"
+    } else {
+        "Claude"
+    }
 }
 
 /// Words waiting to go to a chat's Claude.
@@ -171,6 +231,9 @@ struct Store {
     started: Vec<Started>,
     proposals: Vec<Proposal>,
     inbox: Vec<Note>,
+    /// Side chats on an engine of their own ([`Engine`]).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    engines: BTreeMap<u64, Engine>,
 }
 
 #[cfg(not(test))]
@@ -253,6 +316,91 @@ pub fn parent_of(chat: u64) -> Option<u64> {
     with_store(|s| s.started.iter().find(|l| l.chat == chat).map(|l| l.by))
 }
 
+/// **Chat `conversation`'s own engine** ([`Engine`]; none: Chat's model's).
+pub fn engine_of(conversation: u64) -> Option<Engine> {
+    with_store(|s| s.engines.get(&conversation).cloned())
+}
+
+/// The side chats on an engine of their own, for the page (`code_chats_list`).
+pub fn engines() -> BTreeMap<u64, Engine> {
+    with_store(|s| s.engines.clone())
+}
+
+/// **The person gave chat `conversation` back to Chat's model** (a model
+/// picked in its chip): its own engine goes. Whether it had one.
+pub fn unpin(conversation: u64) -> bool {
+    let had = with_store(|s| {
+        let had = s.engines.remove(&conversation).is_some();
+        if had {
+            save(s);
+        }
+        had
+    });
+    if had {
+        tracing::info!(conversation, "Code chats: a side chat follows Chat's model again");
+        emit(conversation, None);
+    }
+    had
+}
+
+/// **The provider chat `conversation`'s turns go to**: its own engine's,
+/// else Chat's model's (`turn::goes_to_session`, `direct::send`).
+pub fn provider_for(cfg: &crate::config::YapConfig, conversation: Option<u64>) -> String {
+    conversation.and_then(engine_of).map(|e| e.provider).unwrap_or_else(|| crate::chat::turn::resolve_chat_endpoint(cfg).map(|e| e.3).unwrap_or_default())
+}
+
+/// **The engine a side chat starts on** (`want`: `start_chat`'s `engine`,
+/// empty: the starter's): none when that's Chat's model's own (`global`, its
+/// family; it follows the chip as before), the starter's own when it's
+/// that one, else `ready`'s for it (or why it can't be). Pure.
+fn pick_engine(want: &str, global: Option<&'static str>, starter: Option<&Engine>, ready: impl FnOnce(&'static str) -> Result<Engine, String>) -> Result<Option<Engine>, String> {
+    let starter_family = starter.map(Engine::family).or(global);
+    let want: &'static str = match want.trim().to_lowercase().as_str() {
+        "" => match starter_family {
+            Some(f) => f,
+            None => return Ok(None),
+        },
+        "claude" | "claude code" => CLAUDE,
+        "chatgpt" | "openai" | "codex" | "gpt" => CHATGPT,
+        other => return Err(format!("Nothing was started: there's no engine called \"{other}\". Use claude or chatgpt, or leave it out for this chat's own.")),
+    };
+    if Some(want) == global {
+        return Ok(None);
+    }
+    if let Some(s) = starter.filter(|s| s.family() == want) {
+        return Ok(Some(s.clone()));
+    }
+    ready(want).map(Some)
+}
+
+/// The engine `family` with the person's setup, or why it can't take a side chat.
+fn engine_ready(cfg: &crate::config::YapConfig, family: &str) -> Result<Engine, String> {
+    if family == CHATGPT {
+        if !cfg.agents_harness {
+            return Err("Nothing was started: a ChatGPT side chat needs \"Yap's own harness for other models (preview)\" on in Settings → Yap Code. Tell the user.".into());
+        }
+        if !crate::ai::chatgpt::status().plan {
+            return Err("Nothing was started: Yap isn't signed in to the user's ChatGPT plan (Settings → Language Models → ChatGPT). Tell the user.".into());
+        }
+        let model = crate::ai::model_catalog::models_of(crate::ai::chatgpt::PROVIDER)
+            .and_then(|l| l.into_iter().map(|m| m.id).find(|id| crate::ai::model_catalog::chat_capable(id)))
+            .unwrap_or_else(|| CHATGPT_FALLBACK_MODEL.to_string());
+        return Ok(Engine { provider: crate::ai::chatgpt::PROVIDER.into(), model, effort: cfg.agents_effort.clone() });
+    }
+    if !crate::agents::offered(cfg) {
+        return Err("Nothing was started: a Claude side chat needs Claude Code on this PC and Yap Code on. Tell the user.".into());
+    }
+    Ok(Engine { provider: crate::ai::claude_plan::PROVIDER.into(), model: cfg.agents_model.clone(), effort: cfg.agents_effort.clone() })
+}
+
+/// The engine `start_chat` asked for from chat `by`, with the person's setup.
+fn wanted_engine(by: u64, args: &Map<String, Value>) -> Result<Option<Engine>, String> {
+    let want = args.get("engine").and_then(Value::as_str).unwrap_or("");
+    let cfg = crate::config::load();
+    let global = crate::chat::turn::resolve_chat_endpoint(&cfg).ok().map(|e| family(&e.3));
+    pick_engine(want, global, engine_of(by).as_ref(), |f| engine_ready(&cfg, f))
+}
+
 /// The page's list (`code_chats_list`): side chat → the chat that started
 /// it, and the proposals.
 pub fn listing() -> (BTreeMap<u64, u64>, Vec<Proposal>) {
@@ -267,7 +415,8 @@ pub fn chat_deleted(conversation: u64) {
         s.started.retain(|l| l.chat != conversation && l.by != conversation);
         s.proposals.retain(|p| p.by != conversation);
         s.inbox.retain(|n| n.to != conversation && n.from != conversation);
-        let changed = before != (s.started.len(), s.proposals.len(), s.inbox.len());
+        let pinned = s.engines.remove(&conversation).is_some();
+        let changed = pinned || before != (s.started.len(), s.proposals.len(), s.inbox.len());
         if changed {
             save(s);
         }
@@ -431,7 +580,7 @@ pub fn definitions() -> Vec<Value> {
         json!({
             "name": START,
             "title": "Start a side chat",
-            "description": "Start a side chat: a new Code chat in Yap whose own Claude does a task of its own from your brief, in this chat's workspace or another one, shown under this chat in the list. It works by itself and reports back to this chat when it finishes a turn (you carry on then: never wait, poll or read it in a loop). Write the brief so it stands on its own: the files or area, what done looks like. Only for work that can run apart from yours; a step whose result you need now, do here. In a Git workspace it gets a worktree and branch of its own, cut from the commit your folder is at (commit first anything it needs), and runs alongside you; without Git, or with worktree: false, it shares the folder, and in this chat's own takes its turn after yours (one Claude works in a folder at a time). Start it now (propose: false) only when the user asked in their own words this turn for separate, parallel or background work; otherwise propose it (propose: true): a card in this chat the user starts with a click.",
+            "description": "Start a side chat: a new Code chat in Yap whose own Claude does a task of its own from your brief, in this chat's workspace or another one, shown under this chat in the list. It works by itself and reports back to this chat when it finishes a turn (you carry on then: never wait, poll or read it in a loop). Write the brief so it stands on its own: the files or area, what done looks like. Only for work that can run apart from yours; a step whose result you need now, do here. In a Git workspace it gets a worktree and branch of its own, cut from the commit your folder is at (commit first anything it needs), and runs alongside you; without Git, or with worktree: false, it shares the folder, and in this chat's own takes its turn after yours (one Claude works in a folder at a time). Start it now (propose: false) only when the user asked in their own words this turn for separate, parallel or background work; otherwise propose it (propose: true): a card in this chat the user starts with a click. engine picks who works it: claude (the user's Claude Code) or chatgpt (ChatGPT on the user's plan, through Yap); leave it out for this chat's own, and pick the other only when the user asks for it (\"ask ChatGPT to review it\", a second opinion from the other model). list_chats says who works each chat.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -439,7 +588,8 @@ pub fn definitions() -> Vec<Value> {
                     "brief": { "type": "string", "description": "The task, standing on its own." },
                     "workspace": { "type": "string", "description": "Another workspace by its name (leave out for this chat's)." },
                     "worktree": { "type": "boolean", "description": "Leave out (true): in a Git workspace, a worktree and branch of its own. false: it shares the folder." },
-                    "propose": { "type": "boolean", "description": "true: a card the user starts. false: start now (only when they asked for it this turn)." }
+                    "propose": { "type": "boolean", "description": "true: a card the user starts. false: start now (only when they asked for it this turn)." },
+                    "engine": { "type": "string", "enum": [CLAUDE, CHATGPT], "description": "Who works it: claude or chatgpt. Leave out for this chat's own." }
                 },
                 "required": ["title", "brief", "propose"],
                 "additionalProperties": false
@@ -552,6 +702,8 @@ fn list_for(asking: Option<u64>, query: &str) -> String {
     let now = store::now_secs();
     let (parents, _) = listing();
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    // Who works each one: its own engine's, else Chat's model's.
+    let global = family_name(crate::chat::turn::resolve_chat_endpoint(&crate::config::load()).map_or(CLAUDE, |e| family(&e.3)));
     let mut rows: Vec<(u8, u64, Value)> = Vec::new();
     for id in store::code_chats().keys().copied() {
         let Some((c, folder)) = visible(id) else { continue };
@@ -575,6 +727,7 @@ fn list_for(asking: Option<u64>, query: &str) -> String {
             "path": folder.path,
             "state": state_of(id),
             "lastActive": ago(now, c.updated_ts),
+            "engine": engine_of(id).map_or(global, |e| family_name(e.family())),
         });
         if this {
             row["thisChat"] = json!(true);
@@ -721,6 +874,8 @@ fn start(caller: &Caller, args: &Map<String, Value>) -> Result<String, String> {
     };
     let own = args.get("worktree").and_then(Value::as_bool).unwrap_or(true);
     let propose = args.get("propose").and_then(Value::as_bool).unwrap_or(true);
+    let engine = wanted_engine(caller.conversation, args)?;
+    let on = engine.as_ref().map(|e| format!(" on {}", family_name(e.family()))).unwrap_or_default();
     if propose {
         let p = Proposal {
             id: format!("p{}", store::new_id()),
@@ -735,6 +890,7 @@ fn start(caller: &Caller, args: &Map<String, Value>) -> Result<String, String> {
             ts: store::now_secs(),
             state: "proposed".into(),
             chat: None,
+            engine: engine.clone(),
         };
         with_store(|s| {
             s.proposals.push(p);
@@ -742,12 +898,12 @@ fn start(caller: &Caller, args: &Map<String, Value>) -> Result<String, String> {
         });
         emit(caller.conversation, None);
         tracing::info!(conversation = caller.conversation, "Code chats: a side chat proposed");
-        return Ok(format!("Proposed: a card in this chat offers \"{title}\" in {} for the user to start (or dismiss). Don't start it yourself or do its work here unless they ask; mention it in a line in your answer.", folder.name));
+        return Ok(format!("Proposed: a card in this chat offers \"{title}\"{on} in {} for the user to start (or dismiss). Don't start it yourself or do its work here unless they ask; mention it in a line in your answer.", folder.name));
     }
     if !caller.person {
         return Err("Nothing was started: this turn came from another chat, not from the user. Propose it instead (propose: true), and the user can start it with one click.".into());
     }
-    let side = start_side(caller.conversation, &folder, &from, own, &title, &brief, caller.mode(), &caller.agent.model, &caller.agent.effort)?;
+    let side = start_side(caller.conversation, &folder, &from, own, &title, &brief, caller.mode(), &caller.agent.model, &caller.agent.effort, engine.as_ref())?;
     let chat = side.chat;
     let place = match (&side.worktree, &side.no_worktree) {
         // Its own worktree: it runs beside this chat.
@@ -768,7 +924,7 @@ fn start(caller: &Caller, args: &Map<String, Value>) -> Result<String, String> {
             }
         }
     };
-    Ok(format!("Started side chat {chat} \"{title}\" in {}.{place} Its Claude works on its own; when it finishes a turn, its report comes back to this chat as a message and you carry on then. Don't wait for it, poll it or read it in a loop; message_chat sends it more.", folder.name))
+    Ok(format!("Started side chat {chat} \"{title}\"{on} in {}.{place} Its Claude works on its own; when it finishes a turn, its report comes back to this chat as a message and you carry on then. Don't wait for it, poll it or read it in a loop; message_chat sends it more.", folder.name))
 }
 
 /// A side chat started: its id, its own worktree (when it got one), and why
@@ -782,9 +938,10 @@ struct Side {
 /// **A side chat started** by chat `by` in workspace `folder`: a new Code
 /// chat titled `title`, at `mode` at most, its first message the brief, sent
 /// to its own session at once — in a worktree of its own cut from the folder
-/// `from` (`own`, in a Git workspace: `worktrees.rs`), else in the workspace.
+/// `from` (`own`, in a Git workspace: `worktrees.rs`), else in the workspace;
+/// on `engine` when it has one of its own (its model and effort then).
 #[allow(clippy::too_many_arguments)]
-fn start_side(by: u64, folder: &Folder, from: &str, own: bool, title: &str, brief: &str, mode: Mode, model: &str, effort: &str) -> Result<Side, String> {
+fn start_side(by: u64, folder: &Folder, from: &str, own: bool, title: &str, brief: &str, mode: Mode, model: &str, effort: &str, engine: Option<&Engine>) -> Result<Side, String> {
     let mode = modes::effective(mode, None, folder.cap_mode(), store::bypass_confirmed()).map_err(|r| r.for_model())?;
     let by_title = chats::get(by).map(|c| c.title).unwrap_or_default();
     // Its own worktree first: Git refusing one leaves it sharing the folder, said.
@@ -808,8 +965,12 @@ fn start_side(by: u64, folder: &Folder, from: &str, own: bool, title: &str, brie
     store::set_mode(conv.id, mode.as_str());
     with_store(|s| {
         s.started.push(Started { chat: conv.id, by, ts: store::now_secs() });
+        if let Some(e) = engine {
+            s.engines.insert(conv.id, e.clone());
+        }
         save(s);
     });
+    let (model, effort) = engine.map_or((model, effort), |e| (e.model.as_str(), e.effort.as_str()));
     let worktree = super::worktrees::of(conv.id);
     let mut text = brief_text(by, &by_title, brief);
     if let Some(k) = &worktree {
@@ -822,7 +983,7 @@ fn start_side(by: u64, folder: &Folder, from: &str, own: bool, title: &str, brie
     // Where it works: its worktree, else the workspace (code_chat::folder_of).
     let at = super::code_chat::folder_of(Some(conv.id)).unwrap_or_else(|| folder.clone());
     super::direct::send(conv.id, &at, &text, &[], format!("chat:{}:{index}", conv.id), false, None, model, effort, Some(mode))?;
-    tracing::info!(by, chat = conv.id, mode = mode.as_str(), worktree = worktree.is_some(), "Code chats: a side chat started");
+    tracing::info!(by, chat = conv.id, mode = mode.as_str(), worktree = worktree.is_some(), engine = engine.map_or("chat's", Engine::family), "Code chats: a side chat started");
     Ok(Side { chat: conv.id, worktree, no_worktree })
 }
 
@@ -1092,7 +1253,7 @@ pub fn proposal_start(id: &str) -> Result<u64, String> {
     let own = crate::agents::code_chat::folder_of(Some(p.by)).and_then(|f| crate::chat::tools::agents::chats_agent_in(Some(p.by), &f));
     let model = own.as_ref().map(|a| a.model.clone()).filter(|m| !m.is_empty()).or_else(|| crate::chat::turn::resolve_chat_endpoint(&cfg).ok().map(|e| e.2)).unwrap_or_default();
     let effort = own.map(|a| a.effort).unwrap_or_default();
-    let chat = start_side(p.by, &folder, &p.from, !p.same_folder, &p.title, &p.brief, mode, &model, &effort)?.chat;
+    let chat = start_side(p.by, &folder, &p.from, !p.same_folder, &p.title, &p.brief, mode, &model, &effort, p.engine.as_ref())?.chat;
     with_store(|s| {
         if let Some(q) = s.proposals.iter_mut().find(|q| q.id == id) {
             q.state = "started".into();
@@ -1122,6 +1283,52 @@ pub fn proposal_dismiss(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn engine(provider: &str, model: &str) -> Engine {
+        Engine { provider: provider.into(), model: model.into(), effort: "medium".into() }
+    }
+
+    #[test]
+    fn a_side_chat_keeps_an_engine_only_when_it_isnt_chats_models() {
+        let gpt = engine(crate::ai::chatgpt::PROVIDER, "gpt-5.5");
+        let claude = engine(crate::ai::claude_plan::PROVIDER, "claude-sonnet-5-5");
+        let never = |_: &'static str| -> Result<Engine, String> { panic!("not asked") };
+        // Left out, or Chat's model's own: none of its own (it follows the chip, as before).
+        assert_eq!(pick_engine("", Some(CLAUDE), None, never), Ok(None));
+        assert_eq!(pick_engine("claude", Some(CLAUDE), None, never), Ok(None));
+        assert_eq!(pick_engine("ChatGPT", Some(CHATGPT), None, never), Ok(None));
+        // The other one: the person's setup for it.
+        assert_eq!(pick_engine("chatgpt", Some(CLAUDE), None, |f| Ok(engine(if f == CHATGPT { "chatgpt" } else { "x" }, "gpt-5.5"))), Ok(Some(gpt.clone())));
+        assert_eq!(pick_engine("claude", Some(CHATGPT), None, |_| Ok(claude.clone())), Ok(Some(claude.clone())));
+        // Its setup missing: why, said to the model.
+        assert_eq!(pick_engine("chatgpt", Some(CLAUDE), None, |_| Err("no plan".into())), Err("no plan".into()));
+        // A ChatGPT side chat's own side chat, left out or asked: its starter's engine, model and all.
+        assert_eq!(pick_engine("", Some(CLAUDE), Some(&gpt), never), Ok(Some(gpt.clone())));
+        assert_eq!(pick_engine("gpt", Some(CLAUDE), Some(&gpt), never), Ok(Some(gpt.clone())));
+        // ...and asking for Chat's model's own from there: none of its own.
+        assert_eq!(pick_engine("claude", Some(CLAUDE), Some(&gpt), never), Ok(None));
+        // An engine Yap doesn't have.
+        assert!(pick_engine("gemini", Some(CLAUDE), None, never).unwrap_err().contains("claude or chatgpt"));
+        assert_eq!((family("chatgpt"), family("claude-plan"), family("anthropic")), (CHATGPT, CLAUDE, CLAUDE));
+    }
+
+    #[test]
+    fn a_side_chats_engine_is_kept_and_given_back() {
+        with_store(|s| {
+            s.engines.insert(7, engine("chatgpt", "gpt-5.5"));
+        });
+        assert_eq!(engine_of(7).map(|e| e.model), Some("gpt-5.5".into()));
+        // Saved only when there is one (an older Yap's file stays as it was).
+        assert!(serde_json::to_value(Store::default()).unwrap().get("engines").is_none());
+        assert!(unpin(7));
+        assert!(!unpin(7));
+        assert_eq!(engine_of(7), None);
+        with_store(|s| {
+            s.engines.insert(8, engine("chatgpt", "gpt-5.5"));
+        });
+        chat_deleted(8);
+        assert_eq!(engine_of(8), None);
+    }
 
     fn note(to: u64, from: u64, kind: &str, text: &str) -> Note {
         Note { to, from, title: "Fix \"tabs\" <now>".into(), kind: kind.into(), text: text.into(), status: if kind == "report" { "done".into() } else { String::new() }, cap: String::new(), ts: 1, url: String::new() }
