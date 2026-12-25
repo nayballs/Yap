@@ -65,7 +65,19 @@ How a running Yap finds and installs updates, the installer, the stable and nigh
   folder) exits at once (`updates::installing_now`, at the top of `lib.rs`
   `run`; release builds on Windows) — it would hold the exe — and the
   installer opens the new Yap; one that gave up leaves Yap to open as ever
-  once it's closed. Deliberately **no
+  once it's closed. **And the installer never gives up on a running Yap**
+  (25 Dec 2026: "Failed to kill Yap" again, the log showing six `yap.exe`
+  processes ended before the installer and the old Yap opened again seconds
+  later, round after round): Section Install's check is Yap's own
+  (`nsis/installer.nsi`, "NOTHING IN THE WAY") instead of upstream's
+  one-shot `CheckIfAppIsRunning`. Restart Manager is asked again, a second
+  apart, for up to 8 s; if something still runs `yap.exe` it's renamed to
+  `yap.old.exe` (a running exe can be renamed, never overwritten; `yap.exe`
+  is the only file the install writes there), the new one goes in, and
+  the new Yap, starting, ends whatever runs a `yap.old*.exe` beside it and
+  deletes the file (`procs::end_superseded`, top of `lib.rs` `run`, before
+  the single-instance lock an old Yap would hold). The uninstaller deletes
+  any left over. Deliberately **no
   install-on-quit**: the passive installer's `/R` would relaunch a Yap the
   user just quit, so a downloaded update stays one click away (and the next
   launch re-finds it). Nightly and stable announce alike (once per episode;

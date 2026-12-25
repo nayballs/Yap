@@ -224,6 +224,15 @@ pub fn run() {
         tracing::info!("updates: Yap's own update is installing — this launch steps aside; the installer opens the new Yap");
         std::process::exit(0);
     }
+    // **An old version the installer moved aside** (yap.old.exe, still
+    // running): ended before the single-instance lock, its file deleted.
+    #[cfg(windows)]
+    {
+        let ended = shell::procs::end_superseded();
+        if ended > 0 {
+            tracing::info!(ended, "updates: the old version an update moved aside was still running — ended");
+        }
+    }
 
     let builder = tauri::Builder::default();
 

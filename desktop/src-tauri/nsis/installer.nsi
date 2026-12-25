@@ -15,11 +15,13 @@
 ; Portable changes are marked with "; --- PORTABLE MODE ---" comments, the
 ; data-dir and sign-in removal with "; --- YAP DATA ---", the previous folder
 ; with "; --- YAP: PREVIOUS INSTALL DIR ---" (and its two callers), the
-; associations with "; --- YAP: FILE ASSOCIATIONS ---" (install and uninstall).
+; associations with "; --- YAP: FILE ASSOCIATIONS ---" (install and uninstall),
+; and Section Install's running-app check with "; --- YAP: NOTHING IN THE WAY ---"
+; (retried, then yap.exe renamed aside instead of "Failed to kill Yap").
 ;
 ; When upgrading Tauri, diff this file against the new upstream template and
 ; merge changes while preserving the portable, YAP DATA, PREVIOUS INSTALL
-; DIR and FILE ASSOCIATIONS sections.
+; DIR, FILE ASSOCIATIONS and NOTHING IN THE WAY sections.
 
 Unicode true
 ManifestDPIAware true
@@ -778,6 +780,71 @@ Section WebView2
   ${EndIf}
 SectionEnd
 
+; --- YAP: NOTHING IN THE WAY --- An update never stops at "Failed to kill
+; Yap" (10 and 25 Dec 2026). Upstream's CheckIfAppIsRunning asks Windows'
+; Restart Manager once and gives up if anything still runs yap.exe: an old
+; Yap still exiting, one opened again a moment later, a `yap.exe mcp` an AI
+; app starts again as soon as it's ended. Here: Restart Manager is asked
+; again, a second apart, for up to 8 s; then, if something still runs it,
+; yap.exe is renamed out of the way (Windows lets a running exe be renamed,
+; never overwritten) to yap.old.exe, what runs it goes on from there until
+; it ends, and the new Yap ends it and deletes the file as it starts
+; (shell/procs.rs `end_superseded`). Only Section Install uses this; the
+; uninstaller keeps upstream's check.
+!define /ifndef ERROR_MORE_DATA 234
+Function YapCloseRunning ; $0 = 0 when nothing runs yap.exe any more
+  StrCpy $0 1
+  !insertmacro RestartManager_StartSession $R0
+  ${If} $R0 != ""
+    !insertmacro RestartManager_RegisterFile $R0 "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${If} $0 = 0
+      System::Call 'RSTRTMGR::RmGetList(p R0, *i .r1, *i .r2, p 0, *i .r3) i .r0'
+      ; ERROR_SUCCESS: nothing runs it; ERROR_MORE_DATA: something does
+      ${If} $0 = ${ERROR_MORE_DATA}
+        System::Call 'RSTRTMGR::RmShutdown(p R0, i ${RmForceShutdown}, p 0) i .r0'
+      ${EndIf}
+    ${Else}
+      StrCpy $0 1
+    ${EndIf}
+    !insertmacro RestartManager_EndSession $R0
+  ${EndIf}
+FunctionEnd
+
+Function YapClearTheWay
+  ${IfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    Return
+  ${EndIf}
+  StrCpy $R8 0
+  yap_clear_try:
+    Call YapCloseRunning
+    ${If} $0 = 0
+      Sleep 300 ; Restart Manager's end, let the process go
+      Return
+    ${EndIf}
+    IntOp $R8 $R8 + 1
+    ${If} $R8 < 8
+      DetailPrint "Waiting for ${PRODUCTNAME} to close..."
+      Sleep 1000
+      Goto yap_clear_try
+    ${EndIf}
+  ; Still running it: step round it.
+  DetailPrint "${PRODUCTNAME} is still running: moving the old version aside"
+  Delete "$INSTDIR\${MAINBINARYNAME}.old.exe"
+  ClearErrors
+  Rename "$INSTDIR\${MAINBINARYNAME}.exe" "$INSTDIR\${MAINBINARYNAME}.old.exe"
+  ${If} ${Errors}
+    ; An earlier yap.old.exe still running too: a name of its own.
+    System::Call 'kernel32::GetTickCount() i .r1'
+    ClearErrors
+    Rename "$INSTDIR\${MAINBINARYNAME}.exe" "$INSTDIR\${MAINBINARYNAME}.old-$1.exe"
+    ${If} ${Errors}
+      ; (Not $(failedToKillApp): its product-name placeholder would be the template's.)
+      Abort "${PRODUCTNAME} is still running and couldn't be moved aside. Close it, then run the update again."
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+; --- END YAP: NOTHING IN THE WAY ---
+
 Section Install
   SetOutPath $INSTDIR
 
@@ -785,7 +852,8 @@ Section Install
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  ; --- YAP: NOTHING IN THE WAY --- (upstream: CheckIfAppIsRunning)
+  Call YapClearTheWay
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
@@ -979,6 +1047,8 @@ Section Uninstall
   ; Delete the app directory and its content from disk
   ; Copy main executable
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; --- YAP: NOTHING IN THE WAY --- an old version an update moved aside
+  Delete "$INSTDIR\${MAINBINARYNAME}.old*.exe"
 
   ; Delete resources
   {{#each resources}}
