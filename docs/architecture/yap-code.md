@@ -129,8 +129,8 @@ The feature's name, **Yap Code**, is one constant on each side ([Names](#names))
   2026, `codeWelcome`: "Hi Sam, excited to get started on garden-planner. Here
   are a few ways to begin.", by About you's name, no "Hi" without one) and four
   chips with icons that fill the box and are never sent by themselves
-  (`CODE_PROMPTS`: Pick up recent work, Make a plan, Explain this project,
-  Find and fix what's failing; a chip's label is not always the text). When
+  (`CODE_PROMPTS`, the Claude app's own four: Pick up recent work, Add a repo,
+  Make a plan, Use my tools; a chip's label is not its text). When
   something stands in an agent's way, one line and its button
   (`claudeCodeHint`): not installed (Install Claude Code), too old (How to
   update), signed out while agents pay with the plan (Sign in, then Check

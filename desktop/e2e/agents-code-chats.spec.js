@@ -298,7 +298,7 @@ test('core/codeChats.js: an empty Code chat’s words, and what stands between t
   expect(codeWelcome('  ', 'garden-planner')).toBe('Excited to get started on garden-planner. Here are a few ways to begin.');
   expect(codeWelcome(null, '')).toBe('Excited to get started on this project. Here are a few ways to begin.');
   expect(codeWelcome('Samantha Alexandra Montgomery-Fitzwilliam Jones', 'x')).toBe('Hi Samantha Alexandra, excited to get started on x. Here are a few ways to begin.');
-  expect(CODE_PROMPTS.map((p) => p.label)).toEqual(['Pick up recent work', 'Make a plan', 'Explain this project', "Find and fix what's failing"]);
+  expect(CODE_PROMPTS.map((p) => p.label)).toEqual(['Pick up recent work', 'Add a repo', 'Make a plan', 'Use my tools']);
   expect(CODE_PROMPTS.every((p) => p.text && p.icon)).toBe(true);
   const ready = { loaded: true, installed: true, tooOld: false, loggedIn: true, version: '2.1.296', minVersion: '2.1.259' };
   // Still looking, or ready: nothing to say.
@@ -540,14 +540,14 @@ test('an empty code chat greets you as the Code side, its prompts fill the box; 
 
   // A prompt fills the box, the caret after it, and nothing is sent.
   const before = fakeLlm.requests.length;
-  const fix = "Find and fix what's failing";
-  await empty.getByRole('button', { name: fix }).click();
-  await expect(box(main)).toHaveValue(fix);
-  await expect(box(main)).toBeFocused();
-  expect(await box(main).evaluate((el) => [el.selectionStart, el.selectionEnd])).toEqual([fix.length, fix.length]);
-  // Make a plan leaves the caret after "Make a plan for ", yours to finish.
+  const plan = 'Make a plan for ';
   await empty.getByRole('button', { name: 'Make a plan' }).click();
-  await expect(box(main)).toHaveValue('Make a plan for ');
+  await expect(box(main)).toHaveValue(plan);
+  await expect(box(main)).toBeFocused();
+  expect(await box(main).evaluate((el) => [el.selectionStart, el.selectionEnd])).toEqual([plan.length, plan.length]);
+  // Add a repo: another chip's text in its place, yours to finish.
+  await empty.getByRole('button', { name: 'Add a repo' }).click();
+  await expect(box(main)).toHaveValue('Clone this repo into this folder: ');
   await main.waitForTimeout(400);
   expect(fakeLlm.requests.length).toBe(before);
   await expect(empty).toBeVisible();

@@ -210,14 +210,14 @@ export function codeWelcome(name, workspace) {
 }
 
 /**
- * The one-tap ways to begin, the Claude app's chips with an icon each: `label` on the chip, `text` into the
+ * The one-tap ways to begin, the Claude app's Projects chips (its four, in its order) with an icon each: `label` on the chip, `text` into the
  * box (never sent by itself: a request here can send an agent), `icon` a key of CodeEmpty's icons.
  */
 export const CODE_PROMPTS = [
   { label: 'Pick up recent work', text: 'Pick up where this project left off: look at the recent changes and tell me what is in progress.', icon: 'recent' },
+  { label: 'Add a repo', text: 'Clone this repo into this folder: ', icon: 'repo' },
   { label: 'Make a plan', text: 'Make a plan for ', icon: 'plan' },
-  { label: 'Explain this project', text: 'Explain how this project is laid out', icon: 'explain' },
-  { label: 'Find and fix what\'s failing', text: "Find and fix what's failing", icon: 'fix' },
+  { label: 'Use my tools', text: 'Look at the tools and MCP servers I have set up, and use them to ', icon: 'tools' },
 ];
 
 /**
