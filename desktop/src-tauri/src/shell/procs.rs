@@ -102,6 +102,55 @@ pub fn update_installer_running() -> bool {
         .any(|p| imp::live_image_path(p.pid).is_some_and(|full| full.to_ascii_lowercase().contains("-updater-")))
 }
 
+/// **An old version an update moved aside, ended and deleted** (25 Dec
+/// 2026: "Failed to kill Yap" again). When something still runs `yap.exe`
+/// after 8 s of Windows' Restart Manager, the installer renames it to
+/// `yap.old.exe` (`nsis/installer.nsi`, "NOTHING IN THE WAY") and puts the
+/// new one in its place; what ran the old one goes on from the renamed file.
+/// The new Yap, starting, ends every process running a `yap.old*.exe` beside
+/// it (an old Yap would hold the single-instance lock and swallow this
+/// launch; an old `yap.exe mcp` its AI app starts again from `yap.exe`), waits
+/// for them to go, and deletes the files. Returns how many it ended.
+#[cfg(windows)]
+pub fn end_superseded() -> usize {
+    let Ok(exe) = std::env::current_exe() else { return 0 };
+    let (Some(dir), Some(stem)) = (exe.parent(), exe.file_stem().map(|s| s.to_string_lossy().into_owned())) else {
+        return 0;
+    };
+    let dir_s = dir.to_string_lossy().into_owned();
+    // Beside this exe, never in a folder of its own.
+    let in_dir = |full: &str| full.replace('/', "\\").rsplit_once('\\').is_some_and(|(parent, _)| same_file(parent, &dir_s));
+    let pids: Vec<u32> = imp::snapshot()
+        .into_iter()
+        .filter(|p| p.pid != std::process::id() && is_superseded(&p.exe, &stem))
+        .filter(|p| imp::live_image_path(p.pid).is_some_and(|full| in_dir(&full)))
+        .map(|p| p.pid)
+        .collect();
+    let ended = pids.iter().filter(|&&pid| imp::kill(pid)).count();
+    // Gone before the single-instance lock is taken (up to 3 s).
+    for _ in 0..30 {
+        if pids.iter().all(|&pid| imp::live_image_path(pid).is_none()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if is_superseded(&entry.file_name().to_string_lossy(), &stem) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    ended
+}
+
+/// `yap.old.exe` / `yap.old-<n>.exe` for the exe `stem` ([`end_superseded`]). Pure.
+pub fn is_superseded(file_name: &str, stem: &str) -> bool {
+    let f = file_name.to_ascii_lowercase();
+    let old = format!("{}.old", stem.to_ascii_lowercase());
+    !stem.is_empty() && f.ends_with(".exe") && f.strip_prefix(&old).is_some_and(|rest| rest == ".exe" || rest.starts_with('-'))
+}
+
 /// An update installer's file name ([`update_installer_running`]). Pure.
 #[cfg_attr(debug_assertions, allow(dead_code))]
 pub fn is_update_installer(exe: &str) -> bool {
@@ -413,6 +462,15 @@ mod tests {
         assert!(!same_file("", ""));
         // This test's own process is never among them.
         assert!(!others_of_this_exe().contains(&std::process::id()));
+    }
+
+    /// 25 Dec 2026: the old version an update moved aside, told apart from Yap itself.
+    #[test]
+    fn only_an_old_version_moved_aside_is_superseded() {
+        assert!(is_superseded("yap.old.exe", "yap") && is_superseded("YAP.OLD-123456.exe", "yap"));
+        assert!(!is_superseded("yap.exe", "yap") && !is_superseded("yap-old.exe", "yap"));
+        assert!(!is_superseded("yap.older.exe", "yap") && !is_superseded("yap.old.txt", "yap"));
+        assert!(!is_superseded("notyap.old.exe", "yap") && !is_superseded("yap.old.exe", ""));
     }
 
     #[test]

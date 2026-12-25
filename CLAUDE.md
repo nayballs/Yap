@@ -234,7 +234,7 @@ One line per module: what it is, and at most the one or two facts to know before
 - `auth.rs` — optional accounts: sign-in, the session.
 - `privacy/net.rs` — every request through one place (`send_for(Purpose)`); never content.
 - `privacy/diagnostics.rs` / `export.rs` / `reset.rs` — Report a problem and Download your data (a .zip, never uploaded); Reset.
-- `updates.rs` — background update checks and downloads, safe install.
+- `updates.rs` — background update checks and downloads, safe install; the installer never stops at a running Yap (renamed aside, `nsis/installer.nsi`).
 
 **App shell, config, tests** — [app-shell.md](./docs/architecture/app-shell.md), [config-and-data.md](./docs/architecture/config-and-data.md), [build-and-test.md](./docs/architecture/build-and-test.md)
 - `main.rs` — entry; the `yap.exe` subcommands (`mcp`, `diarize`, `eval`, `bench`, `dictation-check`, `fake-claude`, `fake-gh`…) run before the app starts.
