@@ -11,7 +11,10 @@
 // your birthday (About you's `aboutBirthday`, "MM-DD", only ever used here),
 // Christmas, New Year, Easter, Halloween, the solstices and equinoxes (by the
 // hemisphere), a few your region keeps (Bonfire Night, Thanksgiving…) and the
-// fun and geeky ones (May the Fourth, Pi Day, Towel Day, Friday the 13th). December's run-up has a festive line
+// fun and geeky ones (May the Fourth, Pi Day, Towel Day, Friday the 13th).
+// Every line is something a person would say to you out loud ("Merry Christmas,
+// Sam", "Working late, Sam?"), never a caption ("Christmas morning, Sam":
+// the maintainer, 25 Dec 2026). December's run-up has a festive line
 // now and then. `occasionOf` picks the day's one; `place` says where you are.
 
 /** The time bands, by the local hour: [band, from hour, to hour (exclusive)]. */
@@ -33,14 +36,14 @@ const LINES = {
   late: [
     { named: 'Burning the midnight oil, {name}?', plain: 'Burning the midnight oil?' },
     { named: 'Still up, {name}?', plain: 'Still up?' },
-    { named: 'Night owl mode, {name}', plain: 'Night owl mode' },
-    { named: 'The quiet hours, {name}', plain: 'The quiet hours' },
+    { named: 'Late one tonight, {name}?', plain: 'Late one tonight?' },
+    { named: 'Working late, {name}?', plain: 'Working late?' },
   ],
   // Very early (05:00–06:59).
   early: [
-    { named: 'Early start, {name}', plain: 'Early start' },
-    { named: 'First light, {name}', plain: 'First light' },
-    { named: 'Ahead of the day, {name}', plain: 'Ahead of the day' },
+    { named: 'Early start today, {name}?', plain: 'Early start today?' },
+    { named: "You're up early, {name}", plain: "You're up early" },
+    { named: 'Getting a head start, {name}?', plain: 'Getting a head start?' },
   ],
 };
 
@@ -155,15 +158,16 @@ const OCCASIONS = [
     id: 'christmas',
     on: (d) => d.getMonth() === 11 && d.getDate() === 25,
     all: [L('Merry Christmas, {name}', 'Merry Christmas')],
-    morning: [L('Merry Christmas, {name}', 'Merry Christmas'), L('Christmas morning, {name}', 'Christmas morning')],
-    evening: [L('Merry Christmas, {name}', 'Merry Christmas'), L('A cosy Christmas evening, {name}', 'A cosy Christmas evening')],
+    morning: [L('Merry Christmas, {name}', 'Merry Christmas'), L('Morning, {name}. Merry Christmas', 'Good morning, and Merry Christmas')],
+    afternoon: [L('Merry Christmas, {name}', 'Merry Christmas'), L('Having a good Christmas, {name}?', 'Having a good Christmas?')],
+    evening: [L('Merry Christmas, {name}', 'Merry Christmas'), L("Hope you've had a lovely Christmas, {name}", "Hope you've had a lovely Christmas")],
   },
   {
     id: 'christmas-eve',
     on: (d) => d.getMonth() === 11 && d.getDate() === 24,
-    all: [L('Christmas Eve, {name}', 'Christmas Eve'), L('Nearly Christmas, {name}', 'Nearly Christmas')],
-    evening: [L("'Twas the night before Christmas, {name}", "'Twas the night before Christmas")],
-    late: [L("'Twas the night before Christmas, {name}", "'Twas the night before Christmas")],
+    all: [L('Happy Christmas Eve, {name}', 'Happy Christmas Eve'), L('Nearly Christmas, {name}', 'Nearly Christmas')],
+    evening: [L('Happy Christmas Eve, {name}', 'Happy Christmas Eve'), L('Not long now, {name}', 'Not long now')],
+    late: [L('Not long now, {name}', 'Not long now')],
   },
   {
     id: 'boxing-day',
@@ -178,8 +182,8 @@ const OCCASIONS = [
   {
     id: 'new-years-eve',
     on: (d) => d.getMonth() === 11 && d.getDate() === 31,
-    all: [L('The last day of the year, {name}', 'The last day of the year'), L("New Year's Eve, {name}", "New Year's Eve")],
-    evening: [L("New Year's Eve, {name}", "New Year's Eve"), L('Nearly midnight, {name}', 'Nearly midnight')],
+    all: [L("Happy New Year's Eve, {name}", "Happy New Year's Eve"), L('Last day of the year, {name}', 'Last day of the year')],
+    evening: [L("Happy New Year's Eve, {name}", "Happy New Year's Eve"), L('Big night tonight, {name}?', 'Big night tonight?')],
     late: [L('Counting down, {name}?', 'Counting down?')],
   },
   {
@@ -195,7 +199,7 @@ const OCCASIONS = [
     on: (d, p) => ['GB', 'IE', 'AU', 'NZ'].includes(p.region) && sameDay(d, plusDays(easterOf(d.getFullYear()), -47)),
     all: [L('Happy Pancake Day, {name}', 'Happy Pancake Day')],
   },
-  { id: 'bonfire-night', on: (d, p) => p.region === 'GB' && d.getMonth() === 10 && d.getDate() === 5, all: [L('Happy Bonfire Night, {name}', 'Happy Bonfire Night')], morning: [L('Remember, remember, {name}', 'Remember, remember')] },
+  { id: 'bonfire-night', on: (d, p) => p.region === 'GB' && d.getMonth() === 10 && d.getDate() === 5, all: [L('Happy Bonfire Night, {name}', 'Happy Bonfire Night')] },
   { id: 'thanksgiving', on: (d, p) => p.region === 'US' && sameDay(d, nthWeekday(d.getFullYear(), 10, 4, 4)), all: [L('Happy Thanksgiving, {name}', 'Happy Thanksgiving')] },
   { id: 'thanksgiving-ca', on: (d, p) => p.region === 'CA' && sameDay(d, nthWeekday(d.getFullYear(), 9, 1, 2)), all: [L('Happy Thanksgiving, {name}', 'Happy Thanksgiving')] },
   { id: 'fourth-of-july', on: (d, p) => p.region === 'US' && d.getMonth() === 6 && d.getDate() === 4, all: [L('Happy Fourth of July, {name}', 'Happy Fourth of July')] },
@@ -205,45 +209,45 @@ const OCCASIONS = [
   {
     id: 'spring',
     on: (d, p) => sameDay(d, seasonDay(d.getFullYear(), p.south ? 2 : 0)),
-    all: [L('First day of spring, {name}', 'First day of spring')],
+    all: [L('Happy first day of spring, {name}', 'Happy first day of spring')],
   },
   {
     id: 'longest-day',
     on: (d, p) => sameDay(d, seasonDay(d.getFullYear(), p.south ? 3 : 1)),
-    all: [L('The longest day, {name}', 'The longest day of the year'), L('Midsummer, {name}', 'Midsummer')],
+    all: [L("It's the longest day, {name}", "It's the longest day of the year"), L('Happy midsummer, {name}', 'Happy midsummer')],
   },
   {
     id: 'autumn',
     on: (d, p) => sameDay(d, seasonDay(d.getFullYear(), p.south ? 0 : 2)),
-    all: [L('First day of autumn, {name}', 'First day of autumn')],
-    fall: [L('First day of fall, {name}', 'First day of fall')],
+    all: [L('Happy first day of autumn, {name}', 'Happy first day of autumn')],
+    fall: [L('Happy first day of fall, {name}', 'Happy first day of fall')],
   },
   {
     id: 'shortest-day',
     on: (d, p) => sameDay(d, seasonDay(d.getFullYear(), p.south ? 1 : 3)),
-    all: [L('The shortest day, {name}', 'The shortest day of the year'), L('Midwinter, {name}', 'Midwinter')],
+    all: [L("It's the shortest day, {name}", "It's the shortest day of the year"), L('Happy winter solstice, {name}', 'Happy winter solstice')],
   },
   // Just for fun, and the geeky days (25 Dec 2026, the maintainer: "May the Fourth be with you and geeky greetings").
-  { id: 'leap-day', on: (d) => d.getMonth() === 1 && d.getDate() === 29, all: [L('A bonus day, {name}', 'A bonus day')] },
+  { id: 'leap-day', on: (d) => d.getMonth() === 1 && d.getDate() === 29, all: [L('Happy leap day, {name}', 'Happy leap day')] },
   { id: 'pi-day', on: (d) => d.getMonth() === 2 && d.getDate() === 14, all: [L('Happy Pi Day, {name}', 'Happy Pi Day')] },
   { id: 'first-contact-day', on: (d) => d.getMonth() === 3 && d.getDate() === 5, all: [L('Live long and prosper, {name}', 'Live long and prosper')] },
   { id: 'may-the-fourth', on: (d) => d.getMonth() === 4 && d.getDate() === 4, all: [L('May the Fourth be with you, {name}', 'May the Fourth be with you')] },
-  { id: 'revenge-of-the-fifth', on: (d) => d.getMonth() === 4 && d.getDate() === 5, all: [L('Revenge of the Fifth, {name}', 'Revenge of the Fifth')] },
+  { id: 'revenge-of-the-fifth', on: (d) => d.getMonth() === 4 && d.getDate() === 5, all: [L('Happy Revenge of the Fifth, {name}', 'Happy Revenge of the Fifth')] },
   { id: 'towel-day', on: (d) => d.getMonth() === 4 && d.getDate() === 25, all: [L("Don't forget your towel, {name}", "Don't forget your towel")] },
   { id: 'tau-day', on: (d) => d.getMonth() === 5 && d.getDate() === 28, all: [L('Happy Tau Day, {name}', 'Happy Tau Day')] },
   { id: 'sysadmin-day', on: (d) => sameDay(d, nthWeekday(d.getFullYear(), 6, 5, -1)), all: [L('Happy Sysadmin Day, {name}', 'Happy Sysadmin Day')] },
   // The 256th day of the year: 13 September, the 12th in a leap year.
   { id: 'programmers-day', on: (d) => sameDay(d, new Date(d.getFullYear(), 0, 256)), all: [L("Happy Programmers' Day, {name}", "Happy Programmers' Day")] },
-  { id: 'pirate-day', on: (d) => d.getMonth() === 8 && d.getDate() === 19, all: [L('Ahoy, {name}', 'Ahoy there')] },
-  { id: 'hobbit-day', on: (d) => d.getMonth() === 8 && d.getDate() === 22, all: [L('Happy Hobbit Day, {name}', 'Happy Hobbit Day')], morning: [L('Second breakfast, {name}?', 'Second breakfast?')] },
+  { id: 'pirate-day', on: (d) => d.getMonth() === 8 && d.getDate() === 19, all: [L('Ahoy there, {name}', 'Ahoy there')] },
+  { id: 'hobbit-day', on: (d) => d.getMonth() === 8 && d.getDate() === 22, all: [L('Happy Hobbit Day, {name}', 'Happy Hobbit Day')], morning: [L('Time for second breakfast, {name}?', 'Time for second breakfast?')] },
   { id: 'ada-lovelace-day', on: (d) => sameDay(d, nthWeekday(d.getFullYear(), 9, 2, 2)), all: [L('Happy Ada Lovelace Day, {name}', 'Happy Ada Lovelace Day')] },
   { id: 'mole-day', on: (d) => d.getMonth() === 9 && d.getDate() === 23, all: [L('Happy Mole Day, {name}', 'Happy Mole Day')] },
   { id: 'fibonacci-day', on: (d) => d.getMonth() === 10 && d.getDate() === 23, all: [L('Happy Fibonacci Day, {name}', 'Happy Fibonacci Day')] },
-  { id: 'friday-13th', on: (d) => d.getDay() === 5 && d.getDate() === 13, all: [L('Friday the 13th, {name}', 'Friday the 13th')], late: null },
+  { id: 'friday-13th', on: (d) => d.getDay() === 5 && d.getDate() === 13, all: [L("It's Friday the 13th, {name}", "It's Friday the 13th")], late: null },
 ];
 
 /** December's run-up (1st–23rd): now and then, a festive line instead of the plain one. */
-const FESTIVE = [L("'Tis the season, {name}", "'Tis the season"), L('Festive greetings, {name}', 'Festive greetings')];
+const FESTIVE = [L("'Tis the season, {name}", "'Tis the season"), L('Feeling festive, {name}?', 'Feeling festive?')];
 
 /**
  * The day's occasion at local time `date`, or null: `{ id, lines }`. `place` is
