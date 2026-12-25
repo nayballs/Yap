@@ -5299,9 +5299,9 @@ read as one long bar. Now (`ChatThread.svelte`, `ChatView.svelte`,
   read with the voice settings, again on every config save; one line, at
   most 40 characters cut at a word), "Good morning" and so on without one.
   The odd hours have a small warm set, never about sleep: late (23:00–04:59)
-  "Burning the midnight oil, Sam?", "Still up, Sam?", "Night owl mode, Sam",
-  "The quiet hours, Sam"; very early (05:00–06:59) "Early start, Sam",
-  "First light, Sam", "Ahead of the day, Sam". A weekend morning or
+  "Burning the midnight oil, Sam?", "Still up, Sam?", "Late one tonight,
+  Sam?", "Working late, Sam?"; very early (05:00–06:59) "Early start today,
+  Sam?", "You're up early, Sam", "Getting a head start, Sam?". A weekend morning or
   afternoon is "Happy Saturday, Sam" about one day in three. The line is
   picked by a hash of the day and the band (`seedOf`; after midnight the
   night is still the evening before's), so it never changes between
@@ -5312,26 +5312,33 @@ read as one long bar. Now (`ChatThread.svelte`, `ChatView.svelte`,
   match wins; `data-occasion` on the start screen). **Your birthday** first
   ("Happy birthday, Sam" / "Many happy returns, Sam"; About you's
   `aboutBirthday`, 29 February's on the 28th in other years); then
-  Christmas ("Merry Christmas, Sam", "Christmas morning, Sam", "A cosy
-  Christmas evening, Sam"), Christmas Eve ("'Twas the night before
-  Christmas, Sam" in the evening), New Year's Day ("Happy New Year, Sam",
+  Christmas ("Merry Christmas, Sam", "Morning, Sam. Merry Christmas",
+  "Having a good Christmas, Sam?", "Hope you've had a lovely Christmas,
+  Sam"), Christmas Eve ("Happy Christmas Eve, Sam", "Not long now, Sam"
+  in the evening), New Year's Day ("Happy New Year, Sam",
   "Here's to 2027, Sam"; at 00:30 already, though the night's seed is the
   evening before's) and Eve ("Counting down, Sam?" late), Easter (worked
   out, Western), Halloween, Valentine's, St Patrick's; the seasons turning
   on the PC's own day (Meeus' equinox and solstice formulas: "First day of
-  spring", "The longest day", "First day of autumn" — "fall" in the US and
-  Canada —, "The shortest day"), flipped in the southern hemisphere; days
+  spring, Sam" — Happy first day of… —, "It's the longest day, Sam", "Happy
+  first day of autumn" — "fall" in the US and Canada —, "It's the shortest
+  day, Sam"), flipped in the southern hemisphere; days
   only a region keeps (Boxing Day in GB, AU, NZ, CA, ZA; Pancake Day in GB,
   IE, AU, NZ; Bonfire Night in GB; Thanksgiving and the Fourth of July in
   the US; Thanksgiving and Canada Day in Canada; Australia Day); and the
   fun and geeky ones (a leap day, Pi Day, First Contact Day's "Live long and
-  prosper, Sam", "May the Fourth be with you, Sam", "Revenge of the Fifth",
+  prosper, Sam", "May the Fourth be with you, Sam", "Happy Revenge of the Fifth",
   Towel Day's "Don't forget your towel", Tau Day, Sysadmin Day (July's last
-  Friday), Programmers' Day (the 256th day), Talk Like a Pirate Day's "Ahoy,
-  Sam", Hobbit Day — "Second breakfast, Sam?" in the morning —, Ada
+  Friday), Programmers' Day (the 256th day), Talk Like a Pirate Day's "Ahoy
+  there, Sam", Hobbit Day — "Time for second breakfast, Sam?" in the morning —, Ada
   Lovelace Day (October's second Tuesday), Mole Day, Fibonacci Day, and
   Friday the 13th — not in the small hours, which keep their own line).
-  December 1st–23rd has "'Tis the season, Sam" or "Festive greetings, Sam"
+  **Every line is something a person would say out loud** (the maintainer,
+  25 Dec 2026, of "Christmas morning, Nathan": "how you would speak in these
+  scenarios"): "Merry Christmas, Sam", "Working late, Sam?", "It's Friday
+  the 13th, Sam", never a caption or a quote ("Night owl mode", "'Twas the
+  night before Christmas", "Remember, remember").
+  December 1st–23rd has "'Tis the season, Sam" or "Feeling festive, Sam?"
   about one day-and-band in three. **Where you are** (`greetPlace`):
   About you's region, else the app's language's ("en-GB"); the south by
   that country or the PC's time zone. Mother's and Father's Day are left
