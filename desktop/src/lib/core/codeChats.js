@@ -4,8 +4,6 @@
 // person's workspaces, where Chat hands tasks to their own Claude Code).
 // The words they share and the list's grouping, pure.
 
-import { greetName } from './greeting.js';
-
 /**
  * **The feature's name**, in one place (Rust's is `agents::FEATURE`): "Jobs"
  * until 7 Nov 2026, and the app's own name will change too. Never "Claude
@@ -198,13 +196,19 @@ export function pickerRows(workspaces, current) {
 
 // ---- an empty Code chat's greeting (CodeEmpty.svelte) ----
 
+/** What a Code chat is for, in one line (the phone's empty Code chat, phone/web/page/link.js). */
+export const CODE_INTRO = 'Ask for a change, a fix or an explanation. Agents run your own Claude Code here, and you can follow each step beside the chat.';
+
 /**
  * **The welcome** (25 Dec 2026, after the Claude app's Projects): "Hi Sam, excited to get started on
  * garden-planner. Here are a few ways to begin." under "Work in garden-planner". `name`: About you's
- * (`aboutName`, cut as Chat's greeting cuts it); none: no "Hi".
+ * (`aboutName`, cut as Chat's greeting cuts it: core/greeting.js `greetName`, not imported, so this module
+ * stays one file the phone can load on its own); none: no "Hi".
  */
 export function codeWelcome(name, workspace) {
-  const who = greetName(name);
+  const one = String(name ?? '').replace(/\s+/g, ' ').trim();
+  const cut = one.slice(0, 40);
+  const who = one.length <= 40 ? one : (cut.lastIndexOf(' ') > 0 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).trim();
   const where = String(workspace ?? '').trim() || 'this project';
   return `${who ? `Hi ${who}, excited` : 'Excited'} to get started on ${where}. Here are a few ways to begin.`;
 }
