@@ -10,8 +10,8 @@
 // birthday"): on a day that means something the line says so, all day long —
 // your birthday (About you's `aboutBirthday`, "MM-DD", only ever used here),
 // Christmas, New Year, Easter, Halloween, the solstices and equinoxes (by the
-// hemisphere), a few your region keeps (Bonfire Night, Thanksgiving…) and a few
-// just for fun (Pi Day, Friday the 13th). December's run-up has a festive line
+// hemisphere), a few your region keeps (Bonfire Night, Thanksgiving…) and the
+// fun and geeky ones (May the Fourth, Pi Day, Towel Day, Friday the 13th). December's run-up has a festive line
 // now and then. `occasionOf` picks the day's one; `place` says where you are.
 
 /** The time bands, by the local hour: [band, from hour, to hour (exclusive)]. */
@@ -223,11 +223,22 @@ const OCCASIONS = [
     on: (d, p) => sameDay(d, seasonDay(d.getFullYear(), p.south ? 1 : 3)),
     all: [L('The shortest day, {name}', 'The shortest day of the year'), L('Midwinter, {name}', 'Midwinter')],
   },
-  // Just for fun.
+  // Just for fun, and the geeky days (25 Dec 2026, the maintainer: "May the Fourth be with you and geeky greetings").
   { id: 'leap-day', on: (d) => d.getMonth() === 1 && d.getDate() === 29, all: [L('A bonus day, {name}', 'A bonus day')] },
   { id: 'pi-day', on: (d) => d.getMonth() === 2 && d.getDate() === 14, all: [L('Happy Pi Day, {name}', 'Happy Pi Day')] },
-  { id: 'may-the-fourth', on: (d) => d.getMonth() === 4 && d.getDate() === 4, all: [L('May the fourth be with you, {name}', 'May the fourth be with you')] },
+  { id: 'first-contact-day', on: (d) => d.getMonth() === 3 && d.getDate() === 5, all: [L('Live long and prosper, {name}', 'Live long and prosper')] },
+  { id: 'may-the-fourth', on: (d) => d.getMonth() === 4 && d.getDate() === 4, all: [L('May the Fourth be with you, {name}', 'May the Fourth be with you')] },
+  { id: 'revenge-of-the-fifth', on: (d) => d.getMonth() === 4 && d.getDate() === 5, all: [L('Revenge of the Fifth, {name}', 'Revenge of the Fifth')] },
+  { id: 'towel-day', on: (d) => d.getMonth() === 4 && d.getDate() === 25, all: [L("Don't forget your towel, {name}", "Don't forget your towel")] },
+  { id: 'tau-day', on: (d) => d.getMonth() === 5 && d.getDate() === 28, all: [L('Happy Tau Day, {name}', 'Happy Tau Day')] },
+  { id: 'sysadmin-day', on: (d) => sameDay(d, nthWeekday(d.getFullYear(), 6, 5, -1)), all: [L('Happy Sysadmin Day, {name}', 'Happy Sysadmin Day')] },
+  // The 256th day of the year: 13 September, the 12th in a leap year.
+  { id: 'programmers-day', on: (d) => sameDay(d, new Date(d.getFullYear(), 0, 256)), all: [L("Happy Programmers' Day, {name}", "Happy Programmers' Day")] },
   { id: 'pirate-day', on: (d) => d.getMonth() === 8 && d.getDate() === 19, all: [L('Ahoy, {name}', 'Ahoy there')] },
+  { id: 'hobbit-day', on: (d) => d.getMonth() === 8 && d.getDate() === 22, all: [L('Happy Hobbit Day, {name}', 'Happy Hobbit Day')], morning: [L('Second breakfast, {name}?', 'Second breakfast?')] },
+  { id: 'ada-lovelace-day', on: (d) => sameDay(d, nthWeekday(d.getFullYear(), 9, 2, 2)), all: [L('Happy Ada Lovelace Day, {name}', 'Happy Ada Lovelace Day')] },
+  { id: 'mole-day', on: (d) => d.getMonth() === 9 && d.getDate() === 23, all: [L('Happy Mole Day, {name}', 'Happy Mole Day')] },
+  { id: 'fibonacci-day', on: (d) => d.getMonth() === 10 && d.getDate() === 23, all: [L('Happy Fibonacci Day, {name}', 'Happy Fibonacci Day')] },
   { id: 'friday-13th', on: (d) => d.getDay() === 5 && d.getDate() === 13, all: [L('Friday the 13th, {name}', 'Friday the 13th')], late: null },
 ];
 

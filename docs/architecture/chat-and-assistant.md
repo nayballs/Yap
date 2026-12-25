@@ -5323,8 +5323,13 @@ read as one long bar. Now (`ChatThread.svelte`, `ChatView.svelte`,
   Canada —, "The shortest day"), flipped in the southern hemisphere; days
   only a region keeps (Boxing Day in GB, AU, NZ, CA, ZA; Pancake Day in GB,
   IE, AU, NZ; Bonfire Night in GB; Thanksgiving and the Fourth of July in
-  the US; Thanksgiving and Canada Day in Canada; Australia Day); and a few
-  for fun (a leap day, Pi Day, 4 May, Talk Like a Pirate Day's "Ahoy, Sam",
+  the US; Thanksgiving and Canada Day in Canada; Australia Day); and the
+  fun and geeky ones (a leap day, Pi Day, First Contact Day's "Live long and
+  prosper, Sam", "May the Fourth be with you, Sam", "Revenge of the Fifth",
+  Towel Day's "Don't forget your towel", Tau Day, Sysadmin Day (July's last
+  Friday), Programmers' Day (the 256th day), Talk Like a Pirate Day's "Ahoy,
+  Sam", Hobbit Day — "Second breakfast, Sam?" in the morning —, Ada
+  Lovelace Day (October's second Tuesday), Mole Day, Fibonacci Day, and
   Friday the 13th — not in the small hours, which keep their own line).
   December 1st–23rd has "'Tis the season, Sam" or "Festive greetings, Sam"
   about one day-and-band in three. **Where you are** (`greetPlace`):

@@ -183,13 +183,23 @@ test('the day itself: Christmas, New Year, Easter, a birthday, the seasons, the 
   expect(greetingFor(NAME, new Date(2026, 8, 19, 10)).text).toBe('Ahoy, Sam');
   expect(greetingFor(NAME, new Date(2026, 10, 13, 10)).text).toBe('Friday the 13th, Sam');
   expect(greetingFor(NAME, new Date(2026, 10, 13, 2)).occasion).toBeUndefined();
+  // The geeky days.
+  expect(greetingFor(NAME, new Date(2026, 4, 4, 10)).text).toBe('May the Fourth be with you, Sam');
+  expect(greetingFor(NAME, new Date(2026, 4, 5, 10)).text).toBe('Revenge of the Fifth, Sam');
+  expect(greetingFor(NAME, new Date(2026, 4, 25, 10)).text).toBe("Don't forget your towel, Sam");
+  expect(greetingFor(NAME, new Date(2026, 6, 31, 10)).occasion).toBe('sysadmin-day'); // the last Friday of July
+  expect(greetingFor(NAME, new Date(2026, 8, 13, 10)).occasion).toBe('programmers-day'); // the 256th day
+  expect(greetingFor(NAME, new Date(2028, 8, 12, 10)).occasion).toBe('programmers-day'); // …in a leap year
+  expect(greetingFor(NAME, new Date(2026, 9, 13, 10)).occasion).toBe('ada-lovelace-day'); // the second Tuesday of October
+  expect(greetingFor(NAME, new Date(2027, 8, 22, 9)).text).toBe('Second breakfast, Sam?');
+  expect(greetingFor(NAME, new Date(2027, 3, 5, 10)).text).toBe('Live long and prosper, Sam');
 
   // Your birthday (About you's, "MM-DD"), first of all, even on Christmas Day; 29 Feb on the 28th in other years.
   expect(birthdayOf('5-3')).toBe('05-03');
   expect(birthdayOf('02-30')).toBe('');
   expect(birthdayOf('')).toBe('');
   expect(['Happy birthday, Sam', 'Many happy returns, Sam']).toContain(greetingFor(NAME, new Date(2026, 4, 3, 9), { birthday: '05-03' }).text);
-  expect(greetingFor(NAME, new Date(2026, 4, 5, 9), { birthday: '05-03' }).occasion).toBeUndefined();
+  expect(greetingFor(NAME, new Date(2026, 4, 6, 9), { birthday: '05-03' }).occasion).toBeUndefined();
   expect(greetingFor(NAME, new Date(2026, 11, 25, 9), { ...GB, birthday: '12-25' }).occasion).toBe('birthday');
   expect(greetingFor(NAME, new Date(2027, 1, 28, 9), { birthday: '02-29' }).occasion).toBe('birthday');
   expect(greetingFor(NAME, new Date(2028, 1, 28, 9), { birthday: '02-29' }).occasion).toBeUndefined();
