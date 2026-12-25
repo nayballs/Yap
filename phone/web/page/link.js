@@ -2613,10 +2613,10 @@ function renderEmpty(coding) {
         type: 'button',
         class: 'prompt',
         testid: 'code-prompt',
-        text: p,
+        text: p.label,
         on: {
           click: () => {
-            el.input.value = p;
+            el.input.value = p.text;
             S.typed = true;
             S.said = false;
             fitInput();

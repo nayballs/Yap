@@ -196,11 +196,33 @@ export function pickerRows(workspaces, current) {
 
 // ---- an empty Code chat's greeting (CodeEmpty.svelte) ----
 
-/** What a Code chat is for, in one line. */
+/** What a Code chat is for, in one line (the phone's empty Code chat, phone/web/page/link.js). */
 export const CODE_INTRO = 'Ask for a change, a fix or an explanation. Agents run your own Claude Code here, and you can follow each step beside the chat.';
 
-/** The one-tap prompts: each fills the box, never sent by itself (a request here can send an agent). */
-export const CODE_PROMPTS = ['Explain how this project is laid out', "Find and fix what's failing", 'What changed here recently?'];
+/**
+ * **The welcome** (25 Dec 2026, after the Claude app's Projects): "Hi Sam, excited to get started on
+ * garden-planner. Here are a few ways to begin." under "Work in garden-planner". `name`: About you's
+ * (`aboutName`, cut as Chat's greeting cuts it: core/greeting.js `greetName`, not imported, so this module
+ * stays one file the phone can load on its own); none: no "Hi".
+ */
+export function codeWelcome(name, workspace) {
+  const one = String(name ?? '').replace(/\s+/g, ' ').trim();
+  const cut = one.slice(0, 40);
+  const who = one.length <= 40 ? one : (cut.lastIndexOf(' ') > 0 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).trim();
+  const where = String(workspace ?? '').trim() || 'this project';
+  return `${who ? `Hi ${who}, excited` : 'Excited'} to get started on ${where}. Here are a few ways to begin.`;
+}
+
+/**
+ * The one-tap ways to begin, the Claude app's Projects chips (its four, in its order) with an icon each: `label` on the chip, `text` into the
+ * box (never sent by itself: a request here can send an agent), `icon` a key of CodeEmpty's icons.
+ */
+export const CODE_PROMPTS = [
+  { label: 'Pick up recent work', text: 'Pick up where this project left off: look at the recent changes and tell me what is in progress.', icon: 'recent' },
+  { label: 'Add a repo', text: 'Clone this repo into this folder: ', icon: 'repo' },
+  { label: 'Make a plan', text: 'Make a plan for ', icon: 'plan' },
+  { label: 'Use my tools', text: 'Look at the tools and MCP servers I have set up, and use them to ', icon: 'tools' },
+];
 
 /**
  * **What stands between this PC and an agent**, from Claude Code's status

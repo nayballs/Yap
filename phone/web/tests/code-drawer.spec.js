@@ -18,6 +18,7 @@ const drawer = (page) => page.getByTestId('drawer');
 
 /** A brief of the example agent, at work in chat 12. */
 const RUNNING = brief({ status: 'running', now: 'Adding a watering schedule', endedTs: 0, reportMessageId: undefined, turnList: [{ n: 1, title: 'Add a watering schedule', status: 'running', messageId: 'chat:12:0' }] });
+const PICK_UP = 'Pick up where this project left off: look at the recent changes and tell me what is in progress.';
 
 test('Chat | Code: Chat lists the plain chats, Code the agents working and each workspace with its Code chats', async ({ page }) => {
   const pc = await mockCodePc(page, { agents: [RUNNING] });
@@ -114,11 +115,12 @@ test('+ New code chat: the workspaces most recently used first, then its first q
   await expect(page.locator('#empty-title')).toHaveText('Code · recipe-box');
   await expect(page.getByTestId('code-intro')).toContainText('Ask for a change, a fix or an explanation.');
   await page.getByTestId('code-prompt').first().click();
-  await expect(page.getByTestId('input')).toHaveValue('Explain how this project is laid out');
+  await expect(page.getByTestId('code-prompt').first()).toHaveText('Pick up recent work');
+  await expect(page.getByTestId('input')).toHaveValue(PICK_UP);
   expect(pc.of('ask')).toHaveLength(0);
   // Sent: into a new chat, the PC's Code chat waiting for it.
   await page.getByTestId('input').press('Enter');
-  await expect.poll(() => pc.of('ask').at(-1)).toMatchObject({ type: 'ask', text: 'Explain how this project is laid out', chat: 'new' });
+  await expect.poll(() => pc.of('ask').at(-1)).toMatchObject({ type: 'ask', text: PICK_UP, chat: 'new' });
   // Also from the workspace's own +.
   await page.getByTestId('menu').click();
   await page.getByTestId('code-workspace-new').first().click();

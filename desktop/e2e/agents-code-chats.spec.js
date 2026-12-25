@@ -41,8 +41,8 @@ import { toSide, newCodeChat, workspaceMenu, sideSwitch } from './support/code-c
 import {
   FEATURE_NAME,
   CODE_NAME,
-  CODE_INTRO,
   CODE_PROMPTS,
+  codeWelcome,
   codeLabel,
   samePath,
   sideOf,
@@ -293,8 +293,13 @@ test('core/codeChats.js: the label, paths, sides, the Code side’s groups, the 
 });
 
 test('core/codeChats.js: an empty Code chat’s words, and what stands between this PC and an agent', () => {
-  expect(CODE_INTRO).toBe('Ask for a change, a fix or an explanation. Agents run your own Claude Code here, and you can follow each step beside the chat.');
-  expect(CODE_PROMPTS).toEqual(['Explain how this project is laid out', "Find and fix what's failing", 'What changed here recently?']);
+  // The Claude app's Projects welcome: by name when About you has one.
+  expect(codeWelcome('Sam', 'garden-planner')).toBe('Hi Sam, excited to get started on garden-planner. Here are a few ways to begin.');
+  expect(codeWelcome('  ', 'garden-planner')).toBe('Excited to get started on garden-planner. Here are a few ways to begin.');
+  expect(codeWelcome(null, '')).toBe('Excited to get started on this project. Here are a few ways to begin.');
+  expect(codeWelcome('Samantha Alexandra Montgomery-Fitzwilliam Jones', 'x')).toBe('Hi Samantha Alexandra, excited to get started on x. Here are a few ways to begin.');
+  expect(CODE_PROMPTS.map((p) => p.label)).toEqual(['Pick up recent work', 'Add a repo', 'Make a plan', 'Use my tools']);
+  expect(CODE_PROMPTS.every((p) => p.text && p.icon)).toBe(true);
   const ready = { loaded: true, installed: true, tooOld: false, loggedIn: true, version: '2.1.296', minVersion: '2.1.259' };
   // Still looking, or ready: nothing to say.
   expect(claudeCodeHint({ ...ready, loaded: false })).toBeNull();
@@ -525,8 +530,8 @@ test('an empty code chat greets you as the Code side, its prompts fill the box; 
   await expect(empty.getByRole('heading', { name: 'Work in garden-planner' })).toBeVisible();
   await expect(empty.locator('.path')).toHaveText(GARDEN);
   await expect(empty.locator('.path')).toHaveAttribute('title', GARDEN);
-  await expect(empty).toContainText(CODE_INTRO);
-  await expect(empty.getByTestId('chat-code-prompt')).toHaveText(CODE_PROMPTS);
+  await expect(empty.getByTestId('chat-code-welcome')).toHaveText(codeWelcome('', 'garden-planner'));
+  await expect(empty.getByTestId('chat-code-prompt')).toHaveText(CODE_PROMPTS.map((p) => p.label));
   // Never Chat's start screen here.
   await expect(main.getByTestId('chat-start')).toHaveCount(0);
   // Claude Code here is this build's stand-in, signed in: nothing to say.
@@ -535,13 +540,14 @@ test('an empty code chat greets you as the Code side, its prompts fill the box; 
 
   // A prompt fills the box, the caret after it, and nothing is sent.
   const before = fakeLlm.requests.length;
-  const fix = "Find and fix what's failing";
-  await empty.getByRole('button', { name: fix }).click();
-  await expect(box(main)).toHaveValue(fix);
+  const plan = 'Make a plan for ';
+  await empty.getByRole('button', { name: 'Make a plan' }).click();
+  await expect(box(main)).toHaveValue(plan);
   await expect(box(main)).toBeFocused();
-  expect(await box(main).evaluate((el) => [el.selectionStart, el.selectionEnd])).toEqual([fix.length, fix.length]);
-  await empty.getByRole('button', { name: 'What changed here recently?' }).click();
-  await expect(box(main)).toHaveValue('What changed here recently?');
+  expect(await box(main).evaluate((el) => [el.selectionStart, el.selectionEnd])).toEqual([plan.length, plan.length]);
+  // Add a repo: another chip's text in its place, yours to finish.
+  await empty.getByRole('button', { name: 'Add a repo' }).click();
+  await expect(box(main)).toHaveValue('Clone this repo into this folder: ');
   await main.waitForTimeout(400);
   expect(fakeLlm.requests.length).toBe(before);
   await expect(empty).toBeVisible();
@@ -552,6 +558,7 @@ test('an empty code chat greets you as the Code side, its prompts fill the box; 
   await workspaceMenu(main).getByRole('menuitemradio', { name: 'recipe-box' }).click();
   await expect(empty.getByRole('heading', { name: 'Work in recipe-box' })).toBeVisible();
   await expect(empty.locator('.path')).toHaveText(RECIPES);
+  await expect(empty.getByTestId('chat-code-welcome')).toHaveText(codeWelcome('', 'recipe-box'));
 
   // Dark.
   await theme(yap, main, 'dark');
