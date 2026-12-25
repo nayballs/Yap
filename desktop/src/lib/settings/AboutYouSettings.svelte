@@ -11,6 +11,9 @@
   // - "What should Yap call you?" (cfg.aboutName; dictation spells it too,
   //   its line says how: memory/vocab.rs `own_name`) and "Anything the AI
   //   should know about you" (cfg.aboutMe, ≤ 300 characters);
+  // - "Your birthday" (cfg.aboutBirthday, "MM-DD", 25 Dec 2026): a day and a
+  //   month, no year; only Chat's greeting reads it ("Happy birthday, Sam",
+  //   core/greeting.js), never told to an AI model;
   // - "See what the AI is told": the block itself, as it reads now;
   // - where it goes, in one line, and the way to Privacy & data.
   // The spelling's off switch is in Language Models → Dictation cleanup
@@ -71,6 +74,30 @@
         : '',
   );
 
+  // The birthday as a day and a month ("MM-DD" in the config; '' none). Picking
+  // one with the other unset waits for both; "Not set" in either clears it.
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const saved = $derived(/^(\d{2})-(\d{2})$/.exec(cfg.aboutBirthday ?? ''));
+  let bMonth = $state('');
+  let bDay = $state('');
+  $effect(() => {
+    // Follow the config (Settings opening, a Reset) when it holds a whole day.
+    if (saved) {
+      bMonth = String(Number(saved[1]));
+      bDay = String(Number(saved[2]));
+    }
+  });
+  const monthOptions = [{ value: '', label: 'Month' }, ...MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))];
+  // Every day the month can have (29 February included: greeted on the 28th in other years).
+  const dayOptions = $derived([
+    { value: '', label: 'Day' },
+    ...Array.from({ length: bMonth ? new Date(2024, Number(bMonth), 0).getDate() : 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })),
+  ]);
+  function setBirthday() {
+    if (bMonth && bDay && Number(bDay) > new Date(2024, Number(bMonth), 0).getDate()) bDay = '';
+    cfg.aboutBirthday = bMonth && bDay ? `${bMonth.padStart(2, '0')}-${bDay.padStart(2, '0')}` : '';
+  }
+
   const aboutMax = $derived(status?.aboutMax ?? 300);
   const aboutLen = $derived([...(cfg.aboutMe ?? '')].length);
 </script>
@@ -96,6 +123,16 @@
         maxlength={status?.nameMax ?? 60}
         ariaLabel="What should Yap call you?"
       />
+    </div>
+  </Row>
+  <Row
+    label="Your birthday"
+    setting="about-birthday"
+    desc="Chat wishes you a happy birthday on the day. Only the day and month, kept on this PC and never told to the AI."
+  >
+    <div class="birthday" data-testid="about-birthday">
+      <Select bind:value={bDay} options={dayOptions} onchange={(v) => { bDay = v ?? ''; setBirthday(); }} ariaLabel="Birthday: day" fill />
+      <Select bind:value={bMonth} options={monthOptions} onchange={(v) => { bMonth = v ?? ''; setBirthday(); }} ariaLabel="Birthday: month" fill />
     </div>
   </Row>
   <Row setting="about-me">
@@ -135,6 +172,12 @@
     width: 100%;
   }
   .name {
+    width: var(--yap-select-w-wide);
+  }
+  .birthday {
+    display: grid;
+    grid-template-columns: 5fr 9fr;
+    gap: 8px;
     width: var(--yap-select-w-wide);
   }
   .head {

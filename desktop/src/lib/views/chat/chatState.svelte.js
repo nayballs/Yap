@@ -497,6 +497,9 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
   // What Yap calls the person (Settings → About you, `aboutName`): the start screen's greeting. null until the
   // config is read (the greeting waits for it, so "Good afternoon" never turns into "Afternoon, Sam" in front of you).
   let aboutName = $state(null);
+  // About you's birthday ("MM-DD", '' none) and region ('' Automatic): the greeting's day (core/greeting.js).
+  let aboutBirthday = $state('');
+  let regionCountry = $state('');
   // Chat's model is set up (ai_model_status; re-read on every config save).
   let chatReady = $state(true);
   // The open conversation, while a question asked out loud is being answered there ("Thinking…").
@@ -977,6 +980,8 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
       speakWhen = c?.speakWhen || 'voice';
       assistantHotkey = c?.assistantHotkey || '';
       aboutName = typeof c?.aboutName === 'string' ? c.aboutName : '';
+      aboutBirthday = typeof c?.aboutBirthday === 'string' ? c.aboutBirthday : '';
+      regionCountry = typeof c?.regionCountry === 'string' ? c.regionCountry : '';
     } catch {
       /* keep (a greeting without a name if it was never read) */
       aboutName ??= '';
@@ -2801,6 +2806,8 @@ export function createChatState({ onopensettings = () => null, onopennote = () =
     set byVoice(v) { byVoice = v; },
     get assistantHotkey() { return assistantHotkey; },
     get aboutName() { return aboutName; },
+    get aboutBirthday() { return aboutBirthday; },
+    get regionCountry() { return regionCountry; },
     get chatReady() { return chatReady; },
     get assistantPending() { return assistantPending; },
     get waitedS() { return waitedS; },

@@ -347,6 +347,8 @@
   back to its default, fast mode off),
   About you (`ai/about_you.rs`, Settings → General): about_name + about_me (≤
   300 characters; told to the AI model with each question, never to Yap) +
+  about_birthday ("MM-DD", "" none; 25 Dec 2026: only Chat's greeting
+  reads it, never told to a model; Report a problem says only set or not) +
   region_country (ISO; "" = Automatic, Windows' home location: the
   currency, units, language and spelling follow it, the time zone is the
   PC's — the language/currency/units/time-zone fields of before 22 Oct

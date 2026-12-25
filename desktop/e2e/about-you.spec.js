@@ -111,6 +111,17 @@ test('About you: one Region picker — Automatic from Windows, a country picked 
   await expect(about).toHaveAttribute('maxlength', '300');
   await expectStore(yap, 'config.json', (c) => c.aboutName === 'Imogen' && c.aboutMe.startsWith("I'm a teacher"));
 
+  // The birthday (Chat's greeting on the day): a day and a month, saved once both are picked, never told to the AI.
+  const bDay = group.getByRole('combobox', { name: 'Birthday: day' });
+  const bMonth = group.getByRole('combobox', { name: 'Birthday: month' });
+  await bMonth.selectOption('2');
+  await expect(bDay.locator('option')).toHaveCount(30); // "Day" and 1–29
+  await bDay.selectOption('29');
+  await expectStore(yap, 'config.json', (c) => c.aboutBirthday === '02-29');
+  await bMonth.selectOption('3');
+  await bDay.selectOption('7');
+  await expectStore(yap, 'config.json', (c) => c.aboutBirthday === '03-07');
+
   // What the AI is told, as it reads now.
   await group.getByRole('button', { name: 'See what the AI is told' }).click();
   const told = group.getByLabel('What the AI is told');
@@ -119,6 +130,8 @@ test('About you: one Region picker — Automatic from Windows, a country picked 
     'Give times in UK time and metric units, but miles for distances and speeds. Temperatures in °C: convert one a source gives in °F (68°F is 20°C). Prices: in £ (GBP) when you have them in £'
   );
   await expect(told).toContainText('Their name is Imogen.');
+  await expect(told).not.toContainText('birthday');
+  await expect(told).not.toContainText('March');
   await expect(told).toContainText("They told Yap: \"I'm a teacher in Bristol and I run at weekends\"");
   await expect(group.getByText('never sent to Yap', { exact: false })).toBeVisible();
   await group.scrollIntoViewIfNeeded();

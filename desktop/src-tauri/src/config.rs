@@ -1494,6 +1494,11 @@ pub struct YapConfig {
     /// "Anything the AI should know about you" (optional, ≤ 300 characters).
     #[serde(default)]
     pub about_me: String,
+    /// "Your birthday" (optional), "MM-DD" ("05-03"), '' none: only Chat's
+    /// start screen reads it ("Happy birthday, Sam", `core/greeting.js`);
+    /// never told to an AI model.
+    #[serde(default)]
+    pub about_birthday: String,
     /// The region: a country, ISO 3166-1 alpha-2 ("GB"); empty = Automatic
     /// (Windows' home location). Its currency, units, language and spelling
     /// follow it; the time zone is the PC's.
@@ -1916,6 +1921,7 @@ impl Default for YapConfig {
             search_by_meaning: false,
             about_name: String::new(),
             about_me: String::new(),
+            about_birthday: String::new(),
             region_country: String::new(),
             region_spelling: true,
             config_version: CONFIG_VERSION,

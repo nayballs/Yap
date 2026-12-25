@@ -4,6 +4,8 @@
 // - The greeting by the time of day (core/greeting.js): "Afternoon, Sam" with About
 //   you's name, "Good afternoon" without one; a small warm set late at night and very
 //   early; a weekend touch now and then; one line per day and band.
+// - The day itself (25 Dec 2026): your birthday (About you's), Christmas, New Year,
+//   Easter, the seasons turning by hemisphere, the days your region keeps, a few for fun.
 // - A new chat: Yap's mark and the greeting in the display serif, centred, the box right
 //   under it a little above the middle of the thread; none of the old meeting buttons
 //   or lines; the box "How can I help you today?", two rows (the words, then + and the
@@ -16,7 +18,7 @@
 // The model is the scripted fake (support/fake-llm.js). Every name is fictional.
 import { test as base, expect, openView, setConfig } from './support/fixtures.js';
 import { startFakeLlm } from './support/fake-llm.js';
-import { greetingFor, greetingBand, greetingLines, greetName, seedOf } from '../src/lib/core/greeting.js';
+import { greetingFor, greetingBand, greetingLines, greetName, seedOf, greetPlace, birthdayOf, easterOf, seasonDay, seasonMoment, occasionOf, occasionIds } from '../src/lib/core/greeting.js';
 
 const NAME = 'Sam';
 
@@ -129,7 +131,9 @@ test('the greeting: by the time of day, with or without a name, the same all day
   const weekends = [];
   for (let d = 0; d < 26 * 7; d += 1) {
     const day = new Date(2026, 0, 1 + d, 10);
-    const g = greetingFor(NAME, day).text;
+    const hello = greetingFor(NAME, day);
+    if (hello.occasion) continue; // a day of its own (New Year, Easter…): below
+    const g = hello.text;
     if (day.getDay() === 0 || day.getDay() === 6) weekends.push(g);
     else expect(g).toBe('Morning, Sam');
     if (g.startsWith('Happy ')) expect(g).toBe(`Happy ${day.getDay() === 6 ? 'Saturday' : 'Sunday'}, Sam`);
@@ -138,6 +142,92 @@ test('the greeting: by the time of day, with or without a name, the same all day
   expect(happy, 'some weekend mornings').toBeGreaterThan(0);
   expect(happy, 'mostly plain').toBeLessThan(weekends.length / 2);
   expect(greetingFor('', at(21, 23, 30)).text).not.toMatch(/^Happy/);
+});
+
+test('the day itself: Christmas, New Year, Easter, a birthday, the seasons, the region’s own days, a few for fun', () => {
+  const GB = { region: 'GB', south: false };
+  // Christmas, all day long, the morning's and the evening's own touch now and then; the night before, its own.
+  for (const h of [1, 6, 9, 14, 20, 23]) {
+    const g = greetingFor(NAME, new Date(2026, 11, 25, h), GB);
+    expect(g.occasion).toBe('christmas');
+    expect(['Merry Christmas, Sam', 'Christmas morning, Sam', 'A cosy Christmas evening, Sam']).toContain(g.text);
+  }
+  expect(greetingFor(NAME, new Date(2026, 11, 25, 14), GB).text).toBe('Merry Christmas, Sam');
+  expect(greetingFor('', new Date(2026, 11, 25, 14)).text).toBe('Merry Christmas');
+  expect(greetingFor(NAME, new Date(2026, 11, 24, 21), GB).text).toBe("'Twas the night before Christmas, Sam");
+  // New Year at 00:30 is New Year's, though the night is still the evening before's (`seedOf`).
+  expect(greetingFor(NAME, new Date(2027, 0, 1, 0, 30)).occasion).toBe('new-year');
+  expect(['Happy New Year, Sam', "Here's to 2027, Sam"]).toContain(greetingFor(NAME, new Date(2027, 0, 1, 10)).text);
+  expect(greetingFor(NAME, new Date(2026, 11, 31, 23, 30)).text).toBe('Counting down, Sam?');
+  // Easter: Western, worked out.
+  expect(easterOf(2026)).toEqual(new Date(2026, 3, 5));
+  expect(easterOf(2027)).toEqual(new Date(2027, 2, 28));
+  expect(greetingFor(NAME, new Date(2026, 3, 5, 10)).text).toBe('Happy Easter, Sam');
+  // The seasons turning, by the hemisphere, on the day where the PC is (2026's moments, UTC, within half an hour).
+  const real = ['2026-03-20T14:46Z', '2026-06-21T08:24Z', '2026-09-23T00:05Z', '2026-12-21T20:50Z'];
+  for (const w of [0, 1, 2, 3]) expect(Math.abs(seasonMoment(2026, w) - new Date(real[w]))).toBeLessThan(30 * 60_000);
+  const on = (w) => { const d = seasonDay(2026, w); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 10); };
+  expect(greetingFor(NAME, on(0), GB).text).toBe('First day of spring, Sam');
+  expect(greetingFor(NAME, on(0), { region: 'AU', south: true }).text).toBe('First day of autumn, Sam');
+  expect(greetingFor(NAME, on(2), { region: 'US' }).text).toBe('First day of fall, Sam');
+  expect(greetingFor(NAME, on(3), GB).occasion).toBe('shortest-day');
+  expect(greetingFor(NAME, on(3), { south: true }).occasion).toBe('longest-day');
+  // A region's own days only there: Bonfire Night in the UK, Thanksgiving in the US (26 Nov 2026).
+  expect(greetingFor(NAME, new Date(2026, 10, 5, 19), GB).text).toBe('Happy Bonfire Night, Sam');
+  expect(greetingFor(NAME, new Date(2026, 10, 5, 19), { region: 'US' }).occasion).toBeUndefined();
+  expect(greetingFor(NAME, new Date(2026, 10, 26, 10), { region: 'US' }).text).toBe('Happy Thanksgiving, Sam');
+  expect(greetingFor(NAME, new Date(2026, 10, 26, 10), GB).occasion).toBeUndefined();
+  expect(greetingFor(NAME, new Date(2026, 11, 26, 10), GB).text).toBe('Happy Boxing Day, Sam');
+  expect(greetingFor(NAME, new Date(2026, 11, 26, 10), { region: 'US' }).occasion).toBeUndefined();
+  // For fun; Friday the 13th leaves the small hours their own line.
+  expect(greetingFor(NAME, new Date(2026, 8, 19, 10)).text).toBe('Ahoy, Sam');
+  expect(greetingFor(NAME, new Date(2026, 10, 13, 10)).text).toBe('Friday the 13th, Sam');
+  expect(greetingFor(NAME, new Date(2026, 10, 13, 2)).occasion).toBeUndefined();
+  // The geeky days.
+  expect(greetingFor(NAME, new Date(2026, 4, 4, 10)).text).toBe('May the Fourth be with you, Sam');
+  expect(greetingFor(NAME, new Date(2026, 4, 5, 10)).text).toBe('Revenge of the Fifth, Sam');
+  expect(greetingFor(NAME, new Date(2026, 4, 25, 10)).text).toBe("Don't forget your towel, Sam");
+  expect(greetingFor(NAME, new Date(2026, 6, 31, 10)).occasion).toBe('sysadmin-day'); // the last Friday of July
+  expect(greetingFor(NAME, new Date(2026, 8, 13, 10)).occasion).toBe('programmers-day'); // the 256th day
+  expect(greetingFor(NAME, new Date(2028, 8, 12, 10)).occasion).toBe('programmers-day'); // …in a leap year
+  expect(greetingFor(NAME, new Date(2026, 9, 13, 10)).occasion).toBe('ada-lovelace-day'); // the second Tuesday of October
+  expect(greetingFor(NAME, new Date(2027, 8, 22, 9)).text).toBe('Second breakfast, Sam?');
+  expect(greetingFor(NAME, new Date(2027, 3, 5, 10)).text).toBe('Live long and prosper, Sam');
+
+  // Your birthday (About you's, "MM-DD"), first of all, even on Christmas Day; 29 Feb on the 28th in other years.
+  expect(birthdayOf('5-3')).toBe('05-03');
+  expect(birthdayOf('02-30')).toBe('');
+  expect(birthdayOf('')).toBe('');
+  expect(['Happy birthday, Sam', 'Many happy returns, Sam']).toContain(greetingFor(NAME, new Date(2026, 4, 3, 9), { birthday: '05-03' }).text);
+  expect(greetingFor(NAME, new Date(2026, 4, 6, 9), { birthday: '05-03' }).occasion).toBeUndefined();
+  expect(greetingFor(NAME, new Date(2026, 11, 25, 9), { ...GB, birthday: '12-25' }).occasion).toBe('birthday');
+  expect(greetingFor(NAME, new Date(2027, 1, 28, 9), { birthday: '02-29' }).occasion).toBe('birthday');
+  expect(greetingFor(NAME, new Date(2028, 1, 28, 9), { birthday: '02-29' }).occasion).toBeUndefined();
+
+  // Where you are: About you's region, else the app's language; the south by country or time zone.
+  expect(greetPlace('', 'en-GB', 'Europe/London')).toEqual({ region: 'GB', south: false });
+  expect(greetPlace('NZ', 'en-GB', 'Europe/London')).toEqual({ region: 'NZ', south: true });
+  expect(greetPlace('', 'en', 'Australia/Perth')).toEqual({ region: '', south: true });
+
+  // Every line short enough for the start screen, a name in the named one, none left in the plain one.
+  for (let d = 0; d < 366; d += 1) {
+    for (const h of [2, 6, 9, 14, 20]) {
+      const date = new Date(2028, 0, 1 + d, h);
+      const o = occasionOf(date, { region: 'GB', birthday: '06-01' });
+      for (const l of o?.lines ?? []) {
+        expect(l.named).toContain('{name}');
+        expect(l.plain).not.toMatch(/[{}]/);
+        expect(l.named.replace('{name}', 'Alexandra').length).toBeLessThanOrEqual(46);
+      }
+    }
+  }
+  expect(occasionIds()).toContain('christmas');
+
+  // December's run-up: a festive line now and then, mostly the plain one.
+  const advent = Array.from({ length: 23 }, (_, i) => greetingFor(NAME, new Date(2026, 11, 1 + i, 14)).text).filter((t, i) => !greetingFor(NAME, new Date(2026, 11, 1 + i, 14)).occasion);
+  const festive = advent.filter((t) => t.startsWith("'Tis") || t.startsWith('Festive')).length;
+  expect(festive).toBeGreaterThan(0);
+  expect(festive).toBeLessThan(advent.length / 2);
 });
 
 // ---------------------------------------------------------------- the start screen
@@ -221,6 +311,17 @@ test('a new chat: the mark and the greeting, the box right under it in the middl
   await shot(main, '05-start-no-name-narrow');
   await setConfig(yap, main, { aboutName: NAME });
   await main.setViewportSize({ width: 1440, height: 900 });
+
+  // The day itself: Christmas afternoon; then a birthday (About you's), which comes first.
+  await setClock(main, new Date(2026, 11, 25, 14, 10));
+  await expect(greeting(main)).toHaveText('Merry Christmas, Sam');
+  await expect(start(main)).toHaveAttribute('data-occasion', 'christmas');
+  await shot(main, '06-start-christmas');
+  await setConfig(yap, main, { aboutBirthday: '12-25' });
+  await expect(start(main)).toHaveAttribute('data-occasion', 'birthday');
+  await expect(greeting(main)).toHaveText(/^(Happy birthday|Many happy returns), Sam$/);
+  await shot(main, '07-start-birthday');
+  await setConfig(yap, main, { aboutBirthday: '' });
   await setClock(main, null);
 });
 

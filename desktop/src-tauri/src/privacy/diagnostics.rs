@@ -258,7 +258,7 @@ pub fn settings_summary(cfg: &Value) -> Value {
                 }
                 "ppPrompt" => Some(json!(if text(value).is_empty() { "Yap's" } else { "your own (left out)" })),
                 "meetingConsentMessage" => Some(json!(if text(value).is_empty() { "Yap's" } else { "your own (left out)" })),
-                "agentName" | "aboutName" | "aboutMe" => Some(set_or_not(value)),
+                "agentName" | "aboutName" | "aboutMe" | "aboutBirthday" => Some(set_or_not(value)),
                 "regionCountry" => Some(json!(if text(value).is_empty() { "automatic" } else { "chosen (left out)" })),
                 "ppApiKey" => Some(set_or_not(value)),
                 "ppBaseUrl" => Some(endpoint(value)),
