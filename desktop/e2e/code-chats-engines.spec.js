@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect, openView, openSettings, closeSettings, setConfig, jsonLines } from './support/fixtures.js';
-import { fakeClaude, planConfig } from './support/claude-plan.js';
+import { fakeClaude, planConfig, PLAN_CHAT } from './support/claude-plan.js';
 import { startFakeChatGpt } from './support/fake-chatgpt.js';
 import { RUNS } from './support/yap.js';
 import { newCodeChat } from './support/code-chats.js';
@@ -144,8 +144,9 @@ test("a Claude chat starts a ChatGPT side chat: it works on ChatGPT whatever Cha
   await yap.invoke('e2e_claude_approve_auto', { allow: true });
   await setConfig(yap, main, { agentsEnabled: true, agentsDirect: true, agentsHarness: true, agentsSpeak: 'never', agentsMode: 'auto', webSearch: false, speakReplies: false, assistantScreen: false });
   await signIn(yap, main, gpt);
-  // Chat's model is still Claude's (signing in to ChatGPT doesn't switch it).
-  expect((await yap.invoke('get_config')).llmScopes.chat.provider).toBe('claude-plan');
+  // Signing in makes ChatGPT Chat's model: put Chat back on the Claude plan, so the side chat is the one on ChatGPT.
+  await setConfig(yap, main, { llmScopes: { chat: PLAN_CHAT } });
+  await expect.poll(async () => (await yap.invoke('get_config')).llmScopes.chat.provider).toBe('claude-plan');
   if (!(await yap.invoke('workspaces_list')).some((f) => f.name === 'garden-planner')) await yap.invoke('workspaces_add', { path: GARDEN });
   await yap.invoke('e2e_claude_script', { script: writeScript('engines', lines()) });
   gpt.script(
