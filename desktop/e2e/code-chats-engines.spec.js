@@ -176,7 +176,8 @@ test("a Claude chat starts a ChatGPT side chat: it works on ChatGPT whatever Cha
   await expect.poll(async () => (await agents(yap)).find((a) => a.conversation === child)?.status, { timeout: 45_000 }).toMatch(/^(done|failed|stopped)$/);
   const childAgent = (await agents(yap)).find((a) => a.conversation === child);
   expect(childAgent).toMatchObject({ engine: 'yap', provider: 'chatgpt', status: 'done' });
-  expect((await agents(yap)).find((a) => a.conversation === parent)).toMatchObject({ engine: '' });
+  // (Claude Code's agents carry no engine: it's left out when empty.)
+  expect((await agents(yap)).find((a) => a.conversation === parent).engine ?? '').toBe('');
   expect(await answers(yap, child)).toEqual([GPT_SAYS]);
   expect(gpt.problems).toEqual([]);
 
