@@ -224,7 +224,7 @@ One line per module: what it is, and at most the one or two facts to know before
 - `agents/prs.rs` (+ `prs/`) — pull requests and checks from the person's own `gh`; `prs/watch.rs` Auto-fix (never merges).
 - `agents/run_block.rs` — ▶ Run on a one-line shell block, run by Yap, asked first but in Bypass.
 - `agents/menu.rs` / `plugins.rs` — the + menu: slash commands, MCP servers, plugins, added folders (`code_menu.json`).
-- `agents/linked.rs` / `worktrees.rs` — Code chats working together (never above the sender's Mode); a side chat's own git worktree.
+- `agents/linked.rs` / `worktrees.rs` — Code chats working together (never above the sender's Mode), a side chat on Claude or ChatGPT whatever Chat's model; a side chat's own git worktree.
 
 **Yap Link (the phone)** — [link.md](./docs/architecture/link.md)
 - `link.rs` (+ `link/`) — Yap's AI from a paired phone on the home Wi-Fi (off by default; never on a Public network); the phone follows the PC's open chat.

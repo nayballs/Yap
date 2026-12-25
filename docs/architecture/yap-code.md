@@ -926,6 +926,50 @@ the app's files.
   stand-in's `_if_text` (one script plays each chat's part by what its turn
   was sent).
 
+### Claude and ChatGPT side by side (2026-12-25)
+
+The maintainer, moving Code chats towards the Claude app's Projects design
+(a coordinator chat and threads): "the ability for claude-codes to message
+back and forth or Claude → ChatGPT inside these threads". The plan's phase 1.
+Until then every Code chat's turns went to the engine of Chat's model chip
+(`harness::engine_for`), so a Claude chat and a ChatGPT chat could never
+work at once. `agents/linked.rs` `Engine`:
+
+- **`start_chat` takes `engine`** (`claude` or `chatgpt`; left out: the
+  starter's own). The tool's description says to pick the other only when
+  the person asks ("ask ChatGPT to review it", a second opinion).
+  `pick_engine`: Chat's model's own engine keeps none (the side chat follows
+  the chip, as before); the starter's own engine, when it has one, is
+  inherited model and all; else `engine_ready` — ChatGPT needs the harness
+  preview on (`agentsHarness`) and Yap signed in to the plan, its model the
+  plan's first listed (`gpt-5.5` before the list was ever fetched); Claude
+  needs Claude Code on this PC, on `agentsModel`. Missing setup is refused
+  with what to tell the person. A proposal keeps it too (its card says
+  "· ChatGPT").
+- **Kept per chat** in `code_links.json` `engines` (an older Yap drops it:
+  the chat then follows Chat's model). `direct::send` uses it through
+  `harness::engine_for_chat` (its own model and effort, whatever the caller
+  passed), and `turn::goes_to_session` through `linked::provider_for`, so the
+  person's own messages in that chat go to its engine too.
+- **The tools are the same on both**: the harness already had `list_chats`,
+  `read_chat`, `start_chat` and `message_chat` as Yap's own tools (phase 4),
+  so a ChatGPT chat messages a Claude chat and back through the same inbox,
+  the same reports, the 20-turns guard and the Mode cap. `list_chats` gives
+  each chat's `engine` ("Claude" / "ChatGPT").
+- **Its chip** (`ModelChip.svelte` `own`): a side chat on its own engine
+  shows that model with "· this chat's own"; a click says why and offers
+  **Use Chat's model instead** (`code_chat_unpin` → `linked::unpin`).
+- **Claude Code's own cross-session messages refused** for the runs Yap
+  starts (`RunHandle::settings`: `crossSessionInbound: refuse`): Claude Code
+  2.1.224+ lets the person's sessions message each other natively
+  (`SendMessage`), which would put words on a run's stdin mid-turn, around
+  the thread view, the Mode cap and the guard. Words between chats come
+  only through Yap.
+- e2e: `code-chats-engines.spec.js` (a Claude chat starts a ChatGPT side
+  chat with both stand-ins; its answer back; the chip and giving it back);
+  unit: `linked.rs` `a_side_chat_keeps_an_engine_only_when_it_isnt_chats_models`,
+  `a_side_chats_engine_is_kept_and_given_back`.
+
 ### A side chat's own worktree (2026-12-10)
 
 The maintainer asked for it after comparing Yap with the Claude app, where

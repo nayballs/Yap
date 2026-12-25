@@ -5,7 +5,7 @@
   // (folded) — and Start, which makes the side chat under this one and sends
   // it the brief, or Dismiss. Once started: Open; dismissed: a quiet line.
 
-  /** `p`: the proposal (`{id, title, brief, workspace, state, chat}`); `onstart()`, `ondismiss()`, `onopen(chatId)`. */
+  /** `p`: the proposal (`{id, title, brief, workspace, state, chat, engine?}`; `engine`: it works on the other model than Chat's); `onstart()`, `ondismiss()`, `onopen(chatId)`. */
   let { p, onstart, ondismiss, onopen } = $props();
 
   let busy = $state(false);
@@ -34,6 +34,7 @@
       <svg class="sicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v8a4 4 0 0 0 4 4h8" /><path d="m15 13 3 3-3 3" /></svg>
       <span class="skind">{p.state === 'started' ? 'Side chat started' : 'Suggested side chat'}</span>
       {#if p.workspace}<span class="sws">· {p.workspace}</span>{/if}
+      {#if p.engine}<span class="sws" data-testid="chat-side-proposal-engine">· {p.engine.provider === 'chatgpt' ? 'ChatGPT' : 'Claude'}</span>{/if}
     </div>
     <p class="stitle">{p.title}</p>
     {#if p.brief}

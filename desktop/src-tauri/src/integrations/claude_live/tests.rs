@@ -186,7 +186,8 @@ fn a_chat_run_connects_lists_and_reads_over_real_http() {
     assert!(!h.mcp_config().to_string().contains(&env[0].1));
     assert_eq!(h.bearer(), format!("Bearer {}", env[0].1));
     assert_eq!(server["timeout"], TOOL_TIMEOUT_MS);
-    assert_eq!(h.settings(), json!({}), "nothing of Yap's in its settings");
+    // Only Claude Code's own messages from other sessions refused: words from other chats come through Yap.
+    assert_eq!(h.settings(), json!({ "crossSessionInbound": "refuse" }));
 
     let mut c = Client::of(&h);
     // Claude Code 2.1.296 probes the 2026 era first; "method not found"

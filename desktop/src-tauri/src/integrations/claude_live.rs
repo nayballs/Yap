@@ -358,11 +358,16 @@ impl RunHandle {
         json!({ "mcpServers": servers })
     }
 
-    /// **`--settings`**: nothing of Yap's (`{}`; there was a backup hook
-    /// until 16 Nov 2026: files go back through Claude Code's own
-    /// checkpoints now).
+    /// **`--settings`**: Claude Code's own messages from the person's other
+    /// sessions refused (`crossSessionInbound`, 25 Dec 2026): a run Yap
+    /// starts takes words from other chats only through Yap
+    /// (`agents/linked.rs`), as a turn of their own, under the sender's Mode
+    /// and the 20-turns guard, shown in the thread — never mid-turn on
+    /// stdin, where Yap's turn would lose track of them. (There was a backup
+    /// hook until 16 Nov 2026: files go back through Claude Code's own
+    /// checkpoints now.)
     pub fn settings(&self) -> Value {
-        json!({})
+        json!({ "crossSessionInbound": "refuse" })
     }
 
     /// The run's own tools as `--allowedTools` names (`mcp__yap__list_meetings`

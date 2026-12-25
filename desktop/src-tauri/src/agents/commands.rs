@@ -307,13 +307,22 @@ pub struct CodeChats {
     pub started_by: std::collections::BTreeMap<u64, u64>,
     /// The side chats chats' Claude proposed: cards in their chats.
     pub proposals: Vec<crate::agents::linked::Proposal>,
+    /// The side chats on an engine of their own (`agents/linked.rs` `Engine`): their chip shows it.
+    pub engines: std::collections::BTreeMap<u64, crate::agents::linked::Engine>,
 }
 
 #[tauri::command]
 pub async fn code_chats_list() -> CodeChats {
     let (chats, workspaces) = code_chat::listing();
     let (started_by, proposals) = crate::agents::linked::listing();
-    CodeChats { chats, workspaces, started_by, proposals }
+    CodeChats { chats, workspaces, started_by, proposals, engines: crate::agents::linked::engines() }
+}
+
+/// **A side chat given back to Chat's model** (a model picked in its chip):
+/// whether it had an engine of its own.
+#[tauri::command]
+pub fn code_chat_unpin(conversation: u64) -> bool {
+    crate::agents::linked::unpin(conversation)
 }
 
 /// **A proposed side chat's Start** (its card): the new chat's id.

@@ -155,11 +155,15 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
     });
     let text = stand_in.as_deref().unwrap_or(text);
     let cfg = crate::config::load();
-    let effort = effort.map(str::to_string).filter(|e| Effort::parse(e).is_some());
+    // A side chat on an engine of its own (`linked::engine_of`, 25 Dec 2026): its own model and effort, whatever the
+    // chip (Chat's model) says.
+    let own = super::linked::engine_of(conversation);
+    let model = own.as_ref().map_or(model, |e| e.model.as_str());
+    let effort = own.as_ref().map(|e| e.effort.clone()).or_else(|| effort.map(str::to_string)).filter(|e| Effort::parse(e).is_some());
     // **Its engine** (19 Dec 2026): a Claude model's turns go to the person's Claude Code, any other's to Yap's own
     // harness. The chat's agent carries on only on the same engine: switched to the other, a new session (the old one
     // stays in the thread). Resumable by its own rule: Claude Code's transcript, or Yap's (`harness::resumable`).
-    let (engine, provider, harness_model) = super::harness::engine_for(&cfg);
+    let (engine, provider, harness_model) = super::harness::engine_for_chat(&cfg, conversation)?;
     // (The harness works on the chat's own model, whatever an older caller passed: a Claude model's name is Claude
     // Code's.)
     let model = if engine.is_empty() { model } else { harness_model.as_str() };

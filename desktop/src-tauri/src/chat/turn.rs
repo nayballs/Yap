@@ -144,7 +144,8 @@ pub(crate) fn goes_to_session(cfg: &YapConfig, conversation: Option<u64>, away: 
     if !code_chat {
         return false;
     }
-    let provider = resolve_chat_endpoint(cfg).map(|e| e.3).unwrap_or_default();
+    // A side chat on an engine of its own goes by its own (`agents/linked.rs` `engine_of`), else Chat's model's.
+    let provider = crate::agents::linked::provider_for(cfg, conversation);
     let on_plan = crate::agents::direct::works_directly_on(cfg, &provider);
     crate::agents::direct::applies(crate::agents::direct::Message {
         setting: cfg.agents_direct,

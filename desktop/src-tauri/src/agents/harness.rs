@@ -114,6 +114,21 @@ pub fn engine_for(cfg: &crate::config::YapConfig) -> (&'static str, String, Stri
     }
 }
 
+/// **The engine Code chat `conversation`'s turn goes to now**: its own
+/// ([`super::linked::engine_of`], a side chat started on the other engine
+/// than Chat's model), else [`engine_for`]'s. Its own on ChatGPT with the
+/// harness off or signed out: why it can't go.
+pub fn engine_for_chat(cfg: &crate::config::YapConfig, conversation: u64) -> Result<(&'static str, String, String), String> {
+    let Some(own) = super::linked::engine_of(conversation) else { return Ok(engine_for(cfg)) };
+    if own.family() == super::linked::CHATGPT {
+        if !takes(cfg, &own.provider) {
+            return Err("This chat works on ChatGPT, which needs \"Yap's own harness for other models (preview)\" on in Settings → Yap Code. Pick a model in its chip to give it to Chat's model instead.".into());
+        }
+        return Ok((ENGINE, own.provider, own.model));
+    }
+    Ok(("", String::new(), String::new()))
+}
+
 /// **Can agent `agent`'s session carry on** (its file there, not swept)?
 pub fn resumable(agent: &Agent) -> bool {
     agent.engine == ENGINE && !agent.swept && session::exists(&agent.id)
