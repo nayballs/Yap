@@ -125,8 +125,12 @@ The feature's name, **Yap Code**, is one constant on each side ([Names](#names))
   `code_new`, `Phone::new_code_folder`), and its `yap-assistant-turn` carries
   `codeFolder`, so Chat stays on the Code side.
 - **An empty Code chat** (`CodeEmpty.svelte`): the `</>` mark, "Work in
-  garden-planner" and its path, one line (`CODE_INTRO`), three prompts that
-  fill the box and are never sent by themselves (`CODE_PROMPTS`). When
+  garden-planner" and its path, then the Claude app's Projects welcome (25 Dec
+  2026, `codeWelcome`: "Hi Sam, excited to get started on garden-planner. Here
+  are a few ways to begin.", by About you's name, no "Hi" without one) and four
+  chips with icons that fill the box and are never sent by themselves
+  (`CODE_PROMPTS`: Pick up recent work, Make a plan, Explain this project,
+  Find and fix what's failing; a chip's label is not always the text). When
   something stands in an agent's way, one line and its button
   (`claudeCodeHint`): not installed (Install Claude Code), too old (How to
   update), signed out while agents pay with the plan (Sign in, then Check

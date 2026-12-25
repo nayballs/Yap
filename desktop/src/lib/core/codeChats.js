@@ -4,6 +4,8 @@
 // person's workspaces, where Chat hands tasks to their own Claude Code).
 // The words they share and the list's grouping, pure.
 
+import { greetName } from './greeting.js';
+
 /**
  * **The feature's name**, in one place (Rust's is `agents::FEATURE`): "Jobs"
  * until 7 Nov 2026, and the app's own name will change too. Never "Claude
@@ -196,11 +198,27 @@ export function pickerRows(workspaces, current) {
 
 // ---- an empty Code chat's greeting (CodeEmpty.svelte) ----
 
-/** What a Code chat is for, in one line. */
-export const CODE_INTRO = 'Ask for a change, a fix or an explanation. Agents run your own Claude Code here, and you can follow each step beside the chat.';
+/**
+ * **The welcome** (25 Dec 2026, after the Claude app's Projects): "Hi Sam, excited to get started on
+ * garden-planner. Here are a few ways to begin." under "Work in garden-planner". `name`: About you's
+ * (`aboutName`, cut as Chat's greeting cuts it); none: no "Hi".
+ */
+export function codeWelcome(name, workspace) {
+  const who = greetName(name);
+  const where = String(workspace ?? '').trim() || 'this project';
+  return `${who ? `Hi ${who}, excited` : 'Excited'} to get started on ${where}. Here are a few ways to begin.`;
+}
 
-/** The one-tap prompts: each fills the box, never sent by itself (a request here can send an agent). */
-export const CODE_PROMPTS = ['Explain how this project is laid out', "Find and fix what's failing", 'What changed here recently?'];
+/**
+ * The one-tap ways to begin, the Claude app's chips with an icon each: `label` on the chip, `text` into the
+ * box (never sent by itself: a request here can send an agent), `icon` a key of CodeEmpty's icons.
+ */
+export const CODE_PROMPTS = [
+  { label: 'Pick up recent work', text: 'Pick up where this project left off: look at the recent changes and tell me what is in progress.', icon: 'recent' },
+  { label: 'Make a plan', text: 'Make a plan for ', icon: 'plan' },
+  { label: 'Explain this project', text: 'Explain how this project is laid out', icon: 'explain' },
+  { label: 'Find and fix what\'s failing', text: "Find and fix what's failing", icon: 'fix' },
+];
 
 /**
  * **What stands between this PC and an agent**, from Claude Code's status

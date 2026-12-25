@@ -1,8 +1,9 @@
 <script>
   // **An empty Code chat** (codeChats.svelte.js): the Code side's own
   // greeting in the thread's place, quiet, in the Code chat's teal — the
-  // code mark, "Work in garden-planner" with its path under it, what a Code
-  // chat is for, three one-tap prompts that fill the box (never sent by
+  // code mark, "Work in garden-planner" with its path under it, the Claude
+  // app's Projects welcome ("Hi Sam, excited to get started on garden-planner.
+  // Here are a few ways to begin."), four one-tap chips that fill the box (never sent by
   // themselves: a request here can start an agent, so you read it first), and
   // what stands between this PC and an agent when something does (Claude Code
   // not on this PC, too old, or signed out on the plan: Sign in, Claude
@@ -11,13 +12,14 @@
   import { onMount } from 'svelte';
   import { claudePlan, loadClaudePlan, signInClaudePlan } from '../../stores/claudePlan.svelte.js';
   import { openExternalLink } from '../../core/externalLinks.js';
-  import { CODE_INTRO, CODE_PROMPTS, claudeCodeHint } from '../../core/codeChats.js';
+  import { CODE_PROMPTS, claudeCodeHint, codeWelcome } from '../../core/codeChats.js';
 
   /** `chat`: the view's state; `code`: its Code chats; `onopensettings(section)`: Settings. */
   let { chat, code, onopensettings = null } = $props();
 
   const ws = $derived(code.current);
   const hint = $derived(claudeCodeHint(claudePlan, code.pay));
+  const welcome = $derived(ws ? codeWelcome(chat.aboutName, ws.name) : '');
 
   onMount(() => loadClaudePlan());
 
@@ -69,10 +71,23 @@
   {:else}
   <h2 class="title">Work in <span class="name">{ws.name}</span></h2>
   <p class="path" title={ws.path}>{ws.path}</p>
-  <p class="intro">{CODE_INTRO}</p>
-  <div class="prompts" role="group" aria-label="Try asking">
-    {#each CODE_PROMPTS as p (p)}
-      <button type="button" class="prompt" data-testid="chat-code-prompt" disabled={chat.sending} onclick={() => fill(p)}>{p}</button>
+  <p class="intro" data-testid="chat-code-welcome">{welcome}</p>
+  <div class="prompts" role="group" aria-label="Ways to begin">
+    {#each CODE_PROMPTS as p (p.label)}
+      <button type="button" class="prompt" data-testid="chat-code-prompt" data-icon={p.icon} disabled={chat.sending} onclick={() => fill(p.text)}>
+        <svg class="picon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          {#if p.icon === 'recent'}
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" />
+          {:else if p.icon === 'plan'}
+            <path d="m3 6 1.5 1.5L7 5" /><path d="m3 12 1.5 1.5L7 11" /><path d="M11 6h10" /><path d="M11 12h10" /><path d="M11 18h10" /><path d="M4 18h.01" />
+          {:else if p.icon === 'explain'}
+            <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v6.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z" />
+          {:else}
+            <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z" />
+          {/if}
+        </svg>
+        {p.label}
+      </button>
     {/each}
   </div>
   {#if hint}
@@ -136,8 +151,9 @@
   }
   .intro {
     margin: 4px 0 0;
-    max-width: 340px;
-    font-size: 12px;
+    max-width: 420px;
+    font-size: 13px;
+    color: var(--yap-fg-80);
     line-height: 1.6;
     text-wrap: balance;
   }
@@ -146,12 +162,15 @@
     flex-wrap: wrap;
     justify-content: center;
     gap: 6px;
-    max-width: 440px;
+    max-width: 520px;
     margin-top: 8px;
   }
   .prompt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     height: 28px;
-    padding: 0 12px;
+    padding: 0 12px 0 10px;
     border: 1px solid var(--yap-border-subtle);
     border-radius: var(--yap-r-full);
     background: var(--yap-s1);
@@ -163,6 +182,15 @@
     transition:
       background 0.15s,
       border-color 0.15s;
+  }
+  .picon {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    color: var(--yap-muted);
+  }
+  .prompt:hover:not(:disabled) .picon {
+    color: var(--yap-code);
   }
   .prompt:hover:not(:disabled) {
     background: var(--yap-code-wash);
