@@ -272,14 +272,11 @@
   onkeydown={(e) => e.target === e.currentTarget && menuKey(e, onmenu)}
 >
   {#if m.role === 'assistant'}
-    {#if m.voice}
-      <!-- Said on a call (chat/call/code.rs): the Claude app's sound-wave mark before a spoken reply. -->
-      <span class="spokenmark" title="Said on a call" aria-label="Said on a call" data-testid="chat-spoken"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4" /><path d="M8 7v10" /><path d="M12 4v16" /><path d="M16 7v10" /><path d="M20 10v4" /></svg></span>
-    {/if}
     <!-- (Its passage pills are links: Enter on one clicks it.) -->
     <!-- eslint-disable-next-line svelte/no-at-html-tags — renderMarkdown sanitises its output -->
+    <!-- (Said on a call, chat/call/code.rs: the Claude app's sound-wave mark before it, glued to the words so they gain no space.) -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="cbody" onclick={clickAnswer} use:colourCode use:codeCopy use:markdownVisuals use:fileLinks={codeFiles} use:codeRun={m.streaming ? null : codeFiles}>{@html renderMarkdown(m.streaming ? closePartial(m.text) : m.text, { sources })}</div>
+    {#if m.voice}<span class="spokenmark" title="Said on a call" aria-label="Said on a call" data-testid="chat-spoken"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4" /><path d="M8 7v10" /><path d="M12 4v16" /><path d="M16 7v10" /><path d="M20 10v4" /></svg></span>{/if}<div class="cbody" onclick={clickAnswer} use:colourCode use:codeCopy use:markdownVisuals use:fileLinks={codeFiles} use:codeRun={m.streaming ? null : codeFiles}>{@html renderMarkdown(m.streaming ? closePartial(m.text) : m.text, { sources })}</div>
     {#if m.streaming && m.waiting}
       <p class="cwait" aria-live="polite">Waiting for your dictation to finish…</p>
     {/if}{#if appMarks.length}<span class="appmarks" data-testid="chat-opened-app">{#each appMarks as n (n)}<img src={appIcons[n]} alt="" title={n} draggable="false" data-app={n} />{/each}</span>{/if}
