@@ -98,6 +98,7 @@ pub mod modes;
 pub mod output;
 pub mod pictures;
 pub mod plugins;
+pub mod project_files;
 pub mod prs;
 pub mod remote;
 pub mod rewind;

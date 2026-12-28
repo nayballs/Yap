@@ -120,6 +120,8 @@ export const RUNS_KEY = 'runs';
 export const SUMMARY_KEY = 'summary';
 /** A Code chat's threads (ThreadsTab: its side chats, 28 Dec 2026). */
 export const THREADS_KEY = 'threads';
+/** A Code chat's Context tab (ContextTab.svelte), beside Threads as the Claude app has it. */
+export const CONTEXT_KEY = 'context';
 /** A page Yap keeps (chat/made/pages.rs): its tab's key. The chat's Outputs: its tab's. */
 export const keptKey = (id) => `kept:${id}`;
 /** An Agent panel row's own view (AgentTaskTab): by its row's key (`<agent>:<turn>`, a helper's `…:<call>`). */
@@ -256,6 +258,8 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
             ? SUMMARY_KEY
           : showing === 'threads'
             ? THREADS_KEY
+          : showing === 'context'
+            ? CONTEXT_KEY
           : showing === 'kept'
             ? kept
               ? keptKey(kept.id)
@@ -629,8 +633,18 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     }
     if (showing === 'doc') flushSave();
     inRow({ key: THREADS_KEY, kind: 'threads' });
+    inRow({ key: CONTEXT_KEY, kind: 'context' });
     if (!toggle || id != null) thread = id;
     showing = 'threads';
+    open = true;
+  }
+
+  /** **The Context tab** (a Code chat's: its workspace's instructions and files), beside Threads. */
+  function showContext() {
+    if (showing === 'doc') flushSave();
+    inRow({ key: THREADS_KEY, kind: 'threads' });
+    inRow({ key: CONTEXT_KEY, kind: 'context' });
+    showing = 'context';
     open = true;
   }
 
@@ -711,6 +725,7 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
       open = true;
     }
     else if (t?.kind === 'threads') showThreads(thread);
+    else if (t?.kind === 'context') showContext();
     else if (t?.kind === 'kept') showKept({ ...t.kept, n: 0 });
     else if (t?.kind === 'outputs') showOutputs();
     else if (t?.kind === 'task') showTask(t.task);
@@ -1010,6 +1025,7 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     showProjectFile,
     toggleSummary,
     showThreads,
+    showContext,
     /** The thread the Threads tab shows (null: the list). */
     get thread() { return thread; },
     set thread(v) { thread = v ?? null; },

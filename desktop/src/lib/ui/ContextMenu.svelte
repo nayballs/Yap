@@ -351,6 +351,7 @@
         >
           <span class="ico">{#if it.icon}{@render icon(it.icon)}{/if}</span>
           <span class="lbl">{it.label}</span>
+          {#if it.hint}<span class="hint">{it.hint}</span>{/if}
           {#if it.checked}
             <span class="tick">{@render icon('check')}</span>
           {:else if it.items}
@@ -472,5 +473,10 @@
     font-size: 11px;
     line-height: 15px;
     color: var(--yap-muted-55);
+  }
+  .hint {
+    margin-left: 16px;
+    color: var(--yap-paper-muted);
+    font-size: 0.92em;
   }
 </style>

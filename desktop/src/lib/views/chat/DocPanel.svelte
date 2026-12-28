@@ -56,6 +56,7 @@
   // Pages Yap keeps and the chat's Outputs (chat/made/pages.rs): their tabs.
   import KeptPageTab from './KeptPageTab.svelte';
   import OutputsTab from './OutputsTab.svelte';
+  import ContextTab from './ContextTab.svelte';
   import { made } from './made.svelte.js';
   import { agentTabName } from '../../core/agents.js';
   import { agentById } from '../../stores/agents.svelte.js';
@@ -136,6 +137,8 @@
                 ? 'Summary'
               : t.kind === 'threads'
                 ? 'Threads'
+              : t.kind === 'context'
+                ? 'Context'
                 : t.kind === 'kept'
                   ? made.of(conversationId).find((m) => m.id === t.id)?.title || t.title || 'Page'
                   : t.kind === 'outputs'
@@ -665,11 +668,11 @@
 <aside
   class="docpanel"
   class:cover
-  aria-label={doc.showing === 'page' ? 'Page' : doc.showing === 'agent' ? 'Agent' : doc.showing === 'task' ? 'Agent' : doc.showing === 'changes' ? 'Changes' : doc.showing === 'file' ? 'File' : doc.showing === 'pfile' ? 'Project file' : doc.showing === 'sheet' ? 'Spreadsheet' : doc.showing === 'runs' ? 'Runs' : doc.showing === 'summary' ? 'Summary' : doc.showing === 'kept' ? 'Kept page' : doc.showing === 'outputs' ? 'Outputs' : away ? 'Picture' : 'Document'}
+  aria-label={doc.showing === 'page' ? 'Page' : doc.showing === 'agent' ? 'Agent' : doc.showing === 'task' ? 'Agent' : doc.showing === 'changes' ? 'Changes' : doc.showing === 'file' ? 'File' : doc.showing === 'pfile' ? 'Project file' : doc.showing === 'sheet' ? 'Spreadsheet' : doc.showing === 'runs' ? 'Runs' : doc.showing === 'summary' ? 'Summary' : doc.showing === 'kept' ? 'Kept page' : doc.showing === 'outputs' ? 'Outputs' : doc.showing === 'context' ? 'Context' : away ? 'Picture' : 'Document'}
   data-testid="chat-doc"
   onkeydown={panelKey}
 >
-  {#if tabs.length > 1 || doc.showing === 'page' || doc.showing === 'kept' || doc.showing === 'outputs' || doc.showing === 'threads'}
+  {#if tabs.length > 1 || doc.showing === 'page' || doc.showing === 'kept' || doc.showing === 'outputs' || doc.showing === 'threads' || doc.showing === 'context'}
     <!-- This conversation's documents, pictures and pages, newest last; + a new page tab. -->
     <div class="tabrow">
     <div class="doctabs" role="tablist" aria-label="In the panel" tabindex="-1" data-testid="chat-panel-tabs" bind:this={tabsEl} onkeydown={tabsKey} onwheel={tabsWheel}>
@@ -710,6 +713,9 @@
               <svg class="tabicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></svg>
             {:else if t.kind === 'threads'}
               <svg class="tabicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M7 9h10M7 13h10M7 17h6" /></svg>
+            {:else if t.kind === 'context'}
+              <!-- (An open book: what the workspace's chats work from.) -->
+              <svg class="tabicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4H9a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5h-5A1.5 1.5 0 0 1 3 16z" /><path d="M21 5.5A1.5 1.5 0 0 0 19.5 4H15a3 3 0 0 0-3 3v13a2.5 2.5 0 0 1 2.5-2.5h5a1.5 1.5 0 0 0 1.5-1.5z" /></svg>
             {:else if t.kind === 'kept'}
               <svg class="tabicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="13" height="13" rx="2" /><path d="M16 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h3" /></svg>
             {:else if t.kind === 'outputs'}
@@ -739,7 +745,7 @@
       <!-- The page's own buttons (PageTab.svelte's `actions`), together at the row's right, as Claude Code's app has them.
            (The chat's own views, Outputs and a Code chat's Summary, are the title bar's buttons: ControlPanel.) -->
       <div class="rowactions" data-testid="chat-page-actions">{@render rowActions()}</div>
-    {:else if doc.showing === 'threads' && !narrow}
+    {:else if (doc.showing === 'threads' || doc.showing === 'context') && !narrow}
       <!-- Threads' expand, in the row as the Claude app has it (beside its panel's toggle). -->
       <div class="rowactions">
         <button type="button" class="docbtn" onclick={() => (doc.expanded = !doc.expanded)} aria-label={doc.expanded ? 'Back beside the chat' : 'Expand to full width'} title={doc.expanded ? 'Back beside the chat' : 'Expand to full width'} data-testid="chat-threads-expand">
@@ -791,6 +797,9 @@
   {:else if doc.showing === 'threads'}
     <!-- A Code chat's threads: its side chats, by where each stands (agents/threads.rs). -->
     <ThreadsTab {doc} {narrow} {conversationId} onopen={(id) => onopenthread?.(id)} />
+  {:else if doc.showing === 'context'}
+    <!-- A Code chat's Context: its workspace's instructions and files (agents/project_files.rs). -->
+    <ContextTab {doc} {conversationId} {messages} />
   {:else if doc.showing === 'kept' && doc.kept}
     <!-- A page Yap keeps (chat/made/pages.rs): its versions, in a sandboxed frame. -->
     <KeptPageTab {doc} {conversationId} onprompt={onvisualprompt} />
