@@ -52,6 +52,7 @@
   import SheetTab from './SheetTab.svelte';
   import RunsTab from './RunsTab.svelte';
   import SummaryTab from './SummaryTab.svelte';
+  import ThreadsTab from './ThreadsTab.svelte';
   // Pages Yap keeps and the chat's Outputs (chat/made/pages.rs): their tabs.
   import KeptPageTab from './KeptPageTab.svelte';
   import OutputsTab from './OutputsTab.svelte';
@@ -81,7 +82,7 @@
    * and pictures are the row of tabs); `conversationId`: the chat a page's
    * shot is kept in.
    */
-  let { doc, cover = false, narrow = false, onquote = null, messages = [], conversationId = null, workspace = null, onvisualprompt = null } = $props();
+  let { doc, cover = false, narrow = false, onquote = null, messages = [], conversationId = null, workspace = null, onvisualprompt = null, onopenthread = null } = $props();
 
   // **The page's buttons in the tab row** (PageTab.svelte hands them up while it shows: its Dev servers, Save a
   // shot, Open in your browser, expand, close), so the address bar has the row below to itself.
@@ -133,6 +134,8 @@
               ? 'Runs'
               : t.kind === 'summary'
                 ? 'Summary'
+              : t.kind === 'threads'
+                ? 'Threads'
                 : t.kind === 'kept'
                   ? made.of(conversationId).find((m) => m.id === t.id)?.title || t.title || 'Page'
                   : t.kind === 'outputs'
@@ -705,6 +708,8 @@
               <svg class="tabicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3 3-3 3M12 15h5" /></svg>
             {:else if t.kind === 'summary'}
               <svg class="tabicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></svg>
+            {:else if t.kind === 'threads'}
+              <svg class="tabicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M7 9h10M7 13h10M7 17h6" /></svg>
             {:else if t.kind === 'kept'}
               <svg class="tabicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="13" height="13" rx="2" /><path d="M16 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h3" /></svg>
             {:else if t.kind === 'outputs'}
@@ -772,6 +777,9 @@
   {:else if doc.showing === 'summary'}
     <!-- A Code chat's summary. -->
     <SummaryTab {doc} {conversationId} {workspace} {messages} />
+  {:else if doc.showing === 'threads'}
+    <!-- A Code chat's threads: its side chats, by where each stands (agents/threads.rs). -->
+    <ThreadsTab {doc} {narrow} {conversationId} onopen={(id) => onopenthread?.(id)} />
   {:else if doc.showing === 'kept' && doc.kept}
     <!-- A page Yap keeps (chat/made/pages.rs): its versions, in a sandboxed frame. -->
     <KeptPageTab {doc} {conversationId} onprompt={onvisualprompt} />

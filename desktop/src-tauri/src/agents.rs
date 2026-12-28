@@ -106,6 +106,7 @@ pub mod runner;
 pub mod servers;
 pub mod shots;
 pub mod sizing;
+pub mod threads;
 pub mod slash;
 pub mod steps;
 pub mod store;

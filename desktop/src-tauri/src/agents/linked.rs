@@ -234,6 +234,11 @@ struct Store {
     /// Side chats on an engine of their own ([`Engine`]).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     engines: BTreeMap<u64, Engine>,
+    /// Threads the person marked done (`threads.rs`): when, in unix seconds.
+    /// A message after that opens it again. A new field: an older Yap drops
+    /// it on its save (its threads then show as ready for review).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    resolved: BTreeMap<u64, u64>,
 }
 
 #[cfg(not(test))]
@@ -407,6 +412,27 @@ pub fn listing() -> (BTreeMap<u64, u64>, Vec<Proposal>) {
     with_store(|s| (s.started.iter().map(|l| (l.chat, l.by)).collect(), s.proposals.clone()))
 }
 
+/// When thread `conversation` was marked done (`threads.rs`), if it was.
+pub fn resolved_at(conversation: u64) -> Option<u64> {
+    with_store(|s| s.resolved.get(&conversation).copied())
+}
+
+/// **Thread `conversation` marked done, or opened again** (the Threads
+/// panel): whether that changed anything.
+pub fn set_resolved(conversation: u64, done: bool) -> bool {
+    let changed = with_store(|s| {
+        let changed = if done { s.resolved.insert(conversation, store::now_secs()).is_none() } else { s.resolved.remove(&conversation).is_some() };
+        if changed {
+            save(s);
+        }
+        changed
+    });
+    if changed {
+        emit(conversation, None);
+    }
+    changed
+}
+
 /// **A chat deleted** (`code_chat::chat_deleted`): its links, proposals and
 /// what waited for it or from it go (a later chat may get its id).
 pub fn chat_deleted(conversation: u64) {
@@ -415,7 +441,7 @@ pub fn chat_deleted(conversation: u64) {
         s.started.retain(|l| l.chat != conversation && l.by != conversation);
         s.proposals.retain(|p| p.by != conversation);
         s.inbox.retain(|n| n.to != conversation && n.from != conversation);
-        let pinned = s.engines.remove(&conversation).is_some();
+        let pinned = s.engines.remove(&conversation).is_some() | s.resolved.remove(&conversation).is_some();
         let changed = pinned || before != (s.started.len(), s.proposals.len(), s.inbox.len());
         if changed {
             save(s);

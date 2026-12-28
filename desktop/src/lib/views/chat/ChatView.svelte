@@ -128,6 +128,8 @@
   import { createChatLayout } from './chatLayout.svelte.js';
   import { layoutMotion } from './pageMotion.svelte.js';
   import { chatBrowser } from '../../stores/chatBrowser.svelte.js';
+  import { chatThreads } from '../../stores/chatThreads.svelte.js';
+  import { waitingCount } from '../../core/threads.js';
   import { chatSummary } from '../../stores/chatSummary.svelte.js';
   import { CodeMenu } from './codeMenu.svelte.js';
   import { chatOutputs } from '../../stores/chatOutputs.svelte.js';
@@ -364,6 +366,59 @@
   onDestroy(() => {
     chatSummary.shown = false;
     chatSummary.open = false;
+  });
+
+  // **Threads** (the title bar's button while a Code chat shows, as the Claude app's Projects have
+  // a Threads panel beside the project chat): its Threads tab, or the panel closed while it shows.
+  let threadsPresses = untrack(() => chatThreads.presses);
+  $effect(() => {
+    const n = chatThreads.presses;
+    if (n === threadsPresses) return;
+    threadsPresses = n;
+    untrack(() => doc.showThreads(null, { toggle: true }));
+  });
+  $effect(() => {
+    chatThreads.shown = !!code.current && chat.activeId != null && code.parentOf(chat.activeId) == null;
+    chatThreads.open = doc.open && doc.showing === 'threads';
+  });
+  // How many of the open chat's threads wait on the person (the button's dot), and a thread it
+  // just started opens the Threads tab (the panel closed), as the Claude app's panel shows it.
+  let threadsSeen = null;
+  let threadsSoon = null;
+  async function countThreads() {
+    const id = chat.activeId;
+    if (id == null || !code.current) {
+      chatThreads.waiting = 0;
+      threadsSeen = null;
+      return;
+    }
+    const rows = await invoke('code_threads_list', { conversation: id }).catch(() => null);
+    if (!Array.isArray(rows) || id !== chat.activeId) return;
+    chatThreads.waiting = waitingCount(rows);
+    const ids = rows.map((t) => t.id);
+    if (threadsSeen?.id === id && ids.some((t) => !threadsSeen.ids.includes(t)) && !doc.open) doc.showThreads(null);
+    threadsSeen = { id, ids };
+  }
+  $effect(() => {
+    void chat.activeId;
+    void code.current;
+    untrack(countThreads);
+  });
+  onMount(() => {
+    const later = () => {
+      clearTimeout(threadsSoon);
+      threadsSoon = setTimeout(countThreads, 400);
+    };
+    const uns = [listen('yap-code-links', later), listen('yap-agent', later)];
+    return () => {
+      clearTimeout(threadsSoon);
+      uns.forEach((u) => u.then((f) => f()).catch(() => {}));
+    };
+  });
+  onDestroy(() => {
+    chatThreads.shown = false;
+    chatThreads.open = false;
+    chatThreads.waiting = 0;
   });
 
   // **Outputs** (the title bar's button while a chat is open, beside Summary): the chat's
@@ -879,7 +934,7 @@
          reduced motion); the panel's ground while its chunk is on its way. -->
     <div id="chat-panel" class="docslot" class:cover class:ground={!DocPanel} style={cover ? undefined : `width: ${room.panelWidth}px`} data-testid="chat-panel-slot">
       {#if DocPanel}
-        <DocPanel {doc} {cover} {narrow} onquote={chat.setQuote} messages={chat.messages} conversationId={chat.activeId} workspace={code.current?.path ?? null} onvisualprompt={(text, v) => promptFromVisual(chat, text, v, chat.activeId)} />
+        <DocPanel {doc} {cover} {narrow} onquote={chat.setQuote} messages={chat.messages} conversationId={chat.activeId} workspace={code.current?.path ?? null} onopenthread={(id) => chat.selectConversation(id)} onvisualprompt={(text, v) => promptFromVisual(chat, text, v, chat.activeId)} />
       {/if}
     </div>
   {/if}

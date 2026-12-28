@@ -325,6 +325,18 @@ pub fn code_chat_unpin(conversation: u64) -> bool {
     crate::agents::linked::unpin(conversation)
 }
 
+/// **Chat `conversation`'s threads** (the Threads panel, `threads.rs`), the newest first.
+#[tauri::command]
+pub async fn code_threads_list(conversation: u64) -> Result<Vec<crate::agents::threads::Thread>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::agents::threads::of(conversation)).await.map_err(|e| e.to_string())
+}
+
+/// **A thread marked done, or opened again** (the Threads panel): whether that changed anything.
+#[tauri::command]
+pub fn code_thread_resolve(conversation: u64, done: bool) -> bool {
+    crate::agents::linked::set_resolved(conversation, done)
+}
+
 /// **A proposed side chat's Start** (its card): the new chat's id.
 #[tauri::command]
 pub async fn code_chat_proposal_start(id: String) -> Result<u64, String> {
