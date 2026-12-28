@@ -985,6 +985,12 @@ Start) are its **threads**: phase 2 of the "Threads for Code chats" plan.
   shared, then its PR chip. One of a kind is named on its chip; several are one chip
   with their count ("3 images", `core/threads.js` `artifactsOf`) opening a menu of
   them. Each opens where its Outputs row would (`outputsOpen.js` `openOutput`).
+- **The reply box's +** (28 Dec 2026, the Claude app's thread box, opening upwards):
+  **Add files or photos** (Ctrl+U too; `chat_files_add`, chips in the box, sent as
+  `chat_send`'s `files`), **Slash commands** ("/" in the box, the thread's own "/" list:
+  `CommandPicker`), **Connectors ›** (its Claude Code's servers, on or off for that
+  thread: `code_menu_server`) and **Work in a local folder ›** (its added folders, Add
+  folder…). The thread's own `CodeMenu`.
 - **The panel's tab row** shows while Threads does, even as its only tab (Threads,
   then any other tab, expand at its right), as the Claude app's panel opens. The
   empty state sits in the middle, its three icons badged (✓, the web, a camera).

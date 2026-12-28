@@ -231,7 +231,15 @@
 
 {#snippet icon(name)}
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    {#if name === 'pencil'}
+    {#if name === 'clip'}
+      <path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.5-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9" />
+    {:else if name === 'slash'}
+      <rect x="3" y="3" width="18" height="18" rx="4" /><path d="m14.5 7.5-5 9" />
+    {:else if name === 'grid'}
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    {:else if name === 'laptop'}
+      <rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" />
+    {:else if name === 'pencil'}
       <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
     {:else if name === 'terminal'}
       <rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3 3-3 3M12 15h5" />
