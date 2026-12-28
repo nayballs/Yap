@@ -16,8 +16,12 @@
   import { markdownVisuals } from '../../ui/markdownVisuals.js';
   import ProviderMark from './ProviderMark.svelte';
 
-  /** `m`: the message (`kind` "chatBrief", "chatEvent" or "prEvent"); `onopen(chatId)`: opens the chat a block came from. */
-  let { m, onopen } = $props();
+  /**
+   * `m`: the message (`kind` "chatBrief", "chatEvent" or "prEvent"); `onopen(chatId)`: opens the chat a block came from;
+   * `isThread(chatId)`: whether it's one of this chat's threads, whose report is one line (`onthread(chatId)` opens it
+   * in the Threads panel), as the Claude app's project chat shows a thread's result.
+   */
+  let { m, onopen, isThread = null, onthread = null } = $props();
 
   const blocks = $derived(linkedBlocks(m) ?? []);
   /** Folded past this many characters or lines, until "Show more". */
@@ -36,12 +40,29 @@
     if (b.kind === 'report') return 'Reply from';
     return 'Message from';
   }
+  /** A report from one of this chat's threads: one line that opens the thread (28 Dec 2026). */
+  const threadLine = (b) => b.kind === 'report' && b.from != null && !!isThread?.(b.from);
   const unfinished = (b) => b.kind === 'report' && b.status && b.status !== 'done';
   const statusWord = (s) => (s === 'stopped' ? 'Stopped' : s === 'interrupted' ? 'Interrupted' : "Didn't finish");
 </script>
 
 <div class="linked" data-testid="chat-linked" data-kind={m.kind}>
   {#each blocks as b, i (i)}
+    {#if threadLine(b)}
+      <div class="lthreadrow" data-testid="chat-linked-block" data-from={b.from} data-block="thread">
+        <svg class="lcurve" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M1 11V7a5 5 0 0 1 5-5h5" /></svg>
+        <button type="button" class="lthread" title="Open this thread" onclick={() => onthread?.(b.from)} data-testid="chat-linked-thread">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-4-1L3 20l1.2-4.2A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z" /></svg>
+          <span>{b.title || `Thread ${b.from}`}</span>
+        </button>
+        {#if unfinished(b)}<span class="lstatus" data-testid="chat-linked-status">{statusWord(b.status)}</span>{/if}
+        <button type="button" class="lpeek" onclick={() => (open = { ...open, [i]: !open[i] })} aria-expanded={!!open[i]} data-testid="chat-linked-more">{open[i] ? 'Hide report' : 'Report'}</button>
+      </div>
+      {#if open[i]}
+        <!-- eslint-disable-next-line svelte/no-at-html-tags — renderMarkdown sanitises its output -->
+        <div class="lbody lpeeked" use:markdownVisuals>{@html renderMarkdown(b.text)}</div>
+      {/if}
+    {:else}
     <div class="lblock" class:outside={b.kind === 'outside'} data-testid="chat-linked-block" data-from={b.from} data-block={b.kind}>
       <div class="lhead">
         {#if isClaude(b)}
@@ -80,12 +101,79 @@
         <button type="button" class="lmore" onclick={() => (open = { ...open, [i]: !open[i] })} data-testid="chat-linked-more">{open[i] ? 'Show less' : 'Show more'}</button>
       {/if}
     </div>
+    {/if}
   {:else}
     <div class="lblock"><div class="lbody">{m.text}</div></div>
   {/each}
 </div>
 
 <style>
+  /* A thread's result: one muted line (a curve, its bubble and title), as the Claude app's project chat has it. */
+  .lthreadrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--yap-paper-muted);
+    font-size: 12.5px;
+  }
+  .lcurve {
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+    margin-top: 4px;
+  }
+  .lthread {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: var(--yap-r);
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .lthread span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lthread:hover {
+    background: var(--yap-paper-s2);
+    color: var(--yap-paper-ink);
+  }
+  .lthread svg {
+    flex: 0 0 auto;
+    width: 13px;
+    height: 13px;
+  }
+  .lpeek {
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--yap-paper-muted);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    opacity: 0.8;
+  }
+  .lpeek:hover {
+    color: var(--yap-paper-ink);
+  }
+  .lthread:focus-visible,
+  .lpeek:focus-visible {
+    outline: 2px solid var(--yap-focus-ring);
+    outline-offset: 1px;
+  }
+  .lpeeked {
+    margin: 2px 0 0 18px;
+    padding-left: 10px;
+    border-left: 2px solid var(--yap-paper-rule);
+    font-size: 13px;
+  }
   .linked {
     box-sizing: border-box;
     width: min(640px, 100%);

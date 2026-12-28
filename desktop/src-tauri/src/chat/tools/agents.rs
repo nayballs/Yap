@@ -385,6 +385,30 @@ async fn start_agent(args: &Value, ctx: Ctx<'_>) -> Ran {
     // **Bypass permissions: nobody is asked**, after outside content this
     // turn either (`ask_first`).
     let unattended = modes::unattended(mode);
+    // **An agent from a coordinating Code chat is one of its threads** (28 Dec 2026, `agents/threads.rs`): a side
+    // chat in the chat's own workspace, beside it in the Threads panel, its report coming back by itself. (A read-only
+    // look stays the chat's own; another folder, an agent.)
+    if let (Some(conv), Some(ws)) = (ctx.conversation, ctx.conversation.and_then(crate::agents::code_chat::workspace_of)) {
+        let here = workspaces::norm(&folder.path) == workspaces::norm(&ws.path) || chat_folder.as_ref().is_some_and(|f| workspaces::norm(&f.path) == workspaces::norm(&folder.path));
+        if here && !read_only && phone.is_none() && crate::agents::threads::coordinates(&cfg, conv) {
+            let title = if title.is_empty() { store::title_of(brief) } else { title.to_string() };
+            return match crate::agents::linked::start_thread(conv, &title, brief, mode, &cfg.agents_model, &cfg.agents_effort) {
+                Ok((chat, place)) => {
+                    tracing::info!(conversation = conv, chat, "start_agent: a thread of the coordinating Code chat");
+                    Ran {
+                        result: tool_result(
+                            true,
+                            json!({ "thread": chat, "title": title, "note": format!("Started it as a thread, \"{title}\" {place}: it shows in the Threads panel beside this chat and reports back here by itself when it finishes a turn. Tell the user in a few words; don't check on it now.") }),
+                            format!("Started a thread: {title}"),
+                        ),
+                        started: None,
+                        output_seen: false,
+                    }
+                }
+                Err(e) => Ran::of(tool_error(format!("No thread was started: {e}"), Value::Null, "Didn't start a thread".into())),
+            };
+        }
+    }
     // **One agent per Code chat**: a request after the chat's agent in this
     // folder carries it on (its next turn, the same session), unless the
     // person asked for a fresh one, or its session can't be resumed.

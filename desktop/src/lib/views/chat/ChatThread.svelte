@@ -12,6 +12,7 @@
   // a card, a pill, a picture loading, the report of an agent read in, the
   // panel opening beside it —, left where you put it once you scroll up,
   // with "↓" (and "New messages" when something came meanwhile) to go back.
+  import { chatThreads } from '../../stores/chatThreads.svelte.js';
   import { tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { motionMs } from '../../core/appearance.js';
@@ -557,7 +558,7 @@
             <!-- A side chat's brief, or what other Code chats sent as this turn (agents/linked.rs), or GitHub's news about
                  its pull request (Auto-fix): theirs, never the person's bubble; a click on a chat's name opens it. -->
             {#await import('./LinkedMessage.svelte') then { default: LinkedMessage }}
-              <LinkedMessage {m} onopen={(id) => chat.selectConversation(id)} />
+              <LinkedMessage {m} onopen={(id) => chat.selectConversation(id)} isThread={(id) => code?.parentOf?.(id) != null && code.parentOf(id) === chat.activeId} onthread={(id) => (chatThreads.want = id)} />
             {/await}
           {:else if m.kind === 'agentReport' && ownReport(m)}
             <!-- The chat's own Claude's turn: no line of its own (its answer's "Edited N files" says what it changed);

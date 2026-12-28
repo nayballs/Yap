@@ -262,6 +262,14 @@
       desc="On your Claude plan, what you type in a {CODE_NAME} chat goes straight to Claude Code in that workspace. It does the work itself and answers in its own words, as Claude Code's own app does. Off: Chat hands each request to an agent and tells you what came of it."
     />
   </Row>
+  <!-- The workspace chat coordinates (agents/threads.rs, 28 Dec 2026): the Claude app's Projects. -->
+  <Row setting="yap-code-coordinate">
+    <Toggle
+      bind:checked={cfg.agentsCoordinate}
+      label="The workspace chat coordinates"
+      desc="A {CODE_NAME} chat's own Claude reads, plans and starts threads for the work, and never edits code itself. Its threads do the editing, each on its own branch where the workspace uses Git, in the Threads panel beside it. Off: a {CODE_NAME} chat edits the workspace itself."
+    />
+  </Row>
   <!-- A long Code chat left alone, compacted in the background (agents/away.rs, 13 Dec 2026): the Claude app's
        "Compacted session while you were away". -->
   <Row setting="yap-code-compact-away">

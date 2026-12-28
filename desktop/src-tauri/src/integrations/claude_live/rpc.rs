@@ -210,6 +210,7 @@ fn instructions(spec: &RunSpec) -> String {
                 .chain((spec.computer_off && !spec.eyes.computer).then_some(crate::computer::OFF_LINE))
                 .chain(std::iter::once(VISUALS_INSTRUCTIONS))
                 .chain(spec.chats.then_some(crate::agents::linked::INSTRUCTIONS))
+                .chain(spec.chats.then_some(crate::agents::workspace_memory::INSTRUCTIONS))
                 .collect::<Vec<_>>()
                 .join(" "),
             spec.cards,

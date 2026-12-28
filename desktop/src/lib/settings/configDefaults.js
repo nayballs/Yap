@@ -131,6 +131,8 @@ export const FIELD_DEFAULTS = {
   // "Clean up what you say in Code chats" (ai/cleanup_styles.rs `cleans_question`).
   agentsCleanSpeech: true,
   agentsDirect: true,
+  // "The workspace chat coordinates" (agents/threads.rs): its threads do the editing.
+  agentsCoordinate: true,
   agentsCompactAway: true,
   agentsCarryOn: true,
   // "Yap's own harness for other models (preview)" (agents/harness.rs): off by default.

@@ -113,6 +113,7 @@ pub mod store;
 pub mod usage;
 pub mod voice;
 pub mod words;
+pub mod workspace_memory;
 pub mod worktrees;
 
 pub use store::AgentRef;

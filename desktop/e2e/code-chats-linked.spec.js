@@ -120,6 +120,9 @@ function lines(child = 0) {
     ...ends('m1', BEDS),
     // The side chat: the person's reply in its thread (the Threads panel).
     { _if_text: 'Reply from the panel' },
+    // (It keeps a note in the workspace's memory, which its starter shares.)
+    ...call(7, 'save_memory', { file: 'Garden tests', text: '# Garden tests\nAll 12 pass with npm test.', summary: 'How the garden tests run' }),
+    ...call(8, 'read_memory', {}),
     ...ends('p1', PANEL_REPLY),
     { _if_text: '' },
     { _wait_user: true },
@@ -205,7 +208,7 @@ test.beforeEach(async ({ yap, main }) => {
   if (!(await yap.invoke('workspaces_list')).some((f) => f.name === 'garden-planner')) await yap.invoke('workspaces_add', { path: GARDEN });
 });
 
-test("a Code chat's Claude starts a side chat: under it in the list, working from the brief, its reply the chat's next turn; then lists, reads and messages it", async ({ yap, main, shot }) => {
+test("a Code chat's Claude starts a side chat: a thread beside it, working from the brief, its reply the chat's next turn; then lists, reads and messages it", async ({ yap, main, shot }) => {
   await script(yap, lines(), 'start');
   await openView(main, 'Chat');
   await newCodeChat(main, 'garden-planner');
@@ -216,7 +219,7 @@ test("a Code chat's Claude starts a side chat: under it in the list, working fro
   // Its session was offered the four tools, allowed with no prompt; the side chat started.
   await expect.poll(() => dumpOf('start_chat').length, { timeout: 30_000 }).toBeGreaterThan(0);
   const listed = toolDumps().find((d) => d.tools);
-  expect(listed.tools.map((t) => t.name)).toEqual(expect.arrayContaining(['list_chats', 'read_chat', 'start_chat', 'message_chat']));
+  expect(listed.tools.map((t) => t.name)).toEqual(expect.arrayContaining(['list_chats', 'read_chat', 'start_chat', 'message_chat', 'read_memory', 'save_memory']));
   expect(listed.tools.filter((t) => /_chats?$/.test(t.name)).map((t) => [t.name, t.readOnlyHint])).toEqual(
     expect.arrayContaining([['list_chats', true], ['read_chat', true], ['start_chat', false], ['message_chat', false]]),
   );
@@ -245,17 +248,22 @@ test("a Code chat's Claude starts a side chat: under it in the list, working fro
   await expect.poll(() => answers(yap, parent), { timeout: 45_000 }).toEqual([STARTED, CARRIED_ON]);
   const reply = thread(main).getByTestId('chat-linked').last();
   await expect(reply).toHaveAttribute('data-kind', 'chatEvent');
-  await expect(reply.getByTestId('chat-linked-block')).toHaveAttribute('data-block', 'report');
-  await expect(reply).toContainText('Reply from');
-  await expect(reply.getByTestId('chat-linked-open')).toHaveText('Run the garden tests');
+  // One of its threads: its result is one line that opens the thread; its report under "Report".
+  await expect(reply.getByTestId('chat-linked-block')).toHaveAttribute('data-block', 'thread');
+  await expect(reply.getByTestId('chat-linked-thread')).toHaveText('Run the garden tests');
+  await reply.getByTestId('chat-linked-more').click();
   await expect(reply).toContainText(SIDE_DONE);
   // (Never the person's bubble.)
   await expect(thread(main).locator('.cbubble.user')).toHaveText([`${LEAD}Start a side chat to run the tests.`]);
   await expect(thread(main).locator('.cbubble.assistant').last()).toHaveText(CARRIED_ON);
   await shot(main, '01-a-side-chat-and-its-reply');
 
-  // Its name opens it: the brief from the chat that started it, then its answer.
-  await reply.getByTestId('chat-linked-open').click();
+  // Its line opens the thread beside the chat; Open as a chat shows it: the brief from the chat that started it, then
+  // its answer.
+  await reply.getByTestId('chat-linked-thread').click();
+  await expect(main.getByTestId('chat-thread-title')).toHaveText('Run the garden tests');
+  await main.getByTestId('chat-thread-more').click();
+  await main.getByTestId('chat-thread-open').click();
   await expect(row(main, child)).toHaveClass(/active/);
   const shown = thread(main).getByTestId('chat-linked').first();
   await expect(shown).toHaveAttribute('data-kind', 'chatBrief');
@@ -411,6 +419,8 @@ test("a side chat Claude suggests is a card: Start makes it under the chat, Dism
 });
 
 test("a Code chat's threads: in the Threads panel by where each stands, one opened shows its conversation, takes a reply and is marked resolved", async ({ yap, main, shot }) => {
+  // The workspace chat coordinates (on by default; off in the other specs): its own turns read only, its threads edit.
+  await setConfig(yap, main, { agentsCoordinate: true });
   await script(yap, lines(), 'threads');
   await openView(main, 'Chat');
   await newCodeChat(main, 'garden-planner');
@@ -420,6 +430,18 @@ test("a Code chat's threads: in the Threads panel by where each stands, one open
   const child = await sideChatOf(yap, parent);
   await turnsEnded(yap, child, 1);
   await expect.poll(() => answers(yap, parent), { timeout: 45_000 }).toEqual([STARTED, CARRIED_ON]);
+  // The workspace chat's turns ran with the editing tools off (the brief, then the report); the thread's with them on.
+  const off = (run) => (run.args.includes('--disallowedTools') ? run.args[run.args.indexOf('--disallowedTools') + 1].split(',') : []);
+  const runs = jsonLines(ARGS);
+  expect(runs.length).toBeGreaterThanOrEqual(3);
+  expect(off(runs[0])).toEqual(expect.arrayContaining(['Edit', 'Write', 'MultiEdit']));
+  expect(off(runs[1])).not.toContain('Edit');
+  expect(off(runs[2])).toEqual(expect.arrayContaining(['Edit', 'Write']));
+
+  // Its result in the workspace chat: one line that opens it in the Threads panel.
+  await thread(main).getByTestId('chat-linked-thread').last().click();
+  await expect(main.getByTestId('chat-thread-title')).toHaveText('Run the garden tests');
+  await main.getByTestId('chat-thread-back').click();
 
   // Its turn over: Idle, its last words its row's line, its model named; never in the list.
   await openThreads(main);
@@ -453,6 +475,9 @@ test("a Code chat's threads: in the Threads panel by where each stands, one open
   await expect.poll(() => answers(yap, child), { timeout: 45_000 }).toEqual([SIDE_DONE, PANEL_REPLY]);
   const asked = (await yap.invoke('chat_get', { id: child })).messages.filter((m) => m.role === 'user' && !m.kind);
   expect(asked.map((m) => m.text)).toEqual(['Reply from the panel: thanks.']);
+  // The workspace's memory: saved by the thread, its index listing it.
+  expect(textOf(dumpOf('save_memory')[0])).toBe("Saved garden-tests.md in this workspace's memory.");
+  expect(textOf(dumpOf('read_memory')[0])).toContain('- [garden-tests.md](garden-tests.md): How the garden tests run');
   await expect(main.getByTestId('chat-thread-said').last()).toContainText(PANEL_REPLY);
   await expect(main.getByTestId('chat-thread-bubble').last()).toHaveText('Reply from the panel: thanks.');
   await shot(main, '08-a-thread-opened');

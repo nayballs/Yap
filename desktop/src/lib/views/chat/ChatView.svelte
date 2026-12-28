@@ -381,6 +381,15 @@
     chatThreads.shown = !!code.current && chat.activeId != null && code.parentOf(chat.activeId) == null;
     chatThreads.open = doc.open && doc.showing === 'threads';
   });
+  // A thread's result line in the chat opens that thread in the panel.
+  $effect(() => {
+    const want = chatThreads.want;
+    if (want == null) return;
+    untrack(() => {
+      chatThreads.want = null;
+      doc.showThreads(want);
+    });
+  });
   // How many of the open chat's threads wait on the person (the button's dot), and a thread it
   // just started opens the Threads tab (the panel closed), as the Claude app's panel shows it.
   let threadsSeen = null;

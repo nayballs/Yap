@@ -10,7 +10,9 @@
   // **One opened** (`doc.thread`): ‹ its title and ⋯ (Open as a chat, Mark
   // resolved / Reopen), its conversation (the person's and the workspace
   // chat's words as bubbles, its Claude's as text), its checklist card, the
-  // line it's working on, then **Reply in thread**: the person's words go to
+  // line it's working on, what it waits on the person for (its cards: a step
+  // to allow, a plan, a question's options — AgentApprove, answered here as in
+  // its own chat), then **Reply in thread**: the person's words go to
   // its Claude as their own message (`chat_send` to that conversation, as
   // typed in it), its model and effort under the box.
   import { invoke } from '@tauri-apps/api/core';
@@ -20,6 +22,7 @@
   import { streamCall } from '../../core/streaming.js';
   import { threadGroups, threadMessages, shortAge, checklistCount, threadModel, waitingCount } from '../../core/threads.js';
   import { chatThreads } from '../../stores/chatThreads.svelte.js';
+  import { agents } from '../../stores/agents.svelte.js';
 
   /** `doc`: the panel's state; `conversationId`: the workspace chat; `onopen(id)`: show a thread as a chat. */
   let { doc, narrow = false, conversationId = null, onopen = () => {} } = $props();
@@ -43,7 +46,15 @@
   const groups = $derived(threadGroups(threads, query));
   const shown = $derived(threadMessages(conv?.messages));
   const todos = $derived(open?.todos ?? []);
-  const todosShown = $derived(showAllTodos || todos.length <= 5 ? todos : todos.slice(0, 5));
+  /** What the open thread's Claude waits on the person for: a step to allow, a plan, a question (its decision card). */
+  const asks = $derived(doc.thread == null ? [] : agents.approvals.filter((a) => a.conversation === doc.thread));
+  // Five at most until Show more, the step in progress always among them (the ones before it make way).
+  const todosShown = $derived.by(() => {
+    if (showAllTodos || todos.length <= 5) return todos;
+    const at = todos.findIndex((t) => t.status === 'in_progress');
+    const from = at < 5 ? 0 : Math.min(at - 3, todos.length - 5);
+    return todos.slice(from, from + 5);
+  });
 
   async function load() {
     const id = conversationId;
@@ -279,8 +290,16 @@
       {/if}
       {#if open?.state === 'working'}
         <div class="working" data-testid="chat-thread-working"><span class="dots" aria-hidden="true"></span>{open.line || 'Working'}</div>
+      {/if}
+      {#if asks.length}
+        <!-- Its cards, answered here as in its own chat: a step to allow, a plan to go ahead with, a question's options. -->
+        <div class="asks" data-testid="chat-thread-asks">
+          {#await import('./AgentApprove.svelte') then { default: AgentApprove }}
+            <AgentApprove approvals={asks} />
+          {/await}
+        </div>
       {:else if open?.state === 'waiting'}
-        <div class="working waiting">Waiting on you: open it as a chat to answer its card, or reply below.</div>
+        <div class="working waiting" data-testid="chat-thread-waiting">It's waiting on you: reply below.</div>
       {/if}
     </div>
     <div class="compose">
@@ -295,7 +314,7 @@
         </button>
       </div>
       <div class="under">
-        <span class="umodel" data-testid="chat-thread-chip"><b>{threadModel(open)}</b>{#if open?.effort} <span>{open.effort.charAt(0).toUpperCase() + open.effort.slice(1)}</span>{/if}</span>
+        <span class="umodel" data-testid="chat-thread-chip"><b>{threadModel(open)}</b>{#if open?.effort}<span class="ueffort">{open.effort.charAt(0).toUpperCase() + open.effort.slice(1)}</span>{/if}</span>
         {#if open}<span class="ustate">{stateWord(open)}</span>{/if}
       </div>
     </div>
@@ -317,9 +336,12 @@
     gap: 8px;
     margin: 10px 12px 4px;
     padding: 0 4px 0 10px;
-    border: 1px solid var(--yap-paper-rule);
+    border: 1px solid transparent;
     border-radius: var(--yap-r);
-    background: var(--yap-paper-s1, transparent);
+    background: var(--yap-paper-s2);
+  }
+  .search:focus-within {
+    border-color: var(--yap-paper-rule);
   }
   .search > svg {
     flex: 0 0 auto;
@@ -631,6 +653,7 @@
     padding: 10px 12px;
     border: 1px solid var(--yap-paper-rule);
     border-radius: var(--yap-r-lg);
+    background: var(--yap-paper-s1);
   }
   .todo {
     display: flex;
@@ -676,6 +699,9 @@
     .dots {
       animation: none;
     }
+  }
+  .asks {
+    margin: 10px 0;
   }
   .compose {
     display: flex;
@@ -751,6 +777,9 @@
     width: 100%;
     font-size: 11.5px;
     color: var(--yap-paper-muted);
+  }
+  .ueffort {
+    margin-left: 6px;
   }
   .umodel b {
     color: var(--yap-paper-ink);

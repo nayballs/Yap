@@ -225,7 +225,8 @@ One line per module: what it is, and at most the one or two facts to know before
 - `agents/run_block.rs` — ▶ Run on a one-line shell block, run by Yap, asked first but in Bypass.
 - `agents/menu.rs` / `plugins.rs` — the + menu: slash commands, MCP servers, plugins, added folders (`code_menu.json`).
 - `agents/linked.rs` / `worktrees.rs` — Code chats working together (never above the sender's Mode), a side chat on Claude or ChatGPT whatever Chat's model; a side chat's own git worktree.
-- `agents/threads.rs` — a Code chat's side chats as its threads (the Threads panel, never the list): states derived, only Resolved kept.
+- `agents/threads.rs` — a Code chat's side chats as its threads (the Threads panel, never the list): states derived, only Resolved kept; the workspace chat coordinates (its own turns read only).
+- `agents/workspace_memory.rs` — a workspace's memory for its chats and threads (`read_memory`, `save_memory`), kept in `code-memory/`, never in the workspace.
 
 **Yap Link (the phone)** — [link.md](./docs/architecture/link.md)
 - `link.rs` (+ `link/`) — Yap's AI from a paired phone on the home Wi-Fi (off by default; never on a Public network); the phone follows the PC's open chat.

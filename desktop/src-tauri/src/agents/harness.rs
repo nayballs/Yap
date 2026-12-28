@@ -250,7 +250,10 @@ async fn turn_in(id: &str, n: u32, message: Option<String>, agent: Agent) -> (St
     let mode = crate::agents::modes::or_auto(&agent.mode);
     let mode = if phone.is_some() && mode > super::remote::PHONE_MAX { super::remote::phone_mode(mode) } else { mode };
     let read_only = agent.turn_list.iter().find(|t| t.n == n).is_some_and(|t| t.read_only);
-    let may = if read_only {
+    let direct = agent.turn_list.iter().find(|t| t.n == n).is_some_and(|t| t.direct);
+    let may = if read_only && direct {
+        session::May::Coordinate
+    } else if read_only {
         session::May::Read
     } else if mode == Mode::Plan {
         session::May::Plan
