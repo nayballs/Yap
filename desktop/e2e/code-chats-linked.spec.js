@@ -494,7 +494,8 @@ test("a Code chat's threads: in the Threads panel by where each stands, one open
   // The box's + (as the Claude app's thread box): Add files or photos, Slash commands, Connectors ›, Work in a local
   // folder ›. Add files attaches one to the reply (Ctrl+U too); Slash commands puts "/" in the box, its list open.
   await main.getByTestId('chat-thread-plus').click();
-  await expect(main.locator('[data-context-menu]').getByRole('menuitem')).toHaveText(['Add files or photos', 'Slash commands', 'Connectors', 'Work in a local folder']);
+  // The top level only: the pointer resting on the last item can open its submenu (its Add folder… row).
+  await expect(main.locator('[data-context-menu]').first().locator(':scope > [role="menuitem"]')).toHaveText(['Add files or photos', 'Slash commands', 'Connectors', 'Work in a local folder']);
   await main.getByRole('menuitem', { name: 'Slash commands' }).click();
   await expect(main.getByTestId('chat-thread-reply')).toHaveValue(/^\//);
   await main.getByTestId('chat-thread-reply').fill('');
