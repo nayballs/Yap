@@ -48,10 +48,12 @@ export function sideOf(id, chats) {
  * header stays, with how many it holds (`count`) and which (`ids`: its
  * status dot, the strongest of theirs). Only workspaces with chats.
  * `startedBy` (side chat → the chat that started it, agents/linked.rs): a side
- * chat goes under the chat that started it when that's in the same group
- * ([`nestSideChats`]).
+ * chat whose starter is in the same group is one of its **threads** (28 Dec
+ * 2026, the Claude app's Projects): in the Threads panel beside it, never in
+ * the list ([`withoutThreads`]) — but for `open`, the conversation shown,
+ * under the chat that started it ([`nestSideChats`]) while it's open as a chat.
  */
-export function groupByWorkspace(conversations, chats, collapsed = {}, startedBy = {}) {
+export function groupByWorkspace(conversations, chats, collapsed = {}, startedBy = {}, open = null) {
   // Newest first: by when it was last changed, then (the same second) the
   // later conversation (ids only grow).
   const newer = (a, b) => (b.updatedTs || 0) - (a.updatedTs || 0) || (b.id || 0) - (a.id || 0);
@@ -65,11 +67,27 @@ export function groupByWorkspace(conversations, chats, collapsed = {}, startedBy
   }
   return [...groups.values()]
     .map((g) => {
-      const items = nestSideChats([...g.items].sort(newer), startedBy);
+      const items = nestSideChats(withoutThreads([...g.items].sort(newer), startedBy, open), startedBy);
       const folded = !!collapsed?.[g.path];
       return { key: g.key, label: g.label, path: g.path, workspace: g.workspace, collapsible: true, collapsed: folded, count: items.length, ids: items.map((c) => c.id), top: items[0], items: folded ? [] : items };
     })
     .sort((a, b) => newer(a.top, b.top) || a.label.localeCompare(b.label));
+}
+
+/**
+ * **A list without its threads** (agents/threads.rs): `items` in their order,
+ * less each side chat whose starter — or its starter's, and so on — is among
+ * them (its thread shows in the starter's Threads panel). One whose starter
+ * isn't there stays, and so does `keep` (the one shown). Pure.
+ */
+export function withoutThreads(items, startedBy = {}, keep = null) {
+  const list = items ?? [];
+  if (!startedBy || !Object.keys(startedBy).length) return list;
+  const ids = new Set(list.map((c) => c.id));
+  return list.filter((c) => {
+    const by = startedBy[c.id];
+    return c.id === keep || by == null || by === c.id || !ids.has(by);
+  });
 }
 
 /**

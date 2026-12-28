@@ -25,7 +25,7 @@ import { test as base, expect, openView, setConfig, jsonLines } from './support/
 import { fakeClaude, planConfig } from './support/claude-plan.js';
 import { RUNS } from './support/yap.js';
 import { newCodeChat } from './support/code-chats.js';
-import { nestSideChats, linkedBlocks, proposalsAt, groupByWorkspace } from '../src/lib/core/codeChats.js';
+import { nestSideChats, withoutThreads, linkedBlocks, proposalsAt, groupByWorkspace } from '../src/lib/core/codeChats.js';
 import { workSummary, stepKind } from '../src/lib/core/agents.js';
 
 const HERE = path.join(RUNS, 'code-chats-linked-spec');
@@ -88,6 +88,7 @@ const SUGGEST = { title: 'Tidy the readme', brief: 'Tidy the readme: one heading
 const SUGGESTED = 'I suggested a side chat for the readme.';
 const BEDS = 'There are 3 beds.';
 const CARRIED_ON2 = 'The side chat counted 3 beds.';
+const PANEL_REPLY = 'Got your reply from the thread.';
 
 /** Every chat's part, by what its turn was sent. `child`: the side chat's id, once known (list, read, message). */
 function lines(child = 0) {
@@ -117,6 +118,9 @@ function lines(child = 0) {
     // The side chat: a message from the chat that started it.
     { _if_text: 'kind="message"' },
     ...ends('m1', BEDS),
+    // The side chat: the person's reply in its thread (the Threads panel).
+    { _if_text: 'Reply from the panel' },
+    ...ends('p1', PANEL_REPLY),
     { _if_text: '' },
     { _wait_user: true },
   ];
@@ -156,6 +160,15 @@ const test = base.extend({
 const thread = (main) => main.locator('.msgs');
 const agents = (yap) => yap.invoke('agent_list');
 const row = (main, id) => main.locator(`.conv[data-conv="${id}"]`);
+const threadRow = (main, id) => main.getByTestId('chat-thread-row').and(main.locator(`[data-id="${id}"]`));
+/** The Threads tab beside the chat (a thread just started may have opened it already). */
+async function openThreads(main) {
+  const panel = main.getByTestId('chat-threads');
+  await expect(async () => {
+    if (!(await panel.isVisible())) await main.getByTestId('chat-threads-button').click();
+    await expect(panel).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
+}
 
 async function send(main, text) {
   await main.getByRole('textbox', { name: 'Message' }).fill(text);
@@ -214,12 +227,10 @@ test("a Code chat's Claude starts a side chat: under it in the list, working fro
   expect(textOf(started)).toMatch(/^Started side chat \d+ "Run the garden tests" in garden-planner\. It works in this chat's folder, where one Claude works at a time, so it starts once your turn ends/);
   const child = await sideChatOf(yap, parent);
 
-  // Under the chat that started it, a level in.
-  await expect(row(main, child)).toHaveClass(/sidechat/);
-  await expect(row(main, child)).toHaveAttribute('data-side', String(parent));
-  await expect(row(main, child).getByTestId('chat-side-mark')).toBeVisible();
-  const order = await main.locator('.conv[data-conv]').evaluateAll((els) => els.map((e) => Number(e.dataset.conv)));
-  expect(order.indexOf(child)).toBe(order.indexOf(parent) + 1);
+  // One of its threads: in the Threads panel beside it, never in the list.
+  await expect(row(main, child)).toHaveCount(0);
+  await openThreads(main);
+  await expect(threadRow(main, child)).toContainText('Run the garden tests');
 
   // The side chat works from the brief; it may not start one itself (its turn came from another chat).
   await turnsEnded(yap, child, 1);
@@ -330,8 +341,8 @@ test('a side chat in a Git workspace works in a worktree and branch of its own b
   await expect.poll(() => answers(yap, parent), { timeout: 45_000 }).toEqual([STARTED, CARRIED_ON]);
   const report = (await yap.invoke('chat_get', { id: parent })).messages.find((m) => m.kind === 'chatEvent');
   expect(linkedBlocks(report)[0].text.toLowerCase()).toBe(`${SIDE_DONE}\n\n(This chat's work is on branch ${branch}, in its own worktree at ${tree}.)`.toLowerCase());
-  // Listed under its starter in the workspace, as any side chat.
-  await expect(row(main, child)).toHaveAttribute('data-side', String(parent));
+  // One of its starter's threads, as any side chat: not in the list.
+  await expect(row(main, child)).toHaveCount(0);
   await shot(main, '06-a-side-chat-in-its-own-worktree');
   // Nothing changed in it: deleted, its worktree and branch go too.
   await yap.invoke('chat_delete', { id: child });
@@ -399,6 +410,72 @@ test("a side chat Claude suggests is a card: Start makes it under the chat, Dism
   await shot(main, '05-dismissed');
 });
 
+test("a Code chat's threads: in the Threads panel by where each stands, one opened shows its conversation, takes a reply and is marked resolved", async ({ yap, main, shot }) => {
+  await script(yap, lines(), 'threads');
+  await openView(main, 'Chat');
+  await newCodeChat(main, 'garden-planner');
+  await send(main, `${LEAD}Start a side chat to run the tests.`);
+  await expect.poll(async () => (await agents(yap)).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  const parent = (await agents(yap))[0].conversation;
+  const child = await sideChatOf(yap, parent);
+  await turnsEnded(yap, child, 1);
+  await expect.poll(() => answers(yap, parent), { timeout: 45_000 }).toEqual([STARTED, CARRIED_ON]);
+
+  // Its turn over: Idle, its last words its row's line, its model named; never in the list.
+  await openThreads(main);
+  await expect(row(main, child)).toHaveCount(0);
+  const idle = main.getByTestId('chat-threads-group').and(main.locator('[data-state="idle"]'));
+  await expect(idle).toContainText('Idle · 1');
+  await expect(idle.getByTestId('chat-thread-row')).toHaveAttribute('data-id', String(child));
+  await expect(threadRow(main, child)).toContainText('Run the garden tests');
+  await expect(threadRow(main, child)).toContainText(SIDE_DONE);
+  await expect(threadRow(main, child).getByTestId('chat-thread-model')).not.toBeEmpty();
+  const rows = await yap.invoke('code_threads_list', { conversation: parent });
+  expect(rows).toEqual([expect.objectContaining({ id: child, title: 'Run the garden tests', state: 'idle', failed: false, engine: 'Claude', line: SIDE_DONE })]);
+  // Search narrows them.
+  await main.getByTestId('chat-threads-search').fill('readme');
+  await expect(main.getByTestId('chat-threads-empty')).toHaveText('No threads match.');
+  await main.getByTestId('chat-threads-search').fill('garden');
+  await expect(threadRow(main, child)).toBeVisible();
+  await shot(main, '07-the-threads-panel');
+
+  // Opened: the brief from the workspace chat as a bubble, its answer as text.
+  await threadRow(main, child).click();
+  await expect(main.getByTestId('chat-thread-title')).toHaveText('Run the garden tests');
+  await expect(main.getByTestId('chat-thread-bubble').first()).toContainText(SIDE.brief);
+  await expect(main.getByTestId('chat-threads')).toContainText('Brief from');
+  await expect(main.getByTestId('chat-thread-said').first()).toContainText(SIDE_DONE);
+  await expect(main.getByTestId('chat-thread-chip')).not.toBeEmpty();
+
+  // Reply in thread: the person's own words, its Claude's next turn; the workspace chat isn't woken.
+  await main.getByTestId('chat-thread-reply').fill('Reply from the panel: thanks.');
+  await main.getByTestId('chat-thread-send').click();
+  await expect.poll(() => answers(yap, child), { timeout: 45_000 }).toEqual([SIDE_DONE, PANEL_REPLY]);
+  const asked = (await yap.invoke('chat_get', { id: child })).messages.filter((m) => m.role === 'user' && !m.kind);
+  expect(asked.map((m) => m.text)).toEqual(['Reply from the panel: thanks.']);
+  await expect(main.getByTestId('chat-thread-said').last()).toContainText(PANEL_REPLY);
+  await expect(main.getByTestId('chat-thread-bubble').last()).toHaveText('Reply from the panel: thanks.');
+  await shot(main, '08-a-thread-opened');
+  expect(await answers(yap, parent)).toEqual([STARTED, CARRIED_ON]);
+
+  // Mark resolved: under Resolved; Reopen takes it back.
+  await main.getByTestId('chat-thread-more').click();
+  await main.getByTestId('chat-thread-resolve').click();
+  await expect.poll(async () => (await yap.invoke('code_threads_list', { conversation: parent }))[0]?.state).toBe('done');
+  await main.getByTestId('chat-thread-back').click();
+  await expect(main.getByTestId('chat-threads-group').and(main.locator('[data-state="done"]'))).toContainText('Resolved · 1');
+  await threadRow(main, child).click();
+  await main.getByTestId('chat-thread-more').click();
+  await main.getByTestId('chat-thread-reopen').click();
+  await expect.poll(async () => (await yap.invoke('code_threads_list', { conversation: parent }))[0]?.state).toBe('idle');
+
+  // Open as a chat: the thread shows as its own chat, under its starter in the list while it does.
+  await main.getByTestId('chat-thread-more').click();
+  await main.getByTestId('chat-thread-open').click();
+  await expect(row(main, child)).toHaveClass(/active/);
+  await expect(row(main, child)).toHaveAttribute('data-side', String(parent));
+});
+
 test('core/codeChats.js: side chats nest under their starter, their words read back, a card goes after its turn', () => {
   // Newest first, each side chat after the chat that started it (deeper a level each), one whose starter isn't there
   // where it was.
@@ -406,8 +483,13 @@ test('core/codeChats.js: side chats nest under their starter, their words read b
   expect(nested).toEqual([{ id: 3 }, { id: 2 }, { id: 4, sideDepth: 1, startedBy: 2 }, { id: 5, sideDepth: 2, startedBy: 4 }, { id: 9 }]);
   expect(nestSideChats([{ id: 1 }], {})).toEqual([{ id: 1 }]);
   const ws = { name: 'garden-planner', path: 'D:\\garden' };
-  const [g] = groupByWorkspace([{ id: 1, updatedTs: 1 }, { id: 2, updatedTs: 5 }], { 1: ws, 2: ws }, {}, { 2: 1 });
-  expect(g.items.map((c) => [c.id, c.sideDepth ?? 0])).toEqual([[1, 0], [2, 1]]);
+  // A side chat whose starter is in the list is its thread: in the Threads panel, never the list.
+  const [g] = groupByWorkspace([{ id: 1, updatedTs: 1 }, { id: 2, updatedTs: 5 }, { id: 3, updatedTs: 9 }], { 1: ws, 2: ws, 3: ws }, {}, { 2: 1, 3: 2 });
+  expect(g.items.map((c) => c.id)).toEqual([1]);
+  expect(withoutThreads([{ id: 5 }, { id: 4 }, { id: 9 }], { 4: 2, 5: 4, 9: 77 })).toEqual([{ id: 4 }, { id: 9 }]);
+  // …but for the one open as a chat: under its starter while it shows.
+  const [open] = groupByWorkspace([{ id: 1, updatedTs: 1 }, { id: 2, updatedTs: 5 }], { 1: ws, 2: ws }, {}, { 2: 1 }, 2);
+  expect(open.items.map((c) => [c.id, c.sideDepth ?? 0])).toEqual([[1, 0], [2, 1]]);
 
   // A brief and other chats' words, Yap's note to the model left out, the senders' titles unescaped.
   const event = {
