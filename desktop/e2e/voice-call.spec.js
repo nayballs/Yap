@@ -166,7 +166,7 @@ base('live words hold back the last word until two partials agree, and never sho
   expect(steadyWords('x', '')).toBe('');
 });
 
-base('live words type in letter by letter, keep what matches and drop what changed at once', () => {
+base('live words type in letter by letter, and what changed is corrected in place', () => {
   const target = 'This is a Yap chat box';
   let shown = '';
   let frames = 0;
@@ -180,8 +180,10 @@ base('live words type in letter by letter, keep what matches and drop what chang
   // About the gap between partials (0.4 s), never a jump.
   expect(frames).toBeGreaterThan(15);
   expect(frames).toBeLessThan(40);
-  // A word that really changed is typed again from there; a comma or a capital is fixed in place.
-  expect(typeToward('chart box as', 'chat box as like', 16)).toBe('c');
+  // Words already drawn are corrected where they stand (a word, a comma, a capital), never wiped and retyped.
+  expect(typeToward('chart box as', 'chat box as like', 16)).toBe('chat box as ');
+  expect(inPlace('In YAP though, we', 'Yap though, we have done')).toBe('Yap though, we have');
+  expect(inPlace('a b c d', 'a b')).toBe('a b');
   expect(inPlace('In Yap though, we', 'In Yap, though we have')).toBe('In Yap, though we');
   expect(inPlace('hello wor', 'hello world again')).toBe('hello wor');
   expect(typeToward('anything', '', 16)).toBe('');

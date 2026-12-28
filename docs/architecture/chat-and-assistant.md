@@ -7790,9 +7790,10 @@ A soft sound as it starts and ends (`sound::Cue::CallStart` / `CallEnd`,
   cleared on every pause, then the old words jumped back and retyped): a
   turn's words, once asked, stay in the box (`PENDING`, sent `settled`: shown
   whole) until Claude answers (`call::answered`, from `code::heard` or before
-  the Voice Assistant's answer); the next turn's live words follow them; a
-  word changed only in its capital or punctuation is fixed in place
-  (`callWords.inPlace`); the held-back last word shows after 0.7 s with no
+  the Voice Assistant's answer); the next turn's live words follow them; words
+  already drawn are corrected where they stand, a word, a comma or a capital,
+  never wiped and retyped (`callWords.inPlace`; the recording showed "In YAP
+  though" becoming "Yap though" retype the whole line); the held-back last word shows after 0.7 s with no
   newer partial. "Carried on" counts only while you're in a turn (`IN_TURN`):
   a cough while Claude thinks no longer holds its answer back. **Another chat
   on screen** while the call goes on (a side chat opened from its card): "On a

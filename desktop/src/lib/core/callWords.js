@@ -21,24 +21,22 @@ export function steadyWords(prev, cur) {
 }
 
 /**
- * `shown` brought in line with `target` word by word: a word that's the same but for its
- * capital or punctuation is swapped in place, a word still being typed stays as typed, and
- * only from the first word that really changed is the rest dropped (28 Dec 2026: a changed
- * comma deleted and retyped everything after it). Pure.
+ * `shown` brought in line with `target` word for word, in place: each word already drawn
+ * becomes the target's word at that place at once (a changed capital, comma or even word is
+ * corrected where it stands), the one still being typed stays as typed, and nothing is ever
+ * deleted to be typed again (28 Dec 2026, from a recording: "In YAP though" becoming "Yap
+ * though" wiped the line and retyped it, as did a changed comma). Pure.
  */
 export function inPlace(shown, target) {
   const sw = String(shown || '').split(' ');
   const tw = String(target || '').split(' ');
-  const out = [];
-  for (let i = 0; i < sw.length && i < tw.length; i++) {
-    if (sw[i] === '' && i === sw.length - 1) {
-      out.push('');
-      break;
-    }
-    if (bare(sw[i]) === bare(tw[i]) && bare(sw[i]) !== '') out.push(tw[i]);
-    else if (i === sw.length - 1 && tw[i].startsWith(sw[i])) out.push(sw[i]);
-    else break;
-  }
+  if (!shown) return '';
+  if (sw.length > tw.length) return tw.join(' ');
+  const last = sw.length - 1;
+  const out = tw.slice(0, last);
+  // The word being typed: as typed while it's the start of the target's, else the target's.
+  if (sw[last] === '' || tw[last].startsWith(sw[last])) out.push(sw[last]);
+  else out.push(tw[last]);
   return out.join(' ');
 }
 
