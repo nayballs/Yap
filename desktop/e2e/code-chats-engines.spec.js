@@ -184,19 +184,16 @@ test("a Claude chat starts a ChatGPT side chat: it works on ChatGPT whatever Cha
   // ChatGPT's answer is the Claude chat's next turn, which carries on.
   await expect.poll(() => answers(yap, parent), { timeout: 45_000 }).toEqual([ASKED, CARRIED_ON]);
   const reply = thread(main).getByTestId('chat-linked').last();
-  await expect(reply).toContainText('Reply from');
+  // (One of its threads: one line that opens it, its report under "Report".)
+  await expect(reply.getByTestId('chat-linked-thread')).toBeVisible();
+  await reply.getByTestId('chat-linked-more').click();
   await expect(reply).toContainText(GPT_SAYS);
   await shot(main, '01-chatgpts-answer-back-in-the-claude-chat');
 
   // Its chip: its own model, not Chat's.
   await expect(main.getByTestId('chip-own-engine')).toHaveCount(0);
-  // (A side chat is one of its threads, in the panel beside the chat: opened from there as a chat.)
-  const panel = main.getByTestId('chat-threads');
-  await expect(async () => {
-    if (!(await panel.isVisible())) await main.getByTestId('chat-threads-button').click();
-    await expect(panel).toBeVisible({ timeout: 1500 });
-  }).toPass({ timeout: 15_000 });
-  await main.getByTestId('chat-thread-row').and(main.locator(`[data-id="${child}"]`)).click();
+  // Opened from its thread beside the chat, as a chat.
+  await reply.getByTestId('chat-linked-thread').click();
   await main.getByTestId('chat-thread-more').click();
   await main.getByTestId('chat-thread-open').click();
   await expect(row(main, child)).toHaveClass(/active/);

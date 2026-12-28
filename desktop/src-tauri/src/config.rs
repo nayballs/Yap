@@ -1426,6 +1426,13 @@ pub struct YapConfig {
     /// Chat's model hands each request to an agent, as before.
     #[serde(default = "default_true")]
     pub agents_direct: bool,
+    /// **"The workspace chat coordinates"** (Settings → Yap Code, 28 Dec 2026,
+    /// the Claude app's Projects): a Code chat's own Claude never edits code
+    /// (its turns read only) and starts threads for the work
+    /// (`agents/threads.rs` `coordinates`); its threads edit. Off: a Code
+    /// chat edits itself, as before.
+    #[serde(default = "default_true")]
+    pub agents_coordinate: bool,
     /// **"Compact long chats while you're away"** (Settings → Yap Code, 13 Dec
     /// 2026, the Claude app's "Compacted session while you were away"): a Code
     /// chat that works directly, grown long and left alone, is compacted in the
@@ -1916,6 +1923,7 @@ impl Default for YapConfig {
             agents_animate: true,
             agents_clean_speech: true,
             agents_direct: true,
+            agents_coordinate: true,
             agents_compact_away: true,
             agents_carry_on: true,
             agents_harness: false,

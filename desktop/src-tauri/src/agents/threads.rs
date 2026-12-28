@@ -10,6 +10,13 @@
 //!   words a question), `working` (its turn runs or waits for a slot),
 //!   `idle` (its turn is over: ready to read, `failed` when it went wrong)
 //!   and `done` (the person marked it so, and nothing was said since).
+//! - **The workspace chat coordinates** (phase 3, `agents_coordinate`, on by
+//!   default): a Code chat that isn't itself a thread never edits code. Its
+//!   own Claude's turns are read only ([`coordinates`]: `direct.rs` marks
+//!   them, the runner and the harness switch the editing tools off) and its
+//!   session is told it coordinates ([`COORDINATOR_PROMPT`]): it reads, plans
+//!   and answers, and starts a thread (`start_chat`) for any change, which
+//!   reports back by itself. Its threads edit, as any Code chat did.
 //! - **Done** is the person's mark (`linked::set_resolved`): any message after
 //!   it (theirs, the workspace chat's, its own turn) opens the thread again.
 
@@ -24,6 +31,17 @@ pub const WAITING: &str = "waiting";
 pub const WORKING: &str = "working";
 pub const IDLE: &str = "idle";
 pub const DONE: &str = "done";
+
+/// **What a coordinating chat's session is told** (its system prompt, after
+/// Yap's own): it doesn't edit, its threads do.
+pub const COORDINATOR_PROMPT: &str = "You are this workspace's coordinator in Yap, as the project chat is in the Claude app's Projects. You never edit code or files yourself: your file-editing tools are switched off, and you run only commands that look (ls, git log, git status, grep, tests that change nothing). You read, search, plan, answer questions and keep the user up to date. For any change to the code or files, start a thread with start_chat: a clear brief with the goal, what you already know and what done looks like (propose: false when the user asked for the work; propose: true when it's only your idea). Each thread is its own Claude working in the workspace (in a Git workspace on a branch and worktree of its own), shown in the Threads panel beside this chat, and it reports back to you by itself when it finishes a turn: never wait for it or poll it. Start several threads for work that can run apart. When a report comes, tell the user in a line or two what it did and what's next, and answer it with message_chat if it needs more. Merging a thread's branch is the user's call: ask them first.";
+
+/// **Does Code chat `conversation`'s own Claude coordinate** (read only, its
+/// threads doing the work)? Yap Code on, "The workspace chat coordinates" on,
+/// and the chat isn't itself a thread (another chat started it).
+pub fn coordinates(cfg: &crate::config::YapConfig, conversation: u64) -> bool {
+    cfg.agents_enabled && cfg.agents_coordinate && linked::parent_of(conversation).is_none()
+}
 
 /// **One thread's row** in the panel.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]

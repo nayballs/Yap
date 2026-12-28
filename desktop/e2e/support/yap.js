@@ -88,6 +88,10 @@ export const BASE_CONFIG = {
   // turns it on), so the specs of that hand-off see it as before. Yap Lab's
   // test Yap starts from this too: its scripts say which they test.
   agentsDirect: false,
+  // A Code chat's own Claude edits itself unless a spec asks otherwise (on by
+  // default, the workspace chat coordinating its threads: code-chats-linked's
+  // threads test turns it on), so the specs of Code chats see them as before.
+  agentsCoordinate: false,
   // A new document is written straight away unless a spec asks for its
   // outline first (on by default: chat-outline.spec.js turns it on), so the
   // specs of Chat's documents see their turns as before. Yap Lab too: `set

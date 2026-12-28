@@ -1066,7 +1066,14 @@
   chats a chat's Claude proposed (`proposals`: their cards, started or
   dismissed) and what waits to go to a chat's Claude (`inbox`: a side chat's
   report, another chat's message). The messages themselves are the chats' own
-  in chats.json (`kind` `chatBrief`, `chatEvent`).
+  in chats.json (`kind` `chatBrief`, `chatEvent`). Also the side chats' own
+  engines (`engines`) and the threads marked resolved (`resolved`: when, 28 Dec
+  2026, `agents/threads.rs`).
+  `%APPDATA%/yap/code-memory/<workspace>-<hash>/` (`agents/workspace_memory.rs`,
+  28 Dec 2026) — a workspace's memory, shared by its Code chats and threads:
+  `MEMORY.md` (an index, a line a file) and a Markdown file a subject, 4 KB and 40
+  files at most. Reset deletes it. The setting that makes a Code chat coordinate
+  is `agentsCoordinate` (on by default).
   `%APPDATA%/yap/code_worktrees.json` (`agents/worktrees.rs`, 10 Dec 2026) — each
   side chat's own git worktree: the chat, where it works, the worktree's folder,
   its branch, what it was cut from (a branch and its commit) and its workspace.

@@ -3451,7 +3451,8 @@ test('its session reads Yap’s own data on request: meetings, notes, tasks and 
   const [listed, read] = toolDumps();
   const names = listed.tools.map((t) => t.name);
   expect(names).toEqual(expect.arrayContaining(['approve', 'list_meetings', 'search_meetings', 'get_meeting', 'search_notes', 'get_note', 'list_tasks', 'list_folders']));
-  expect(names.filter((n) => /memory|agent|browser|screen|create|remember/.test(n))).toEqual([]);
+  // (Only the workspace's own memory, kept apart from what Yap remembers about you: agents/workspace_memory.rs.)
+  expect(names.filter((n) => /memory|agent|browser|screen|create|remember/.test(n))).toEqual(['read_memory', 'save_memory']);
   // (The web off: Yap's browser isn't offered, only picture files by a path: show_picture, share_files.)
   expect(names.filter((n) => /picture|share/.test(n)).sort()).toEqual(['look_at_picture', 'share_files', 'show_picture']);
   expect(listed.tools.filter((t) => /meeting|note|task|folder|calendar/.test(t.name)).every((t) => t.readOnlyHint === true)).toBe(true);

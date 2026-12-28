@@ -1173,7 +1173,8 @@ pub(crate) fn branched(session: &str, branch: &store::Branch) -> Conversation {
 /// "just testing" come back as "I didn't change anything this time…": in
 /// Claude Code's own app a message is what was typed, nothing more.
 fn closing(read_only: bool, direct: bool) -> &'static str {
-    if read_only {
+    // (The person's own message in a coordinating Code chat, read only too: as typed, its session told why.)
+    if read_only && !direct {
         READ_ONLY_LINE
     } else if direct {
         ""
@@ -1629,6 +1630,10 @@ async fn turn(id: &str, message: Option<String>) -> (Status, u32) {
     spec.allowed_tools = run.allowed_tools();
     if read_only {
         tracing::info!(id, turn = n, "Agents: a read-only turn (its editing tools off)");
+    }
+    // **A coordinating Code chat's own turn** (`threads.rs`): read only, its session told it starts threads instead.
+    if read_only && direct {
+        spec.append_system_prompt = Some(format!("{}\n\n{}", spec.append_system_prompt.take().unwrap_or_default(), super::threads::COORDINATOR_PROMPT).trim().to_string());
     }
     // **Its Code chat's + menu choices** (menu.rs): the folders it may use too
     // (`--add-dir`), the servers switched off for it (`--disallowedTools`).
@@ -4165,7 +4170,8 @@ mod tests {
         let hello = Agent { brief: "Hey, just testing the app's working.".into(), ..Default::default() };
         assert_eq!(opening(&hello, None, false, true), "Hey, just testing the app's working.");
         assert_eq!((closing(false, true), closing(false, false)), ("", SUMMARY_LINE));
-        assert_eq!(closing(true, true), READ_ONLY_LINE, "a read-only turn still says so");
+        // (The person's own words in a coordinating Code chat, read only too, go as typed: its session is told why.)
+        assert_eq!((closing(true, true), closing(true, false)), ("", READ_ONLY_LINE), "a read-only brief still says so");
         assert_eq!(ended("  Carry on.  ", ""), "Carry on.");
         assert_eq!(note_text(&Ask { text: "Keep the headings.".into(), direct: true, ..Default::default() }), "Keep the headings.");
         assert_eq!(note_text(&Ask::of("Keep the headings.", false)), format!("Keep the headings.\n\n{NOTE_LINE}"));

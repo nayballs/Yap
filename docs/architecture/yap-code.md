@@ -966,6 +966,56 @@ Start) are its **threads**: phase 2 of the "Threads for Code chats" plan.
   the person (ChatView counts them on every `yap-code-links` and `yap-agent`). A
   thread the chat just started opens the tab while the panel is closed.
 
+### The workspace chat coordinates (2026-12-28)
+
+Phases 3 and 4 of the threads plan: the Code chat is the project chat, and its
+threads do the work.
+
+- **It never edits code** (`agents_coordinate`, "The workspace chat coordinates" in
+  Settings → Yap Code, on by default, off in e2e's base config). `threads::coordinates`:
+  Yap Code on, the setting on, and the chat isn't itself a thread. `direct.rs` marks
+  its own turns `read_only` (a new session's first turn and every follow-up, a
+  thread's report included, since `linked::flush` goes through `direct::send`). So the
+  runner switches Claude Code's editing tools off (`READ_ONLY_OFF`), and the harness
+  runs at `May::Coordinate` (reads only).
+- **It's told why.** A read-only turn that is also `direct` is a coordinator's: its
+  message goes as typed (`closing` adds no read-only line), and its session's system
+  prompt gets `threads::COORDINATOR_PROMPT`: read, plan, answer, start a thread with
+  `start_chat` for any change (propose only its own ideas), never wait or poll, tell
+  the user in a line or two when a report comes, and leave merging to the user.
+- **A thread's result is one line** (`LinkedMessage.svelte`, `isThread`): a report
+  from one of the open chat's threads is a muted curve, a bubble and the thread's
+  title, as the Claude app's project chat shows it. A click opens the thread in the
+  Threads panel (`chatThreads.want`, ChatView), and "Report" unfolds its words. The
+  coordinator's own answer follows as its next turn.
+- **Waiting on you, answered in the panel.** An open thread shows its cards
+  (`AgentApprove`, filtered to that conversation): a step to allow, a plan to go
+  ahead with, or Claude Code's AskUserQuestion (the thread's decision card, options
+  as buttons). They're answered there just as in its own chat.
+
+### Agents as threads, and a workspace's memory (2026-12-28)
+
+Phase 5 of the threads plan.
+
+- **An agent from a coordinating Code chat is a thread** (`chat/tools/agents.rs`
+  `start_agent`): when Chat's model sends an agent from a Code chat that coordinates
+  (direct off, a key, or the Voice Assistant), into the chat's own workspace, and the
+  turn isn't read only or from a phone, `linked::start_thread` starts a side chat
+  instead. It goes in its own worktree where Git gives one, at the chat's Mode at
+  most. Its report comes back by itself, as any thread's does. Another folder, or a
+  read-only look, still gets an agent.
+- **A workspace's memory** (`agents/workspace_memory.rs`): `read_memory` and
+  `save_memory`, served with the Code chat tools (`linked::NAMES`, so both Claude
+  Code and the harness get them, the coordinator included even with its editing
+  tools off).
+  - Kept in `%APPDATA%/yap/code-memory/<name>-<hash>/`, never in the workspace: a
+    `MEMORY.md` index (a line a file) and a file a subject.
+  - At most 4 KB a file and 40 files, names made safe.
+  - Shared by a workspace's chats and threads (a thread's is its workspace's, never
+    its worktree's).
+  - The sessions are told when to read and save it (`workspace_memory::INSTRUCTIONS`,
+    with the linked tools' instructions). Reset takes it away.
+
 ### Claude and ChatGPT side by side (2026-12-25)
 
 The maintainer, moving Code chats towards the Claude app's Projects design

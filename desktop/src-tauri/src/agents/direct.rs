@@ -167,6 +167,8 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
     // (The harness works on the chat's own model, whatever an older caller passed: a Claude model's name is Claude
     // Code's.)
     let model = if engine.is_empty() { model } else { harness_model.as_str() };
+    // **The workspace chat coordinates** (`threads.rs`): its own turns read only, its threads edit.
+    let read_only = super::threads::coordinates(&cfg, conversation);
     let prev = tools::chats_agent_in(Some(conversation), folder).filter(|j| j.engine == engine && if engine.is_empty() { tools::cant_resume(j).is_none() } else { super::harness::resumable(j) });
     if let Some(prev) = prev {
         // A plain go-ahead to a plan waiting carries it out, as it always did.
@@ -180,6 +182,7 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
             effort_asked: effort.is_some(),
             effort,
             direct: true,
+            read_only,
             shots: shots.to_vec(),
             // A phone's words: a turn at most at Auto, the phone's. Another chat's: at most its sender's.
             mode: match (phone.as_ref().map(|_| crate::agents::remote::phone_mode(crate::agents::remote::PHONE_MAX)), cap) {
@@ -241,6 +244,7 @@ pub fn send(conversation: u64, folder: &Folder, text: &str, shots: &[String], me
             model,
             effort: effort.as_str().to_string(),
             direct: true,
+            read_only,
             shots: shots.to_vec(),
             ..Default::default()
         }],
