@@ -473,6 +473,44 @@ test('a new code chat: its first question makes a Code chat, and an agent asked 
   await messagesOf(yap, conversation, 8);
 });
 
+test('a coordinating Code chat: an agent it sends is one of its threads, beside it in the Threads panel, never in the list', async ({ yap, main, fakeLlm }) => {
+  await setConfig(yap, main, { agentsCoordinate: true });
+  await codeChat(main, 'garden-planner');
+  fakeLlm.scriptChat([
+    { tools: [{ name: 'start_agent', args: { brief: 'Tidy notes.md.', title: 'Tidy the notes' } }] },
+    { content: STARTED },
+  ]);
+  await send(main, 'Tidy notes.md.');
+  await expect(lastAnswer(main)).toHaveText(STARTED);
+  await expect(chipsOfLast(main)).toHaveText(['Started a thread: Tidy the notes']);
+  const parent = await shownConversation(main);
+  // A side chat of this one, in its workspace, its brief its first words; never an agent of Chat's own.
+  const listed = await yap.invoke('code_chats_list');
+  const child = Number(Object.entries(listed.startedBy).find(([, by]) => by === parent)?.[0]);
+  expect(child).toBeGreaterThan(0);
+  expect(await folderOf(yap, child)).toMatchObject({ name: 'garden-planner' });
+  const said = (await yap.invoke('chat_get', { id: child })).messages.find((m) => m.role === 'user');
+  expect(said.text).toContain('Tidy notes.md.');
+  // The model was told it's a thread, reporting back by itself.
+  const answered = fakeLlm.requests.find((r) => JSON.stringify(r.messages).includes('Started it as a thread'));
+  expect(answered).toBeTruthy();
+  // Beside the chat in the Threads panel; not in the list.
+  const rows = await yap.invoke('code_threads_list', { conversation: parent });
+  expect(rows).toEqual([expect.objectContaining({ id: child, title: 'Tidy the notes' })]);
+  await expect(row(main, child)).toHaveCount(0);
+  const panel = main.getByTestId('chat-threads');
+  await expect(async () => {
+    if (!(await panel.isVisible())) await main.getByTestId('chat-threads-button').click();
+    await expect(panel).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
+  await expect(main.getByTestId('chat-thread-row').and(main.locator(`[data-id="${child}"]`))).toContainText('Tidy the notes');
+  // Its turn over, and its report back in the chat, before the next test (nothing of it left running).
+  await expect.poll(async () => (await agents(yap)).filter((a) => a.conversation === child || a.conversation === parent).map((a) => a.status).join(' '), { timeout: 30_000 }).toMatch(/^(?:(?:done|failed|stopped) ?)+$/);
+  await main.getByTestId('chat-threads-button').click();
+  await expect(panel).toBeHidden();
+  await setConfig(yap, main, { agentsCoordinate: false });
+});
+
 // ---------------------------------------------------------------- asked out loud
 
 test('the Voice Assistant on a new code chat not sent yet: its question makes a Code chat in that workspace', async ({ yap, main, fakeLlm, shot }) => {

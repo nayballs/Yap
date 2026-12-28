@@ -23,6 +23,7 @@
   import { threadGroups, threadMessages, shortAge, checklistCount, threadModel, waitingCount } from '../../core/threads.js';
   import { chatThreads } from '../../stores/chatThreads.svelte.js';
   import { agents } from '../../stores/agents.svelte.js';
+  import { isLive } from '../../core/agentNow.js';
 
   /** `doc`: the panel's state; `conversationId`: the workspace chat; `onopen(id)`: show a thread as a chat. */
   let { doc, narrow = false, conversationId = null, onopen = () => {} } = $props();
@@ -52,6 +53,12 @@
   const groups = $derived(threadGroups(threads, query).filter((g) => only == null || g.state === only));
   const shown = $derived(threadMessages(conv?.messages));
   const todos = $derived(open?.todos ?? []);
+  /** The step the open thread's Claude is on right now (its live agent's latest: "Running a command"), else its checklist's. */
+  const stepOf = (id) => {
+    const live = id == null ? null : agents.list.find((a) => a.conversation === id && isLive(a.status));
+    return (live && agents.steps[live.id]) || '';
+  };
+  const liveStep = $derived(stepOf(doc.thread));
   /** What the open thread's Claude waits on the person for: a step to allow, a plan, a question (its decision card). */
   const asks = $derived(doc.thread == null ? [] : agents.approvals.filter((a) => a.conversation === doc.thread));
   // Five at most until Show more, the step in progress always among them (the ones before it make way).
@@ -299,7 +306,7 @@
                     {#if checklistCount(t) && t.state === 'working'}<span class="count" data-testid="chat-thread-count">{checklistCount(t)}</span>{/if}
                     <span class="age">{shortAge(t.updatedTs, now)}</span>
                   </span>
-                  {#if t.line}<span class="rline">{t.line}</span>{/if}
+                  {#if (t.state === 'working' && stepOf(t.id)) || t.line}<span class="rline">{(t.state === 'working' && stepOf(t.id)) || t.line}</span>{/if}
                   <span class="rmeta">
                     <span class="model" data-testid="chat-thread-model">{threadModel(t)}</span>
                     {#if t.branch}
@@ -372,7 +379,7 @@
         </div>
       {/if}
       {#if open?.state === 'working'}
-        <div class="working" data-testid="chat-thread-working"><span class="dots" aria-hidden="true"></span>{open.line || 'Working'}</div>
+        <div class="working" data-testid="chat-thread-working"><span class="dots" aria-hidden="true">✻</span>{liveStep || open.line || 'Working'}</div>
       {/if}
       {#if asks.length}
         <!-- Its cards, answered here as in its own chat: a step to allow, a plan to go ahead with, a question's options. -->
@@ -396,7 +403,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
         </button>
         {#if open?.state === 'working' && !reply.trim()}
-          <button type="button" class="send" disabled={stopping} onclick={stop} aria-label="Stop" title="Stop the thread" data-testid="chat-thread-stop">
+          <button type="button" class="send stop" disabled={stopping} onclick={stop} aria-label="Stop" title="Stop the thread" data-testid="chat-thread-stop">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
           </button>
         {:else}
@@ -779,10 +786,12 @@
     font-size: 12.5px;
   }
   .dots {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--yap-code);
+    display: inline-block;
+    width: 1em;
+    text-align: center;
+    color: var(--yap-primary);
+    font-size: 14px;
+    line-height: 1;
     animation: pulse 1.2s ease-in-out infinite;
   }
   @keyframes pulse {
@@ -881,10 +890,18 @@
   }
   .branch.pr,
   .chip.pr {
-    color: var(--yap-code);
+    color: var(--yap-pr-merged);
   }
   .tbtn.on {
     color: var(--yap-paper-ink);
+  }
+  .send.stop {
+    background: none;
+    color: var(--yap-paper-ink);
+  }
+  .send.stop svg {
+    width: 18px;
+    height: 18px;
   }
   .send:disabled {
     opacity: 0.35;
