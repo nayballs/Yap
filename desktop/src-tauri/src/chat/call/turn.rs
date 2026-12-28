@@ -27,8 +27,9 @@ pub const BARGE_IN: u32 = 10;
 /// The audio kept from before the turn starts (300 ms), so its first sound
 /// isn't cut.
 pub const PREROLL: usize = 10 * FRAME;
-/// Quiet frames before Smart Turn is first asked (210 ms).
-pub const FIRST_ASK: u32 = 7;
+/// Quiet frames before Smart Turn is first asked (300 ms: a breath mid-
+/// sentence is shorter, and each ask is 200 ms or more of CPU).
+pub const FIRST_ASK: u32 = 10;
 /// Quiet frames at which it's asked again (600 ms, 1.2 s).
 pub const ASKS: [u32; 2] = [20, 40];
 /// Quiet frames that end a turn whatever Smart Turn says (2.4 s).
@@ -86,6 +87,12 @@ impl Detector {
         self.turn.is_some()
     }
 
+    /// The turn's audio so far (for the live words over the box), and how
+    /// many quiet frames it ends with.
+    pub fn so_far(&self) -> Option<(&[f32], u32)> {
+        self.turn.as_ref().map(|t| (t.audio.as_slice(), t.quiet))
+    }
+
     /// Forget everything (muted, Yap's own question card, the call's end).
     pub fn reset(&mut self) {
         *self = Detector::default();
@@ -114,11 +121,18 @@ impl Detector {
         };
         turn.audio.extend_from_slice(frame);
         turn.frames += 1;
+        // Only a quiet frame counts towards the end: a soft syllable that
+        // isn't sure speech (between QUIET and the bar, more often while Yap
+        // speaks and its echo is taken out) still means you're talking (28 Dec
+        // 2026: those frames counted for nothing, so a pause went on across
+        // them and the turn ended mid-sentence).
         if speech {
             turn.speech += 1;
-            turn.quiet = 0;
-        } else if prob < QUIET {
+        }
+        if prob < QUIET {
             turn.quiet += 1;
+        } else {
+            turn.quiet = 0;
         }
         let q = turn.quiet;
         let end = if turn.frames >= MAX_FRAMES {
@@ -151,6 +165,34 @@ impl Detector {
     }
 }
 
+/// Words a sentence doesn't end on (28 Dec 2026: "And do some work in this
+/// and also", "Can you get a task in the thread to do a long" went off as
+/// turns). Lower case, no punctuation.
+const UNFINISHED: &[&str] = &[
+    "and", "also", "but", "so", "or", "to", "the", "a", "an", "of", "with", "for", "in", "on", "at", "from", "into", "if",
+    "because", "that", "which", "then", "like", "um", "uh", "erm", "my", "your", "our", "their", "this", "these", "those",
+    "is", "are", "was", "can", "could", "would", "should", "will", "i", "we", "you", "it's", "about", "just", "maybe",
+    "um,", "long", "some", "more", "do", "get", "make", "as", "than", "by",
+];
+
+/// **Does what was heard stop mid-sentence?** Its last word is one a
+/// sentence doesn't end on, or it trails off ("…", "-", ","). Then the call
+/// waits a little for the rest. Pure.
+pub fn sounds_unfinished(text: &str) -> bool {
+    let t = text.trim();
+    if t.is_empty() {
+        return false;
+    }
+    if t.ends_with("...") || t.ends_with('…') || t.ends_with(',') || t.ends_with('-') || t.ends_with('—') {
+        return true;
+    }
+    if t.ends_with('?') || t.ends_with('!') {
+        return false;
+    }
+    let last = t.trim_end_matches(['.', ' ']).rsplit(char::is_whitespace).next().unwrap_or("").to_lowercase();
+    UNFINISHED.contains(&last.as_str())
+}
+
 /// **Speech by loudness**, where Silero isn't there (a build without the
 /// engines, its model not downloaded yet): a frame's level against a noise
 /// floor that follows the room, as a probability. Pure.
@@ -179,6 +221,29 @@ impl EnergyGate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn soft_words_between_quiet_and_speech_keep_the_turn_open() {
+        let mut d = Detector::new();
+        let mut never = |_: &[f32]| Some(0.0f32);
+        run(&mut d, ONSET as usize + MIN_SPEECH as usize, 0.9, false, &mut never);
+        // Unsure frames (0.4: not speech, not quiet) for longer than GIVE_UP:
+        // still talking, the turn stays open.
+        assert!(run(&mut d, GIVE_UP as usize + 10, 0.4, false, &mut never).is_empty());
+        assert!(d.in_turn());
+    }
+
+    #[test]
+    fn a_sentence_cut_off_mid_way_sounds_unfinished() {
+        assert!(sounds_unfinished("And do some work in this and also"));
+        assert!(sounds_unfinished("Can you get a task in the thread to do a long"));
+        assert!(sounds_unfinished("Can you get a task in the thread to do a long."));
+        assert!(sounds_unfinished("So what I want is..."));
+        assert!(!sounds_unfinished("Run the tests and tell me what fails."));
+        assert!(!sounds_unfinished("Hello?"));
+        assert!(!sounds_unfinished("Can you hear me, can you?"));
+        assert!(!sounds_unfinished(""));
+    }
 
     fn run(d: &mut Detector, frames: usize, prob: f32, yap: bool, judge: &mut dyn FnMut(&[f32]) -> Option<f32>) -> Vec<Event> {
         (0..frames).filter_map(|_| d.frame(&[0.1; FRAME], prob, yap, judge)).collect()

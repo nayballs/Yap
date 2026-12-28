@@ -96,6 +96,14 @@
   // behind it (blue listening, warm speaking), End call where the button was, the mic mutes. Typing still works.
   initVoiceCall();
   const inCall = $derived(callHere(chat.activeId));
+  // Your words on a call, in the box while it's empty (anything you type wins).
+  const hearingLive = $derived(inCall && !!voiceCall.hearing && !chat.input);
+  let hearingEl = $state(null);
+  let hearingLong = $state(false);
+  $effect(() => {
+    void voiceCall.hearing;
+    if (hearingEl) hearingLong = hearingEl.scrollWidth > hearingEl.clientWidth + 1;
+  });
   const callOther = $derived(voiceCall.phase !== 'off' && !inCall);
   const talkTitle = $derived(code?.current ? 'Talk to Claude' : 'Talk to Yap');
   async function callStart() {
@@ -1096,8 +1104,14 @@
     <CommandMenu picker={commands} onpick={pickCommand} />
     <!-- "@" in a Code chat: its workspace's files (agents/mention.rs). -->
     <MentionMenu picker={chat.mention} onpick={chat.pickMention} />
+    {#if hearingLive}
+      <!-- Your words as you say them, in the box on one line, the newest kept in view (the Claude app's call);
+           they go in the thread as your message once you're done. -->
+      <div class="msginput callhearing" class:long={hearingLong} bind:this={hearingEl} data-testid="call-hearing" aria-live="polite"><span>{voiceCall.hearing}</span></div>
+    {/if}
     <textarea
       class="msginput"
+      class:gone={hearingLive}
       rows="1"
       bind:this={chat.inputEl}
       bind:value={chat.input}
@@ -2229,6 +2243,30 @@
   }
   .msginput:focus {
     outline: none;
+  }
+  .msginput.gone {
+    display: none;
+  }
+  /* Overflow runs off the left: the end of a flex row stays in view, the start fades. */
+  .callhearing {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    overflow: hidden;
+  }
+  .callhearing.long {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+    mask-image: linear-gradient(to right, transparent, #000 28px);
+  }
+  .callhearing span {
+    flex: 0 0 auto;
+    min-width: 100%;
+    white-space: nowrap;
+    font-style: italic;
+    color: var(--yap-muted);
+  }
+  .composer.plain .callhearing {
+    align-items: flex-start;
   }
   .msginput::placeholder {
     color: var(--yap-muted-55);

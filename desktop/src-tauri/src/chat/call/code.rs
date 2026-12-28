@@ -168,7 +168,7 @@ fn pending_for(conversation: Option<u64>) -> Option<crate::integrations::claude_
 /// **Words said on a Code chat's call**: Haiku answers and passes requests
 /// on. `false`: no Haiku (or it failed): the caller asks as a plain spoken
 /// question does, straight to the session.
-pub async fn heard(app: &AppHandle, call: u64, conversation: Option<u64>, question: &str) -> bool {
+pub async fn heard(app: &AppHandle, call: u64, conversation: Option<u64>, question: &str, gen: u64) -> bool {
     let cfg = crate::config::load();
     let Some((base, key, provider)) = endpoint(&cfg) else { return false };
     let conversation = conversation.or_else(|| conversation_now(call));
@@ -210,6 +210,10 @@ pub async fn heard(app: &AppHandle, call: u64, conversation: Option<u64>, questi
         }
     };
     let Some(reply) = reply else { return false };
+    // You carried on while Haiku answered: this reply's for half a sentence.
+    if super::carried_on(app, call, gen, question) {
+        return true;
+    }
     tracing::info!(ms = started.elapsed().as_millis() as u64, send = reply.send, len = reply.say.len(), "Call: Claude answered");
     if let Some(t) = lock().as_mut().filter(|t| t.call == call) {
         t.lines.push_back((true, question.to_string()));

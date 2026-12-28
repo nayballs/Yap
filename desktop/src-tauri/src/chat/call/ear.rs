@@ -95,7 +95,7 @@ mod smart {
                 .map_err(|e| e.to_string())?
                 .with_optimization_level(GraphOptimizationLevel::Level3)
                 .map_err(err)?
-                .with_intra_threads(1)
+                .with_intra_threads(2)
                 .map_err(err)?
                 .with_inter_threads(1)
                 .map_err(err)?

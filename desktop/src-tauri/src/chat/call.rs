@@ -99,6 +99,20 @@ static THINKING: AtomicBool = AtomicBool::new(false);
 /// When the last turn ended and when its words were heard (ms since the
 /// epoch; 0: none waiting): the log's timings to Yap's first word.
 static TURN_ENDED: AtomicU64 = AtomicU64::new(0);
+/// Bumped each time you start talking: a turn asked under an older number
+/// was carried on (you weren't done), so its words wait for the rest.
+static TURN_GEN: AtomicU64 = AtomicU64::new(0);
+/// Words heard that weren't asked yet (you carried on, or they stopped
+/// mid-sentence): the next turn's words go after them.
+static HELD: Mutex<Option<String>> = Mutex::new(None);
+/// A live-words transcription running (one at a time).
+static PARTIAL_BUSY: AtomicBool = AtomicBool::new(false);
+/// Your words as you say them, over the box (`{callId, text}`; "" clears).
+pub const PARTIAL: &str = "yap-call-partial";
+/// How long words that stop mid-sentence wait for the rest.
+const HOLD_UNFINISHED: Duration = Duration::from_millis(1800);
+/// The words heard so far shown again after this much more of a turn.
+const PARTIAL_EVERY: usize = 16_000;
 static TURN_HEARD: AtomicU64 = AtomicU64::new(0);
 
 fn now_ms() -> u64 {
@@ -206,7 +220,10 @@ pub fn start(app: &AppHandle, conversation: Option<u64>, code: bool) -> Result<C
         return Err("The microphone isn't ready yet. Try again in a moment.".into());
     }
     let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
-    let (tx, rx) = sync_channel::<Vec<f32>>(400);
+    // Room for a minute of audio: Smart Turn takes 200 to 700 ms a time on
+    // the listening thread, and the mic's audio waits here meanwhile (28 Dec
+    // 2026: at 400 blocks a long turn fell behind and dropped some).
+    let (tx, rx) = sync_channel::<Vec<f32>>(6000);
     let muted = Arc::new(AtomicBool::new(false));
     let running = Arc::new(AtomicBool::new(true));
     *lock() = Some(Live { id, tx, conversation, code, muted: Arc::clone(&muted), running: Arc::clone(&running), phase: Phase::Listening });
@@ -222,6 +239,13 @@ pub fn start(app: &AppHandle, conversation: Option<u64>, code: bool) -> Result<C
     // Never in a test run: the ear works on loudness there.
     if !crate::shell::e2e::active() {
         tauri::async_runtime::spawn(models::ensure());
+        // The speech model's first transcription is the slow one (600 ms
+        // against 160): done now on a second of silence, not on your first turn.
+        if let Some(ear) = ear_of(app) {
+            tauri::async_runtime::spawn(async move {
+                let _ = ear.question(vec![0.0; 16_000], false, &[]).await;
+            });
+        }
     }
     if code {
         code::begin(app, id, conversation);
@@ -241,6 +265,8 @@ pub fn end(app: &AppHandle, why: Option<&'static str>) {
     THINKING.store(false, Ordering::SeqCst);
     mic(app, false);
     code::end(l.id);
+    *held() = None;
+    show_partial(app, l.id, "");
     // What's still being said stops with the call.
     if crate::voice::tts::speaking() {
         crate::voice::tts::stop();
@@ -271,6 +297,10 @@ fn listen(app: AppHandle, id: u64, rx: Receiver<Vec<f32>>, muted: Arc<AtomicBool
     let mut frames: Vec<f32> = Vec::with_capacity(turn::FRAME * 4);
     let mut reopened = Instant::now();
     let mut last_check = Instant::now();
+    // Smart Turn's last word on this turn (-1: not asked), for the log.
+    let mut last_judge: f32 = -1.0;
+    // The turn's length when its words were last shown.
+    let mut partial_at: usize = 0;
     while running.load(Ordering::SeqCst) {
         let samples = match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(s) => Some(s),
@@ -307,33 +337,70 @@ fn listen(app: AppHandle, id: u64, rx: Receiver<Vec<f32>>, muted: Arc<AtomicBool
                 let frame = frame.as_slice();
                 let prob = ear.prob(frame);
                 let speaking = crate::voice::tts::speaking();
-                match detector.frame(frame, prob, speaking, &mut |a| ear.judge(a)) {
+                match detector.frame(frame, prob, speaking, &mut |a| {
+                    let p = ear.judge(a);
+                    last_judge = p.unwrap_or(-1.0);
+                    p
+                }) {
                     Some(turn::Event::BargeIn) => {
+                        TURN_GEN.fetch_add(1, Ordering::SeqCst);
                         tracing::info!(id, "Call: talked over");
                         let app2 = app.clone();
                         let _ = app.run_on_main_thread(move || barge_in(&app2));
                     }
                     Some(turn::Event::End(audio)) => {
+                        tracing::info!(id, speech_secs = audio.len() as f32 / 16_000.0, smart_turn = last_judge, "Call: turn ended");
                         THINKING.store(true, Ordering::SeqCst);
                         TURN_ENDED.store(now_ms(), Ordering::SeqCst);
                         TURN_HEARD.store(0, Ordering::SeqCst);
                         ear.reset();
                         let app2 = app.clone();
-                        tauri::async_runtime::spawn(async move { ask(app2, id, audio).await });
+                        let gen = TURN_GEN.load(Ordering::SeqCst);
+                        tauri::async_runtime::spawn(async move { ask(app2, id, audio, gen).await });
                     }
-                    Some(turn::Event::Onset) | Some(turn::Event::Dropped) | None => {}
+                    Some(turn::Event::Onset) => {
+                        TURN_GEN.fetch_add(1, Ordering::SeqCst);
+                    }
+                    // A cough or a click, not the rest of what you were
+                    // saying: words waiting for it are asked as they are.
+                    Some(turn::Event::Dropped) if held().is_some() => {
+                        let app2 = app.clone();
+                        tauri::async_runtime::spawn(async move { release_held(app2, id).await });
+                    }
+                    Some(turn::Event::Dropped) => {}
+                    None => {}
                 }
             }
             frames.drain(..whole);
+            // Your words so far, over the box, about once a second while you
+            // talk (not in a pause: that may be the end, and the turn's own
+            // transcription goes first).
+            match detector.so_far() {
+                Some((audio, quiet)) if quiet < 3 && audio.len() >= partial_at + PARTIAL_EVERY => {
+                    if !PARTIAL_BUSY.swap(true, Ordering::SeqCst) {
+                        partial_at = audio.len();
+                        let tail = audio[audio.len().saturating_sub(30 * 16_000)..].to_vec();
+                        let gen = TURN_GEN.load(Ordering::SeqCst);
+                        let app2 = app.clone();
+                        tauri::async_runtime::spawn(async move { partial(app2, id, tail, gen).await });
+                    }
+                }
+                Some(_) => {}
+                None => partial_at = 0,
+            }
         }
         let speaking = crate::voice::tts::speaking();
         if speaking {
             THINKING.store(false, Ordering::SeqCst);
             // Timings, once a turn: the end of your words to Yap's first.
-            let ended = TURN_ENDED.swap(0, Ordering::SeqCst);
-            if ended > 0 {
+            // (Only once its words were heard: a voice already playing as a
+            // turn ends is an earlier answer's.)
+            let heard = TURN_HEARD.load(Ordering::SeqCst);
+            let ended = TURN_ENDED.load(Ordering::SeqCst);
+            if ended > 0 && heard >= ended {
+                TURN_ENDED.store(0, Ordering::SeqCst);
+                TURN_HEARD.store(0, Ordering::SeqCst);
                 let now = now_ms();
-                let heard = TURN_HEARD.swap(0, Ordering::SeqCst);
                 let heard_ms = heard.saturating_sub(ended);
                 let answer_ms = if heard >= ended { now.saturating_sub(heard) } else { 0 };
                 tracing::info!(id, total_ms = now.saturating_sub(ended), heard_ms, answer_ms, "Call: first word");
@@ -362,23 +429,89 @@ fn barge_in(app: &AppHandle) {
     code::talked_over();
 }
 
-/// **A finished turn**: transcribed and corrected, then asked.
-async fn ask(app: AppHandle, id: u64, audio: Vec<f32>) {
+/// The phone ear and the words a call favours.
+fn ear_of(app: &AppHandle) -> Option<crate::dictation::pipeline::PhoneEar> {
+    let state = app.state::<crate::AppState>();
+    let guard = state.pipeline.lock().unwrap_or_else(|p| p.into_inner());
+    guard.as_ref().map(|p| p.phone_ear())
+}
+
+fn names(code: bool) -> &'static [&'static str] {
+    if code {
+        &["Claude", "Yap"]
+    } else {
+        &["Yap"]
+    }
+}
+
+fn held() -> std::sync::MutexGuard<'static, Option<String>> {
+    HELD.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// `held` then `more`, as one message. Pure.
+pub fn joined(held: Option<&str>, more: &str) -> String {
+    match held.map(str::trim).filter(|h| !h.is_empty()) {
+        Some(h) => format!("{h} {}", more.trim()),
+        None => more.trim().to_string(),
+    }
+}
+
+fn show_partial(app: &AppHandle, id: u64, text: &str) {
+    let _ = app.emit(PARTIAL, serde_json::json!({ "callId": id, "text": text }));
+}
+
+/// **You carried on** after turn `gen` was sent: its words are held for
+/// the rest (and nothing is said or sent for them). `true`: held.
+pub(crate) fn carried_on(app: &AppHandle, id: u64, gen: u64, question: &str) -> bool {
+    if TURN_GEN.load(Ordering::SeqCst) == gen {
+        return false;
+    }
+    *held() = Some(question.to_string());
+    tracing::info!(id, "Call: you carried on; the words wait for the rest");
+    show_partial(app, id, question);
+    true
+}
+
+/// Words held for the rest, asked as they are (what followed wasn't speech).
+async fn release_held(app: AppHandle, id: u64) {
+    let Some((conversation, code)) = lock().as_ref().filter(|l| l.id == id).map(|l| (l.conversation, l.code)) else { return };
+    let Some(q) = held().take() else { return };
+    THINKING.store(true, Ordering::SeqCst);
+    show_partial(&app, id, "");
+    said(&app, id, conversation, code, q, TURN_GEN.load(Ordering::SeqCst)).await;
+}
+
+/// The live words of the turn so far, shown over the box.
+async fn partial(app: AppHandle, id: u64, audio: Vec<f32>, gen: u64) {
+    let code = lock().as_ref().filter(|l| l.id == id).map(|l| l.code);
+    let heard = match (code, ear_of(&app)) {
+        (Some(code), Some(ear)) => ear.question(audio, false, names(code)).await.ok(),
+        _ => None,
+    };
+    PARTIAL_BUSY.store(false, Ordering::SeqCst);
+    let Some(text) = heard.filter(|t| !t.trim().is_empty()) else { return };
+    // Only while that turn's still the one being said.
+    if TURN_GEN.load(Ordering::SeqCst) != gen || !lock().as_ref().is_some_and(|l| l.id == id) {
+        return;
+    }
+    let shown = joined(held().as_deref(), &text);
+    show_partial(&app, id, &shown);
+}
+
+/// **A finished turn**: transcribed, then asked, unless it stopped
+/// mid-sentence or you carried on (then it waits for the rest).
+async fn ask(app: AppHandle, id: u64, audio: Vec<f32>, gen: u64) {
     let (conversation, code) = match lock().as_ref().filter(|l| l.id == id) {
         Some(l) => (l.conversation, l.code),
         None => return,
     };
-    let ear = {
-        let state = app.state::<crate::AppState>();
-        let guard = state.pipeline.lock().unwrap_or_else(|p| p.into_inner());
-        guard.as_ref().map(|p| p.phone_ear())
-    };
+    let ear = ear_of(&app);
     // Never cleaned up: a call answers the words as heard (Haiku and the
     // session read speech fine), and a cleanup pass is seconds a turn.
     let began = std::time::Instant::now();
     let secs = audio.len() as f32 / 16_000.0;
     let heard = match ear {
-        Some(ear) => ear.question(audio, false, if code { &["Claude", "Yap"] } else { &["Yap"] }).await,
+        Some(ear) => ear.question(audio, false, names(code)).await,
         None => Err("No speech model is ready yet".into()),
     };
     let still = lock().as_ref().is_some_and(|l| l.id == id);
@@ -386,7 +519,31 @@ async fn ask(app: AppHandle, id: u64, audio: Vec<f32>) {
         Ok(q) if still && !q.trim().is_empty() => {
             tracing::info!(id, len = q.len(), speech_secs = secs, transcribe_ms = began.elapsed().as_millis() as u64, "Call: heard");
             TURN_HEARD.store(now_ms(), Ordering::SeqCst);
-            said(&app, id, conversation, code, q).await;
+            let q = joined(held().take().as_deref(), &q);
+            // You started again while it was transcribed: wait for the rest.
+            if carried_on(&app, id, gen, &q) {
+                THINKING.store(false, Ordering::SeqCst);
+                return;
+            }
+            // It stops mid-sentence ("…and also"): wait a little for the
+            // rest; nothing more, and it's asked as it is.
+            if turn::sounds_unfinished(&q) {
+                tracing::info!(id, "Call: the words stop mid-sentence; waiting for the rest");
+                *held() = Some(q.clone());
+                show_partial(&app, id, &q);
+                THINKING.store(false, Ordering::SeqCst);
+                tokio::time::sleep(HOLD_UNFINISHED).await;
+                let still_ours = TURN_GEN.load(Ordering::SeqCst) == gen && lock().as_ref().is_some_and(|l| l.id == id);
+                let mut h = held();
+                if !still_ours || h.as_deref() != Some(q.as_str()) {
+                    return;
+                }
+                *h = None;
+                drop(h);
+                THINKING.store(true, Ordering::SeqCst);
+            }
+            show_partial(&app, id, "");
+            said(&app, id, conversation, code, q, gen).await;
         }
         Ok(_) => THINKING.store(false, Ordering::SeqCst),
         Err(e) => {
@@ -398,8 +555,12 @@ async fn ask(app: AppHandle, id: u64, audio: Vec<f32>) {
 
 /// Words said on call `id`: a Code chat's go to Claude's talking layer
 /// ([`code`]); a plain chat's to the Voice Assistant's answer.
-async fn said(app: &AppHandle, id: u64, conversation: Option<u64>, code: bool, question: String) {
-    if code && code::heard(app, id, conversation, &question).await {
+async fn said(app: &AppHandle, id: u64, conversation: Option<u64>, code: bool, question: String, gen: u64) {
+    if code && code::heard(app, id, conversation, &question, gen).await {
+        THINKING.store(false, Ordering::SeqCst);
+        return;
+    }
+    if carried_on(app, id, gen, &question) {
         THINKING.store(false, Ordering::SeqCst);
         return;
     }
@@ -455,7 +616,7 @@ pub fn call_state() -> CallEvent {
 pub async fn e2e_call_said(app: AppHandle, text: String) -> Result<(), String> {
     let (id, conversation, code) = lock().as_ref().map(|l| (l.id, l.conversation, l.code)).ok_or("No call")?;
     THINKING.store(true, Ordering::SeqCst);
-    said(&app, id, conversation, code, text).await;
+    said(&app, id, conversation, code, text, TURN_GEN.load(Ordering::SeqCst)).await;
     Ok(())
 }
 
@@ -470,6 +631,13 @@ mod tests {
         assert_eq!(phase_of(false, true, false, true), Phase::Speaking);
         assert_eq!(phase_of(false, false, false, true), Phase::Thinking);
         assert_eq!(phase_of(false, false, false, false), Phase::Listening);
+    }
+
+    #[test]
+    fn words_held_for_the_rest_go_first() {
+        assert_eq!(joined(Some("Can you get a task in the thread to do a long"), " piece of work"), "Can you get a task in the thread to do a long piece of work");
+        assert_eq!(joined(None, " hello "), "hello");
+        assert_eq!(joined(Some("  "), "hello"), "hello");
     }
 
     #[test]

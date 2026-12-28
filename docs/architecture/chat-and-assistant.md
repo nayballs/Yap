@@ -7769,7 +7769,17 @@ Code chat) starts one in the chat on screen; Settings → Voice Assistant →
   fine) and goes to `said`: a Code chat's talking layer
   first, else `assistant::heard`, the Voice Assistant's own path, kept in
   this chat (`assistant::answer` continues the call's conversation;
-  `call::adopt` records a new chat's id), always spoken. Talking over Yap
+  `call::adopt` records a new chat's id), always spoken. **Not cut off**
+  (28 Dec 2026): words that stop mid-sentence (`turn::sounds_unfinished`:
+  "…and also", "…to do a long") wait 1.8 s for the rest; starting to talk
+  again (`TURN_GEN`) before a turn's answer is said or sent holds its words
+  (`HELD`), and the next turn's go after them as one message (Haiku's
+  half-answer dropped); a cough after that asks what was held. **Your words
+  live** in the box, grey italics on one line with the newest in view
+  (`yap-call-partial`, about once a second while you talk, on the warm
+  engine; `Composer.svelte` `hearingLive`, only while nothing's typed),
+  cleared once asked. The speech model is warmed
+  on a second of silence as the call starts. Talking over Yap
   (`turn::Event::BargeIn`) stops the answer and the voice. Events:
   `yap-call` (`{phase, callId, conversationId, code, muted, ended?}`; phase
   `off`/`listening`/`hearing`/`thinking`/`speaking`/`muted`, from the pure
@@ -7779,7 +7789,9 @@ Code chat) starts one in the chat on screen; Settings → Voice Assistant →
   transcript).
 - **`call/turn.rs`** — the pure turn detector on 30 ms frames: 3 speechy
   frames start a turn (10, over a 0.7 bar, while Yap speaks: a barge-in);
-  Smart Turn is asked after 210 ms of quiet, again at 600 ms and 1.2 s
+  only a quiet frame (< 0.35) counts towards a pause, an unsure one resets
+  it (28 Dec 2026: they counted for nothing and turns ended mid-sentence);
+  Smart Turn is asked after 300 ms of quiet, again at 600 ms and 1.2 s
   (finished at ≥ 0.5), and 2.4 s of quiet ends a turn anyway (1.5 s with no
   Smart Turn); a turn under 300 ms of speech is dropped; 90 s at most.
   `EnergyGate` is the loudness fallback.
