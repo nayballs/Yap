@@ -463,6 +463,13 @@ test("a Code chat's threads: in the Threads panel by where each stands, one open
   await expect(main.getByTestId('chat-threads-empty')).toHaveText('No threads match.');
   await main.getByTestId('chat-threads-search').fill('garden');
   await expect(threadRow(main, child)).toBeVisible();
+  // The filter: one group only.
+  await main.getByTestId('chat-threads-filter').click();
+  await main.locator('[role="menuitemradio"][data-state="working"]').click();
+  await expect(main.getByTestId('chat-threads-empty')).toHaveText('No threads match.');
+  await main.getByTestId('chat-threads-filter').click();
+  await main.locator('[role="menuitemradio"][data-state="all"]').click();
+  await expect(threadRow(main, child)).toBeVisible();
   await shot(main, '07-the-threads-panel');
 
   // Opened: the brief from the workspace chat as a bubble, its answer as text.
@@ -472,6 +479,13 @@ test("a Code chat's threads: in the Threads panel by where each stands, one open
   await expect(main.getByTestId('chat-threads')).toContainText('Brief from');
   await expect(main.getByTestId('chat-thread-said').first()).toContainText(SIDE_DONE);
   await expect(main.getByTestId('chat-thread-chip')).not.toBeEmpty();
+  // Idle: ↑ (■ only while it works), the mic beside it; a dictation with the box focused lands in it, not in Chat's box.
+  await expect(main.getByTestId('chat-thread-stop')).toHaveCount(0);
+  await expect(main.getByTestId('chat-thread-mic')).toBeVisible();
+  await main.getByTestId('chat-thread-reply').focus();
+  await yap.invoke('e2e_chat_dictation', { text: 'Dictated into the thread' });
+  await expect(main.getByTestId('chat-thread-reply')).toHaveValue(/Dictated into the thread/);
+  await expect(main.getByRole('textbox', { name: 'Message' })).not.toHaveValue(/Dictated into the thread/);
 
   // Reply in thread: the person's own words, its Claude's next turn; the workspace chat isn't woken.
   await main.getByTestId('chat-thread-reply').fill('Reply from the panel: thanks.');
