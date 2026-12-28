@@ -491,12 +491,29 @@ test("a Code chat's threads: in the Threads panel by where each stands, one open
   await expect(main.getByTestId('chat-thread-reply')).toHaveValue(/Dictated into the thread/);
   await expect(main.getByRole('textbox', { name: 'Message' })).not.toHaveValue(/Dictated into the thread/);
 
-  // Reply in thread: the person's own words, its Claude's next turn; the workspace chat isn't woken.
+  // The box's + (as the Claude app's thread box): Add files or photos, Slash commands, Connectors ›, Work in a local
+  // folder ›. Add files attaches one to the reply (Ctrl+U too); Slash commands puts "/" in the box, its list open.
+  await main.getByTestId('chat-thread-plus').click();
+  await expect(main.locator('[data-context-menu]').getByRole('menuitem')).toHaveText(['Add files or photos', 'Slash commands', 'Connectors', 'Work in a local folder']);
+  await main.getByRole('menuitem', { name: 'Slash commands' }).click();
+  await expect(main.getByTestId('chat-thread-reply')).toHaveValue(/^\//);
+  await main.getByTestId('chat-thread-reply').fill('');
+  const note = path.join(HERE, 'bed-notes.txt');
+  fs.writeFileSync(note, 'North bed: carrots. South bed: beans.\n');
+  await main.evaluate((p) => (window.__yapTestPickFiles = async () => [p]), note);
+  await main.getByTestId('chat-thread-plus').click();
+  await main.getByRole('menuitem', { name: 'Add files or photos' }).click();
+  await expect(main.getByTestId('chat-thread-attached').getByTestId('chat-file-chip')).toContainText('bed-notes.txt');
+  await main.evaluate(() => delete window.__yapTestPickFiles);
+
+  // Reply in thread: the person's own words (and the file), its Claude's next turn; the workspace chat isn't woken.
   await main.getByTestId('chat-thread-reply').fill('Reply from the panel: thanks.');
   await main.getByTestId('chat-thread-send').click();
+  await expect(main.getByTestId('chat-thread-attached')).toHaveCount(0);
   await expect.poll(() => answers(yap, child), { timeout: 45_000 }).toEqual([SIDE_DONE, PANEL_REPLY]);
   const asked = (await yap.invoke('chat_get', { id: child })).messages.filter((m) => m.role === 'user' && !m.kind);
   expect(asked.map((m) => m.text)).toEqual(['Reply from the panel: thanks.']);
+  expect(asked[0].attachments.map((f) => f.name)).toEqual(['bed-notes.txt']);
   // The workspace's memory: saved by the thread, its index listing it.
   expect(textOf(dumpOf('save_memory')[0])).toBe("Saved garden-tests.md in this workspace's memory.");
   expect(textOf(dumpOf('read_memory')[0])).toContain('- [garden-tests.md](garden-tests.md): How the garden tests run');

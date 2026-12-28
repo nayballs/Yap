@@ -29,6 +29,10 @@
   import { openOutput } from './outputsOpen.js';
   import { made } from './made.svelte.js';
   import { openContextMenu } from '../../ui/contextMenu.svelte.js';
+  import { CodeMenu, CommandPicker, serverRows, serverName } from './codeMenu.svelte.js';
+  import CommandMenu from './CommandMenu.svelte';
+  import FileChip from './FileChip.svelte';
+  import { toast } from '../../ui/toast.svelte.js';
 
   /** `doc`: the panel's state; `conversationId`: the workspace chat; `onopen(id)`: show a thread as a chat. */
   let { doc, narrow = false, conversationId = null, onopen = () => {} } = $props();
@@ -182,6 +186,97 @@
   });
 
   /** **Reply in thread**: the person's words to its Claude, as typed in it. */
+  // **The reply box's +** (28 Dec 2026, as the Claude app's thread box): Add files or photos (Ctrl+U), Slash commands,
+  // Connectors ›, Work in a local folder ›. The thread's own lists (codeMenu.svelte.js: what its Claude Code offers,
+  // its servers off and its added folders); its "/" list as a Code chat's box has it.
+  const threadMenu = new CodeMenu();
+  const commands = new CommandPicker(threadMenu);
+  commands.setOn(true);
+  $effect(() => {
+    const id = open?.id ?? null;
+    untrack(() => {
+      threadMenu.follow(id, null);
+      if (id != null) threadMenu.load();
+    });
+  });
+  $effect(() => commands.update(reply));
+  onMount(() => () => threadMenu.destroy());
+  /** Files attached to the reply (chat/attachments.rs, as Chat's box keeps them), sent with it. */
+  let attached = $state([]);
+
+  function pickCommand(c) {
+    if (!c?.name) return;
+    const rest = reply.replace(/^\s*\/[^\s]*\s*/, '').trimStart();
+    reply = `/${c.name} ${rest}`;
+    commands.close();
+    tick().then(() => {
+      boxEl?.focus();
+      const at = `/${c.name} `.length;
+      boxEl?.setSelectionRange?.(at, at);
+    });
+  }
+
+  async function attachFiles(paths) {
+    const list = (paths || []).filter(Boolean);
+    if (!list.length) return;
+    try {
+      const got = await invoke('chat_files_add', { paths: list, room: Math.max(0, 20 - attached.length), budget: null });
+      const fresh = (got?.files || []).filter((f) => f?.id && !attached.some((x) => x.id === f.id));
+      attached = [...attached, ...fresh];
+      if (got?.skipped?.length) toast({ title: got.skipped.length === 1 ? "That file wasn't attached" : `${got.skipped.length} files weren't attached`, description: got.skipped.map((x) => x?.why || x?.name || '').filter(Boolean).join('; '), chip: 'Chat' });
+    } catch (e) {
+      toast({ title: "Couldn't attach the files", description: String(e?.message ?? e), variant: 'destructive' });
+    }
+    boxEl?.focus();
+  }
+  /** Add files or photos: Windows' picker, several at once (a test run: its own picker, as Chat's box). */
+  async function pickFiles() {
+    if (typeof window.__yapTestPickFiles === 'function') return attachFiles((await window.__yapTestPickFiles()) || []);
+    try {
+      const { open: openDialog } = await import('@tauri-apps/plugin-dialog');
+      const picked = await openDialog({ multiple: true, title: 'Add files or photos to your reply' });
+      await attachFiles(Array.isArray(picked) ? picked : picked ? [picked] : []);
+    } catch (e) {
+      toast({ title: "Couldn't open the file picker", description: String(e?.message ?? e), variant: 'destructive' });
+    }
+  }
+  function unattach(f) {
+    attached = attached.filter((x) => x.id !== f.id);
+    invoke('chat_attachment_remove', { id: f.id }).catch(() => {});
+  }
+
+  function plusItems() {
+    const servers = serverRows(threadMenu.offered, threadMenu.serversOff);
+    const connectors = servers.length
+      ? servers.map((sv) => ({ label: serverName(sv), checked: sv.on, toggle: true, onselect: () => threadMenu.setServer(sv.name, !sv.on) }))
+      : [{ note: threadMenu.loaded ? 'No connectors in this workspace' : 'Looking…' }];
+    const folders = [
+      ...threadMenu.folders.map((f) => ({ label: f.name || f.path, checked: true, toggle: true, onselect: () => threadMenu.removeFolder(f.path) })),
+      ...(threadMenu.folders.length ? [{ separator: true }] : []),
+      { label: 'Add folder…', icon: 'plus', onselect: () => threadMenu.addFolder() },
+    ];
+    return [
+      { label: 'Add files or photos', icon: 'clip', onselect: pickFiles },
+      {
+        label: 'Slash commands',
+        icon: 'slash',
+        onselect: () => {
+          if (!reply.startsWith('/')) reply = `/${reply}`;
+          tick().then(() => {
+            boxEl?.focus();
+            boxEl?.setSelectionRange?.(1, 1);
+          });
+        },
+      },
+      { label: 'Connectors', icon: 'grid', items: connectors },
+      { label: 'Work in a local folder', icon: 'laptop', items: folders },
+    ];
+  }
+  function plusMenu(e) {
+    if (!threadMenu.loaded) threadMenu.load();
+    openContextMenu(e, plusItems(), { label: 'Add to your reply' });
+  }
+
   async function send() {
     const text = reply.trim();
     const id = doc.thread;
@@ -189,8 +284,10 @@
     sending = true;
     failed = '';
     try {
-      const call = streamCall('chat_send', { conversationId: id, text }, () => {});
+      const files = attached.map((f) => f.id);
+      const call = streamCall('chat_send', { conversationId: id, text, ...(files.length ? { files } : {}) }, () => {});
       reply = '';
+      attached = [];
       await call.promise;
     } catch (e) {
       failed = String(e?.message || e || 'It couldn’t be sent.');
@@ -305,6 +402,14 @@
   });
 
   function onKey(e) {
+    const picked = commands.key(e);
+    if (picked?.command) return pickCommand(picked.command);
+    if (picked) return;
+    if (e.key.toLowerCase() === 'u' && e.ctrlKey && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      pickFiles();
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       send();
@@ -532,6 +637,15 @@
       {/if}
       {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
       <div class="box">
+        <CommandMenu picker={commands} onpick={pickCommand} />
+        {#if attached.length}
+          <div class="attached" data-testid="chat-thread-attached">
+            {#each attached as f (f.id)}<FileChip file={f} onremove={() => unattach(f)} />{/each}
+          </div>
+        {/if}
+        <button type="button" class="plus" data-more onclick={plusMenu} aria-label="Add files, commands, connectors or folders" aria-haspopup="menu" title="Add files or photos (Ctrl+U), commands, connectors or folders" data-testid="chat-thread-plus">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
         <textarea bind:this={boxEl} rows="1" placeholder="Reply in thread" aria-label="Reply in thread" bind:value={reply} onkeydown={onKey} onfocus={() => boxFocus(true)} onblur={() => boxFocus(false)} data-testid="chat-thread-reply"></textarea>
         <button type="button" class="mic" class:on={micOn} onclick={dictate} aria-label="Dictate your reply" title="Dictate your reply" data-testid="chat-thread-mic">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
@@ -1020,11 +1134,13 @@
     font-size: 12px;
   }
   .box {
+    position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     gap: 6px;
     width: 100%;
-    padding: 6px 6px 6px 12px;
+    padding: 6px;
     border: 1px solid var(--yap-paper-rule);
     border-radius: var(--yap-r-lg);
     background: var(--yap-paper-s1, transparent);
@@ -1058,6 +1174,14 @@
     color: var(--yap-paper);
     cursor: pointer;
   }
+  .attached {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1 0 100%;
+    padding: 2px 0 4px;
+  }
+  .plus,
   .mic {
     display: inline-flex;
     align-items: center;
@@ -1072,6 +1196,7 @@
     color: var(--yap-paper-muted);
     cursor: pointer;
   }
+  .plus:hover,
   .mic:hover,
   .mic.on {
     color: var(--yap-paper-ink);
