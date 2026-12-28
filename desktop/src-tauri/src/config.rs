@@ -1448,6 +1448,14 @@ pub struct YapConfig {
     /// it on its save (on again).
     #[serde(default = "default_true")]
     pub agents_carry_on: bool,
+    /// **"Keep Claude Code up to date"** (Settings → Yap Code, 28 Dec 2026;
+    /// the maintainer: "Yap should start doing this automatically"): Yap runs
+    /// `claude update` once a day for someone on the Claude plan or with Yap
+    /// Code on, so a new Claude (Opus 5.6) reaches the pickers though Claude
+    /// Code's own auto-update is off (`ai/claude_code/updater.rs`). On by
+    /// default. A new field: an older Yap drops it on its save (on again).
+    #[serde(default = "default_true")]
+    pub claude_code_auto_update: bool,
     /// **"Yap's own harness for other models (preview)"** (Settings → Yap
     /// Code, 19 Dec 2026; the maintainer: "make Yap Code work the same way but
     /// I can select a model"): a Code chat on the ChatGPT plan works directly
@@ -1926,6 +1934,7 @@ impl Default for YapConfig {
             agents_coordinate: true,
             agents_compact_away: true,
             agents_carry_on: true,
+            claude_code_auto_update: true,
             agents_harness: false,
             agents_open_files: default_agents_open_files(),
             memory_search_chats: true,
@@ -3974,7 +3983,7 @@ mod tests {
         assert!(back.agents_enabled && back.agents_pay == "key" && back.agents_max == 1);
         // A new install: Yap Code's defaults, off.
         let fresh: YapConfig = serde_json::from_str("{}").unwrap();
-        assert!(!fresh.agents_enabled && fresh.agents_animate && fresh.agents_clean_speech && fresh.agents_direct && fresh.agents_compact_away && fresh.agents_carry_on);
+        assert!(!fresh.agents_enabled && fresh.agents_animate && fresh.agents_clean_speech && fresh.agents_direct && fresh.agents_compact_away && fresh.agents_carry_on && fresh.claude_code_auto_update);
     }
 
     #[test]

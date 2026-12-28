@@ -267,6 +267,14 @@
     <Toggle bind:checked={cfg.agentsEnabled} label={FEATURE_NAME} desc="Let Chat and the Voice Assistant send agents, your own Claude Code, to work in workspaces you choose." />
   </Row>
   <ClaudeCodeStatus />
+  <!-- Claude Code kept current by Yap (ai/claude_code/updater.rs, 28 Dec 2026): its newest models come from it. -->
+  <Row setting="yap-code-keep-updated">
+    <Toggle
+      bind:checked={cfg.claudeCodeAutoUpdate}
+      label="Keep Claude Code up to date"
+      desc="Yap updates your Claude Code once a day, so new Claude models show up in the model picker as soon as they're out."
+    />
+  </Row>
   <!-- A Code chat that works directly (agents/direct.rs, 11 Nov 2026): as
        Claude Code's own app, with no model of Chat's wording a brief. -->
   <Row setting="yap-code-direct">

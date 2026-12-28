@@ -42,6 +42,7 @@ pub mod events;
 pub mod fake;
 pub mod session;
 pub mod transcripts;
+pub mod updater;
 pub mod usage;
 
 /// At start (lib.rs setup), in the background: the run folders an earlier
