@@ -549,7 +549,8 @@ async fn fetch(
             Ok((list.len(), list.into_iter().map(|(id, name)| CatalogModel { id, name, ..Default::default() }).collect()))
         }
         // Your Claude plan: Claude Code lists no models; Yap's own list of
-        // full ids (`claude_plan::MODELS`), asked of nobody.
+        // full ids (`claude_plan::MODELS`) with each family's newest that
+        // Claude Code named (`claude_plan::newest`), asked of nobody here.
         crate::ai::claude_plan::PROVIDER => {
             let list = crate::ai::claude_plan::catalog();
             Ok((list.len(), list.into_iter().map(|(id, name)| CatalogModel { id, name, ..Default::default() }).collect()))
@@ -1204,7 +1205,8 @@ fn carry_first_seen(
 
 /// **A list that's Yap's own is never a day behind** (10 Nov 2026). Your
 /// Claude plan's models are Yap's list (`claude_plan::catalog`, asked of
-/// nobody), yet it was kept for a day like a provider's: the build that
+/// nobody; since 28 Dec 2026 with the newest models Claude Code named, so a
+/// new Opus joins it the moment Yap learns of it), yet it was kept for a day like a provider's: the build that
 /// put Claude Fable 5.2 in it went on showing Fable 5.1 on the plan until
 /// the day was up, while the Anthropic key's own list had 5.2 already. A
 /// stored one that isn't today's list is replaced on the spot (each model's
@@ -1293,7 +1295,8 @@ pub fn snapshot(cfg: &YapConfig) -> Snapshot {
     }
 }
 
-fn broadcast(app: &AppHandle) {
+/// Every window's pickers told the lists as Yap has them now.
+pub(crate) fn broadcast(app: &AppHandle) {
     let _ = app.emit("yap-model-catalog", snapshot(&crate::config::load()));
 }
 
@@ -1355,7 +1358,12 @@ pub fn init(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(40)).await;
         loop {
-            refresh_due(&app, &crate::config::load());
+            let cfg = crate::config::load();
+            refresh_due(&app, &cfg);
+            // Your Claude plan's newest models, asked of Claude Code once a day.
+            if crate::ai::claude_plan::uses_plan(&cfg) {
+                crate::ai::claude_plan::newest::check_soon();
+            }
             tokio::time::sleep(Duration::from_secs(60 * 60)).await;
         }
     });

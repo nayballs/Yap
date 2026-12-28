@@ -336,6 +336,7 @@ pub const STAYS: &[Part] = &[
             "language_nudges.json",
             "updates.json",
             "model_catalog.json",
+            "claude_plan_models.json",
             "stt_speed.json",
             "quieted_apps.json",
             "call_speakers.json",

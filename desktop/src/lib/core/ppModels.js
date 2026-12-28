@@ -108,10 +108,15 @@ export const PP_CLOUD_MODELS = {
   },
   // Your Claude plan (ai/claude_plan.rs `MODELS`): the Claude models a
   // plan's Claude Code takes, by their full ids (never aliases). Claude
-  // Code lists none; this is the list. Every scope; Haiku first, the
-  // fastest, for a scope moved onto the plan (cleanup, Commands).
+  // Code lists none; this is the list, with each family's newest Claude
+  // Code names (ai/claude_plan/newest.rs) laid in by Rust. Every scope;
+  // Haiku first, the fastest, for a scope moved onto the plan (cleanup,
+  // Commands).
   'claude-plan': {
     keyUrl: 'https://claude.ai/settings/usage',
+    // Every model this build lists: one that isn't (a newer one Claude Code
+    // named, Opus 5.6) is new from the day Yap first saw it (`firstSeen`).
+    seen: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'],
     models: [
       { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', desc: 'Fastest Claude, lightest on your plan’s limits' },
       { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', desc: 'Balanced speed and intelligence' },

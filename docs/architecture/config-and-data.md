@@ -954,6 +954,10 @@
   chat models as it last listed them (id, name, created, context, tools,
   first seen), when, and why the last check failed (`ai/model_catalog.rs`).
   Never a key. Safe to delete (the curated lists show until the next check).
+- Your Claude plan's newest models: `%APPDATA%/yap/claude_plan_models.json`
+  — each family's newest full id as Claude Code last named it, the Claude
+  Code version asked and when (`ai/claude_plan/newest.rs`). A cache: safe to
+  delete (asked again).
 - Network receipts: `%APPDATA%/yap/connections.json` — every connection Yap
   made in the last 7 days, folded per purpose, feature and host within 10
   minutes (when, the host — never a path, query, header or body —, the
