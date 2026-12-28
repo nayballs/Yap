@@ -1,5 +1,5 @@
 // **Is this window on screen?** (shown, not minimised): what a page that
-// animates while it's seen asks — the Agent panel's crew pauses while it
+// animates while it's seen asks — the Agent panel's ✻ pauses while it
 // isn't (views/chat/AgentPanel.svelte). WebView2 keeps
 // `document.visibilityState` "visible" while its window is hidden (CLAUDE.md's
 // gotchas; updates.svelte.js), so the window itself is asked: when its focus

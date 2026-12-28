@@ -24,16 +24,12 @@
 // - A follow-up: Finished · 2, the header adding both turns up; ▸ opens a row
 //   in place (its to-dos, latest steps, counts), ↑ ↓ between rows, Enter
 //   folds; Open the timeline and Back. Light, dark and narrow.
-// - **The crew** (2026-11-08: Yap's own pixel characters, one a model family,
-//   core/crew.js and views/chat/crew/; the idea of a character a row after
-//   savvy-progress's panel): who a model is, the props, the markup; a
-//   seeded Code chat (`e2e_agents_seed`) with a row in each Mode and a
-//   Haiku, a Sonnet, an Opus and a Fable working, needing you, done,
-//   stopped and failed — each prop and pose on its avatar, rows folded with
-//   ▸ opening one (remembered), the walk running on screen, paused off
-//   screen and out of view, still under reduced motion; screenshots light
-//   and dark, the avatars at 2×, and the whole crew's sheet (a test-only
-//   overlay drawn with the very markup the panel uses).
+// - **The marks** (28 Dec 2026, in place of the 2026-11-08 pixel crew): a
+//   seeded Code chat (`e2e_agents_seed`) with a row working, needing you,
+//   done, stopped, failed and a plan not used, each with its glyph and label,
+//   rows folded with ▸ opening one (remembered), the ✻ pulsing on screen,
+//   paused off screen and out of view, still under reduced motion;
+//   screenshots light and dark.
 // - **Chat sizes each agent** (2026-11-08, agents/sizing.rs): the fake
 //   model's start_agent {model, effort, sizing} runs the stand-in with that
 //   `--model` and `--effort`; the row says "Auto · Opus 5.5 · High" and its ▸
@@ -41,14 +37,11 @@
 //   told), but never the person's own words ("use Opus… think hard").
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test as base, expect, openView, openSettings, closeSettings, setConfig, expectStore, jsonLines } from './support/fixtures.js';
 import { startFakeLlm } from './support/fake-llm.js';
-import { RUNS, SCREENSHOTS } from './support/yap.js';
+import { RUNS } from './support/yap.js';
 import { newCodeChat } from './support/code-chats.js';
 import { money } from '../src/lib/core/agents.js';
-import { characterFor, propOf, crewLabel, crewName, CREW } from '../src/lib/core/crew.js';
-import { crewMarkup, crewSvg, CHARACTER_IDS, PROP_IDS } from '../src/lib/views/chat/crew/sprites.js';
 import {
   fmtTokens,
   fmtClock,
@@ -79,10 +72,9 @@ import {
   earlierOpen,
   compactOf,
   liveSecs,
+  markLabel,
 } from '../src/lib/core/agentPanel.js';
 import { stepCount, helpersOf } from '../src/lib/core/agents.js';
-
-const CREW_CSS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'lib', 'views', 'chat', 'crew', 'crew.css');
 
 const HERE = path.join(RUNS, 'agents-panel-spec');
 const SCRIPTS = path.join(HERE, 'scripts');
@@ -526,65 +518,11 @@ test('core/agentPanel.js: a background helper at work under Running till its tas
   ]);
 });
 
-test('the crew: who a model is, the Modes’ props, an avatar’s markup and label', () => {
-  // The Claude models by tier, Sonnet when the id names none (the panel's rows: Claude Code's models).
-  expect(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5', 'claude-next', ''].map((m) => characterFor('claude-plan', m))).toEqual([
-    'haiku',
-    'sonnet',
-    'opus',
-    'fable',
-    'sonnet',
-    'sonnet',
-  ]);
-  expect(characterFor('openrouter', 'anthropic/claude-opus-5')).toBe('opus');
-  // Every other family by its words, else its provider's, else the generic one.
-  expect(
-    [
-      ['openai', 'gpt-5-mini'],
-      ['chatgpt', 'o4-mini'],
-      ['groq', 'openai/gpt-oss-120b'],
-      ['gemini', 'gemini-3-flash'],
-      ['openrouter', 'google/gemma-4-31b'],
-      ['xai', 'grok-5'],
-      ['groq', 'llama-4-scout'],
-      ['openrouter', 'qwen/qwen3.5-32b'],
-      ['mistral', 'magistral-medium'],
-      ['openrouter', 'deepseek/deepseek-r2'],
-      ['ondevice', 'qwen3.5-4b'],
-      ['local', 'llama3.1'],
-      ['openai', 'some-new-model'],
-      ['custom', 'some-new-model'],
-      ['', ''],
-    ].map(([p, m]) => characterFor(p, m)),
-  ).toEqual(['gpt', 'gpt', 'gpt', 'gemini', 'gemini', 'grok', 'llama', 'qwen', 'mistral', 'deepseek', 'local', 'llama', 'gpt', 'generic', 'generic']);
-  // The Modes' props.
-  expect(['plan', 'auto', 'manual', 'acceptEdits', 'bypassPermissions', ''].map(propOf)).toEqual(['plan', 'auto', 'manual', 'edits', 'bypass', 'auto']);
-  // The label: who, how it stands, its Mode.
-  expect(crewLabel('opus', 'working', 'Auto')).toBe('Opus, working, Auto mode');
-  expect(crewLabel('haiku', 'needs', 'Plan')).toBe('Haiku, needs you, Plan mode');
-  expect(crewName('nobody')).toBe('Model');
-  // Every character drawn, with every prop: its own SVG, its colours by class, never an image.
-  expect([...CHARACTER_IDS].sort()).toEqual(Object.keys(CREW).sort());
-  expect([...PROP_IDS].sort()).toEqual(['auto', 'bypass', 'edits', 'manual', 'plan']);
-  for (const c of CHARACTER_IDS) {
-    for (const p of PROP_IDS) {
-      const svg = crewSvg(c, p);
-      expect(svg).toMatch(/^<svg viewBox="0 0 18 16"/);
-      expect(svg).not.toMatch(/<image|href=|#[0-9a-f]{6}/i);
-      expect(svg).toContain('class="c-fl"');
-      expect(svg).toContain('class="c-eyes"');
-      expect(svg).toContain(p === 'bypass' ? 'class="c-helmet"' : 'class="c-prop"');
-    }
-  }
-  // The markup: its data, its label, its badge; the same string for the same arguments (a redraw never restarts the walk).
-  const at = (pose) => crewMarkup({ character: 'opus', prop: 'plan', pose, label: crewLabel('opus', pose, 'Plan'), testid: 'x' });
-  expect(at('working')).toContain('role="img" aria-label="Opus, working, Plan mode" data-character="opus" data-prop="plan" data-pose="working"');
-  expect(at('working')).toBe(at('working'));
-  expect(at('done')).toContain('class="badge done"');
-  expect(at('failed')).toContain('class="badge failed"');
-  expect(at('needs')).toContain('class="bubble"');
-  expect(at('stopped')).not.toMatch(/badge|bubble/);
-  expect(crewMarkup({ character: 'nobody' })).toContain('data-character="generic"');
+test('a row’s mark: its label, how it stands and its Mode (the pixel crew taken out, 28 Dec 2026)', () => {
+  expect(markLabel('working', 'Auto')).toBe('Working, Auto mode');
+  expect(markLabel('needs', 'Plan')).toBe('Needs you, Plan mode');
+  expect(markLabel('failed', '')).toBe("Didn't finish");
+  expect(markLabel('nobody', '')).toBe('Working');
 });
 
 // ---------------------------------------------------------------- the panel, live
@@ -620,12 +558,11 @@ test('the Agent panel: a Code chat’s agent live, needing you, finished; the to
   await expect(row(main, 1).locator('.csub')).toHaveAttribute('title', 'Auto · Sonnet 5.5 · Medium');
   await expect(row(main, 1).getByTestId('chat-agent-row-bar')).toHaveAttribute('data-kind', 'todos');
   await expect(row(main, 1).getByTestId('chat-agent-row-bar')).toHaveAttribute('data-value', String(Math.round((3 / 7) * 100)));
-  // Its character: Sonnet, walking with Auto's flag.
+  // Its mark: ✻, working, in Auto.
   const avatar = row(main, 1).getByTestId('chat-agent-row-avatar');
   await expect(avatar).toHaveAttribute('data-pose', 'working');
-  await expect(avatar).toHaveAttribute('data-character', 'sonnet');
-  await expect(avatar).toHaveAttribute('data-prop', 'auto');
-  await expect(avatar).toHaveAttribute('aria-label', 'Sonnet, working, Auto mode');
+  await expect(avatar).toHaveText('✻');
+  await expect(avatar).toHaveAttribute('aria-label', 'Working, Auto mode');
   // Its clock, ticking (its stats — the context's fill and tokens after its third call, an estimate — in its ▸).
   await expect(row(main, 1).getByTestId('chat-agent-row-clock')).toHaveText(/^\d+:\d\d$/);
   await expect(row(main, 1).getByTestId('chat-agent-row-stats')).toHaveCount(0);
@@ -648,7 +585,7 @@ test('the Agent panel: a Code chat’s agent live, needing you, finished; the to
   const atWork = taskView(main);
   await expect(atWork).toBeVisible();
   await expect(atWork.getByTestId('chat-task-avatar')).toHaveAttribute('data-pose', 'working');
-  await expect(atWork.getByTestId('chat-task-avatar')).toHaveAttribute('aria-label', 'Sonnet, working, Auto mode');
+  await expect(atWork.getByTestId('chat-task-avatar')).toHaveAttribute('aria-label', 'Working, Auto mode');
   await expect(atWork.getByTestId('chat-task-line')).toContainText(/^3\/7 · /);
   await expect(atWork.getByTestId('chat-task-stop')).toBeVisible();
   const ticks = await atWork.getByTestId('chat-task-clock').textContent();
@@ -795,9 +732,8 @@ test('the Agent panel: a Code chat’s agent live, needing you, finished; the to
   const rowFace = row(main, 1).getByTestId('chat-agent-row-avatar');
   await expect(view.getByTestId('chat-task-title')).toHaveText('Build the planner');
   await expect(view.getByTestId('chat-task-sub')).toHaveText('Auto · Sonnet 5.5 · Medium');
-  await expect(face).toHaveAttribute('data-character', 'sonnet');
-  await expect(face).toHaveAttribute('data-prop', 'auto');
   await expect(face).toHaveAttribute('data-pose', 'done');
+  await expect(face).toHaveText('✓');
   await expect(view.getByTestId('chat-task-clock')).toHaveText(/^\d+:\d\d$/);
   await expect(view.getByTestId('chat-task-stop')).toHaveCount(0);
   await expect(view.getByTestId('chat-task-todos').locator('.todo')).toHaveCount(7);
@@ -818,8 +754,8 @@ test('the Agent panel: a Code chat’s agent live, needing you, finished; the to
   await expect(tab(main).locator('[data-testid="chat-agent-turn"][data-turn="1"]')).toHaveAttribute('data-open', 'true');
   await main.getByTestId('chat-agent-back').click();
   await expect(panel(main)).toBeVisible();
-  // (Its rows unchanged: the same character, nothing restyled.)
-  await expect(rowFace).toHaveAttribute('data-character', 'sonnet');
+  // (Its rows unchanged: the same mark, nothing restyled.)
+  await expect(rowFace).toHaveAttribute('data-pose', 'done');
   // Enter on a row opens its view too; its tab back to the panel.
   await head1.focus();
   await main.keyboard.press('Enter');
@@ -1205,7 +1141,6 @@ test('Chat sizes each agent: its model and effort reach Claude Code, the row say
   await expect(panel(main)).toBeVisible();
   await expect(row(main, 1).getByTestId('chat-agent-row-sub')).toHaveText('Opus 5.5');
   await expect(row(main, 1).locator('.csub')).toHaveAttribute('title', 'Auto · Opus 5.5 · High');
-  await expect(row(main, 1).getByTestId('chat-agent-row-avatar')).toHaveAttribute('data-character', 'opus');
   if ((await row(main, 1).getAttribute('data-open')) !== 'true') await row(main, 1).getByTestId('chat-agent-row-fold').click();
   await expect(row(main, 1).getByTestId('chat-agent-row-sizing')).toHaveText('Opus 5.5 · High: a multi-file change');
   await shot(main, '30-sizing-row-light');
@@ -1279,7 +1214,7 @@ test('Chat sizes each agent: its model and effort reach Claude Code, the row say
   await tab(main).getByRole('button', { name: 'Close the panel' }).click();
 });
 
-// ---------------------------------------------------------------- the crew, seeded
+// ---------------------------------------------------------------- the marks, seeded
 
 /** A seeded turn of an agent: its Mode, model and status (agents/store.rs `TurnNote`). */
 function seedTurn(now, n, title, mode, model, status, extra = {}) {
@@ -1299,38 +1234,10 @@ function seedTurn(now, n, title, mode, model, status, extra = {}) {
   };
 }
 
-/** What each seeded row shows: its agent, turn, character, prop and pose. */
+/** What each seeded row shows: its agent, turn and how it stands. */
 const avatarOf = (main, id, n) => panel(main).locator(`[data-testid="chat-agent-row"][data-key="${id}:${n}"]`).getByTestId('chat-agent-row-avatar');
-/** A computed style of the first `selector` in the avatar. */
-const styleIn = (avatar, selector, prop) => avatar.evaluate((el, [s, p]) => getComputedStyle(el.querySelector(s))[p], [selector, prop]);
 
-/** **The crew sheet** (test only, never in the app): every character working, the Modes' props and the poses, at 2×, drawn with the panel's own markup and CSS. */
-async function showCrewSheet(main) {
-  const css = fs.readFileSync(CREW_CSS, 'utf8');
-  const cell = (character, prop, pose, caption) =>
-    `<figure>${crewMarkup({ character, prop, pose, size: 2, label: crewLabel(character, pose, prop) })}<figcaption>${caption}</figcaption></figure>`;
-  const props = { plan: 'Plan', auto: 'Auto', manual: 'Manual', edits: 'Accept edits', bypass: 'Bypass' };
-  const html = `<style>${css}
-    #crew-sheet{position:fixed;inset:0;z-index:2147483647;overflow:auto;box-sizing:border-box;padding:22px 26px;background:var(--yap-paper);color:var(--yap-paper-ink);font:13px var(--yap-font-reading, sans-serif)}
-    #crew-sheet h2{margin:0 0 4px;font-size:17px}#crew-sheet h3{margin:16px 0 10px;font-size:12px;font-weight:600;color:var(--yap-paper-muted)}
-    #crew-sheet .crow{display:flex;flex-wrap:wrap;gap:16px 22px}
-    #crew-sheet figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:8px;width:92px}
-    #crew-sheet figcaption{font-size:11.5px;color:var(--yap-paper-text-2);text-align:center}</style>
-    <div id="crew-sheet" data-testid="crew-sheet"><h2>Yap's crew</h2>
-    <h3>Every character, working (each with a Mode's prop)</h3><div class="crow">${CHARACTER_IDS.map((c, i) => cell(c, PROP_IDS[i % PROP_IDS.length], 'working', `${crewName(c)} · ${props[PROP_IDS[i % PROP_IDS.length]]}`)).join('')}</div>
-    <h3>The Modes' props (Sonnet, working)</h3><div class="crow">${PROP_IDS.map((p) => cell('sonnet', p, 'working', props[p])).join('')}</div>
-    <h3>The lead: a Code chat's own Claude on its working line (cap and baton; never walking)</h3><div class="crow">${['haiku', 'sonnet', 'opus', 'fable'].map((c) => cell(c, 'lead', 'working', `${crewName(c)} · lead`)).join('')}<figure>${crewMarkup({ character: 'sonnet', prop: 'lead', pose: 'working', size: 0.75, label: 'Claude is working' })}<figcaption>on a line</figcaption></figure></div>
-    <h3>The poses (Opus, Plan)</h3><div class="crow">${['working', 'needs', 'done', 'stopped', 'failed', 'queued', 'unused'].map((pose) => cell('opus', 'plan', pose, pose)).join('')}</div></div>`;
-  await main.evaluate((h) => {
-    const host = document.createElement('div');
-    host.id = 'crew-sheet-host';
-    host.innerHTML = h;
-    document.body.appendChild(host);
-  }, html);
-  await expect(main.getByTestId('crew-sheet')).toBeVisible();
-}
-
-test('the crew: a character a row in each Mode and pose; rows folded, ▸ remembered; moving only on screen; the crew sheet', async ({ yap, main, fakeLlm, shot }) => {
+test('the marks: a glyph a row for how it stands; rows folded, ▸ remembered; the ✻ moving only on screen', async ({ yap, main, fakeLlm, shot }) => {
   test.setTimeout(180_000);
   await main.emulateMedia({ reducedMotion: 'no-preference' });
   await openView(main, 'Chat');
@@ -1404,53 +1311,40 @@ test('the crew: a character a row in each Mode and pose; rows folded, ▸ rememb
   await expect(panel(main)).toBeVisible({ timeout: 20_000 });
   await expect(panel(main).getByTestId('chat-agent-row')).toHaveCount(6, { timeout: 20_000 });
 
-  // A character a row: who the model is, its Mode's prop, how it stands — and its label.
+  // A mark a row: how it stands, as a glyph — and its label (how it stands, its Mode).
   const ROWS = [
-    [B, 1, 'opus', 'manual', 'needs', 'Manual'],
-    [A, 4, 'sonnet', 'auto', 'working', 'Auto'],
-    [A, 3, 'opus', 'bypass', 'failed', 'Bypass permissions'],
-    [A, 2, 'fable', 'edits', 'stopped', 'Accept edits'],
-    [A, 1, 'haiku', 'plan', 'done', 'Plan'],
-    [C, 1, 'opus', 'plan', 'unused', 'Plan'],
+    [B, 1, 'needs', 'Manual', '!'],
+    [A, 4, 'working', 'Auto', '✻'],
+    [A, 3, 'failed', 'Bypass permissions', '✕'],
+    [A, 2, 'stopped', 'Accept edits', '■'],
+    [A, 1, 'done', 'Plan', '✓'],
+    [C, 1, 'unused', 'Plan', '–'],
   ];
-  for (const [id, n, character, prop, pose, mode] of ROWS) {
+  for (const [id, n, pose, mode, glyph] of ROWS) {
     const avatar = avatarOf(main, id, n);
-    await expect(avatar).toHaveAttribute('data-character', character);
-    await expect(avatar).toHaveAttribute('data-prop', prop);
     await expect(avatar).toHaveAttribute('data-pose', pose);
     await expect(avatar).toHaveAttribute('role', 'img');
-    await expect(avatar).toHaveAttribute('aria-label', crewLabel(character, pose, mode));
-    await expect(avatar.locator(prop === 'bypass' ? '.c-helmet' : '.c-prop')).toHaveCount(1);
+    await expect(avatar).toHaveAttribute('aria-label', markLabel(pose, mode));
+    await expect(avatar).toHaveText(glyph);
+    // (No pixel character left anywhere.)
+    await expect(avatar.locator('svg')).toHaveCount(0);
   }
-  // Each pose's mark: needs you's "!" bubble, done's ✓, failed's red badge; stopped grey, no badge.
-  await expect(avatarOf(main, B, 1).locator('.bubble')).toHaveText('!');
-  await expect(avatarOf(main, A, 1).locator('.badge.done')).toHaveText('✓');
-  await expect(avatarOf(main, A, 3).locator('.badge.failed')).toHaveText('×');
-  await expect(avatarOf(main, A, 2).locator('.badge, .bubble')).toHaveCount(0);
-  expect(await styleIn(avatarOf(main, A, 2), 'svg', 'filter')).toContain('grayscale(1)');
-  // A plan nobody used: no badge, in its own colours, still; its line says so.
-  await expect(avatarOf(main, C, 1).locator('.badge, .bubble')).toHaveCount(0);
-  expect(await styleIn(avatarOf(main, C, 1), 'svg', 'filter')).toBe('none');
+  // A plan nobody used: its line says so.
   await expect(panel(main).locator(`[data-testid="chat-agent-row"][data-key="${C}:1"]`)).toHaveAttribute('data-unused', 'true');
   await expect(panel(main).locator(`[data-testid="chat-agent-row"][data-key="${C}:1"]`).getByTestId('chat-agent-row-line')).toHaveText('Plan not used');
-  // A plan waiting (Needs you) looks up, never sits with a ✓.
-  await expect(avatarOf(main, B, 1).locator('.badge')).toHaveCount(0);
-  // Needs you looks up; done sits, its eyes shut.
-  expect(await styleIn(avatarOf(main, B, 1), '.c-eyes', 'transform')).toMatch(/matrix\(1, 0, 0, 1, 0, -1\)/);
-  expect(await styleIn(avatarOf(main, A, 1), '.c-bod', 'transform')).toMatch(/matrix\(1, 0, 0, 1, 0, 1\)/);
-  expect(await styleIn(avatarOf(main, A, 1), '.c-eu', 'opacity')).toBe('0');
   // Its group heads as savvy's: "Running · 1", Finished today with Collapse.
   await expect(group(main, 'needs').getByTestId('chat-agent-group-head')).toHaveText('Needs you · 1');
   await expect(group(main, 'running').getByTestId('chat-agent-group-head')).toHaveText('Running · 1');
   await expect(group(main, 'finished').getByTestId('chat-agent-group-head')).toHaveText('Finished today · 4');
   await expect(group(main, 'finished').getByTestId('chat-agent-group-head')).toHaveAttribute('data-act', 'Collapse');
 
-  // Only the working one moves: its feet step, its flag flutters; the others are still.
+  // Only the working one moves: its ✻ pulses; the others are still.
   const working = avatarOf(main, A, 4);
-  await expect(panel(main)).toHaveAttribute('data-crew-paused', 'false');
-  expect(await styleIn(working, '.c-fl', 'animationName')).toBe('crew-step');
-  expect(await styleIn(working, '.c-fl', 'animationPlayState')).toBe('running');
-  expect(await styleIn(working, '.c-pfx .f2', 'animationName')).toBe('crew-f2');
+  const anim = (el) => el.evaluate((x) => getComputedStyle(x).animationName);
+  const playing = (el) => el.evaluate((x) => getComputedStyle(x).animationPlayState);
+  await expect(panel(main)).toHaveAttribute('data-paused', 'false');
+  expect(await anim(working)).toContain('amark-pulse');
+  expect(await playing(working)).toBe('running');
   for (const [id, n] of [
     [B, 1],
     [A, 1],
@@ -1458,25 +1352,24 @@ test('the crew: a character a row in each Mode and pose; rows folded, ▸ rememb
     [A, 3],
     [C, 1],
   ]) {
-    expect(await styleIn(avatarOf(main, id, n), '.c-fl', 'animationName')).toBe('none');
+    expect(await anim(avatarOf(main, id, n))).toBe('none');
   }
   // Out of view (the panel hidden): paused where it is; back, moving again.
   await panel(main).evaluate((el) => (el.style.display = 'none'));
-  await expect(panel(main)).toHaveAttribute('data-crew-paused', 'true');
-  expect(await styleIn(working, '.c-fl', 'animationPlayState')).toBe('paused');
+  await expect(panel(main)).toHaveAttribute('data-paused', 'true');
+  expect(await playing(working)).toBe('paused');
   await panel(main).evaluate((el) => (el.style.display = ''));
-  await expect(panel(main)).toHaveAttribute('data-crew-paused', 'false');
-  // Reduced motion (Yap's Motion setting): still frames.
+  await expect(panel(main)).toHaveAttribute('data-paused', 'false');
+  // Reduced motion (Yap's Motion setting): still.
   await setConfig(yap, main, { motion: 'reduced' });
-  await expect.poll(() => styleIn(working, '.c-fl', 'animationName')).toBe('none');
-  expect(await styleIn(working, '.c-pfx .f2', 'animationName')).toBe('none');
+  await expect.poll(() => anim(working)).toBe('none');
   await setConfig(yap, main, { motion: 'system' });
-  await expect.poll(() => styleIn(working, '.c-fl', 'animationName')).toBe('crew-step');
+  await expect.poll(() => anim(working)).toContain('amark-pulse');
   // And Windows' own (prefers-reduced-motion).
   await main.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(() => styleIn(working, '.c-fl', 'animationName')).toBe('none');
+  await expect.poll(() => anim(working)).toBe('none');
   await main.emulateMedia({ reducedMotion: 'no-preference' });
-  await expect.poll(() => styleIn(working, '.c-fl', 'animationName')).toBe('crew-step');
+  await expect.poll(() => anim(working)).toContain('amark-pulse');
 
   // Rows start folded, the running one too; ▸ opens one, and it stays open when the tab comes back.
   for (const [id, n] of ROWS) await expect(panel(main).locator(`[data-testid="chat-agent-row"][data-key="${id}:${n}"]`)).toHaveAttribute('data-open', 'false');
@@ -1490,20 +1383,16 @@ test('the crew: a character a row in each Mode and pose; rows folded, ▸ rememb
   await expect(panel(main).locator(`[data-testid="chat-agent-row"][data-key="${A}:4"]`)).toHaveAttribute('data-open', 'true');
   await panel(main).locator(`[data-testid="chat-agent-row"][data-key="${A}:4"]`).getByTestId('chat-agent-row-fold').click();
   await expect(panel(main).locator(`[data-testid="chat-agent-row"][data-key="${A}:4"]`)).toHaveAttribute('data-open', 'false');
-  // **A row's own view shows the row's own character** — who, its Mode's prop, its pose — whichever row:
-  // Opus in Bypass's helmet, failed, its report saying why; Haiku with Plan's glass, done.
-  for (const [id, n, character, prop, pose, title, words] of [
-    [A, 3, 'opus', 'bypass', 'failed', 'Move the beds into their own file', "Agent didn't finish"],
-    [A, 1, 'haiku', 'plan', 'done', 'Plan the watering schedule', 'Agent done'],
+  // **A row's own view shows the row's own mark**, whichever row: failed, its report saying why; done.
+  for (const [id, n, pose, title, words] of [
+    [A, 3, 'failed', 'Move the beds into their own file', "Agent didn't finish"],
+    [A, 1, 'done', 'Plan the watering schedule', 'Agent done'],
   ]) {
     await panel(main).locator(`[data-testid="chat-agent-row"][data-key="${id}:${n}"] .rhead`).click();
     const view = main.getByTestId('chat-task');
     await expect(view).toHaveAttribute('data-key', `${id}:${n}`);
     const face = view.getByTestId('chat-task-avatar');
-    await expect(face).toHaveAttribute('data-character', character);
-    await expect(face).toHaveAttribute('data-prop', prop);
     await expect(face).toHaveAttribute('data-pose', pose);
-    await expect(face.locator(prop === 'bypass' ? '.c-helmet' : '.c-prop')).toHaveCount(1);
     await expect(view.getByTestId('chat-task-title')).toHaveText(title);
     await expect(view.getByTestId('chat-task-report-title')).toHaveText(words);
     if (pose === 'failed') await expect(view.getByTestId('chat-task-report')).toContainText('Claude Code stopped before it finished.');
@@ -1531,45 +1420,15 @@ test('the crew: a character a row in each Mode and pose; rows folded, ▸ rememb
   await finishedHead.click();
   await expect(group(main, 'finished').getByTestId('chat-agent-row')).toHaveCount(4);
 
-  // Screenshots: the five rows (a taller window, so they all show), light and
-  // dark; the avatars close up at 2× (the page drawn at twice its pixels, light and dark).
+  // Screenshots: the six rows (a taller window, so they all show), light and dark.
   const size = main.viewportSize();
   await main.setViewportSize({ width: 1100, height: 980 });
   await expect(avatarOf(main, A, 1)).toBeInViewport();
-  await shot(main, '08-crew-panel-light');
-  const closeUp = async (name) => {
-    const boxes = [];
-    for (const [id, n] of ROWS) boxes.push(await avatarOf(main, id, n).boundingBox());
-    const x = Math.max(0, Math.min(...boxes.map((b) => b.x)) - 10);
-    const y = Math.max(0, Math.min(...boxes.map((b) => b.y)) - 10);
-    const clip = { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) + 300 - x, height: Math.max(...boxes.map((b) => b.y + b.height)) + 40 - y, scale: 2 };
-    const file = path.join(SCREENSHOTS, 'agents-panel', `${name}.png`);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const cdp = await main.context().newCDPSession(main);
-    try {
-      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip });
-      fs.writeFileSync(file, Buffer.from(data, 'base64'));
-    } finally {
-      await cdp.detach().catch(() => {});
-    }
-  };
-  // Held at their first frame for the close-ups (the walk would catch a foot mid-step).
-  await setConfig(yap, main, { motion: 'reduced' });
-  await closeUp('12-crew-avatars-2x-light');
+  await shot(main, '08-marks-panel-light');
   await theme(yap, main, 'dark');
-  await shot(main, '09-crew-panel-dark');
-  await closeUp('13-crew-avatars-2x-dark');
+  await shot(main, '09-marks-panel-dark');
   await theme(yap, main, 'light');
-  await setConfig(yap, main, { motion: 'system' });
   if (size) await main.setViewportSize(size);
-
-  // The crew sheet: every character, every prop, every pose — at 2×, light and dark.
-  await showCrewSheet(main);
-  await shot(main, '10-crew-sheet-light');
-  await theme(yap, main, 'dark');
-  await shot(main, '11-crew-sheet-dark');
-  await theme(yap, main, 'light');
-  await main.evaluate(() => document.getElementById('crew-sheet-host')?.remove());
 
   // Tidy: the seeded agents stop "working", and no plan of theirs waits.
   await yap.invoke('e2e_agents_seed', {

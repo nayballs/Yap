@@ -1990,7 +1990,7 @@ Claude Code 2.1.296): a Code chat on the sandbox whose Chat sent an agent
 to list its files; then `/agents` typed — the "/" list had Yap's first,
 with its line, the person's own commands that hold the word after it, the
 foot "open the Agent panel" — and Enter opened the Agent panel beside the
-chat on that agent's row (its crew character, cost, tokens, time), nothing
+chat on that agent's row (its mark, cost, tokens, time), nothing
 sent; with the summary in front, `/agents` brought the Agent tab forward.
 
 ## Dev servers
@@ -3023,9 +3023,8 @@ github.com/JohnnyVizz/claude-kit), ported into Yap's own Svelte and Rust:
 (pure; the maths it adapts carry the MIT notice there and in
 `agents/usage.rs`). The animated character a row follows savvy-progress's
 idea (a little pixel figure that walks while its agent works, a prop moving
-with it); the characters — **Yap's crew** — and every pixel of them are
-Yap's own: savvy's crabs (pixel versions of Anthropic's mascot) are never
-used. See [Yap's crew](#yaps-crew-the-rows-characters).
+with it); Yap's own crew of characters drew it until 28 Dec 2026, when a
+plain mark took its place. See [The rows' marks](#the-rows-marks).
 
 - **The header**: the agent's Mode (coloured), model and effort, its
   workspace's path, and three compact tiles (40 px, as savvy's) — **Cost**
@@ -3208,7 +3207,7 @@ used. See [Yap's crew](#yaps-crew-the-rows-characters).
   panel of its own (`AgentTaskTab.svelte`, `task:<row key>`,
   `chatDoc.svelte.js` `showTask`, named by the row's title, a speech-bubble
   icon), the panel as it was behind it; an ask-first card's row still opens
-  in place. **The rows look exactly as they did** — the crew, their walk,
+  in place. **The rows look exactly as they did** — their marks,
   the lead: the maintainer was explicit — and so do their characters in the
   view. In it, from the same row the panel draws (`panelRows` on the store's
   agent and its log, `agentLogs.svelte.js`):
@@ -3240,13 +3239,11 @@ used. See [Yap's crew](#yaps-crew-the-rows-characters).
     (`tool_use_result`'s `content` text), else the answer with the frame
     Claude Code puts round it for the model taken off ("[Subagent hand-back]
     … The report follows:", the `agentId:` line, `<usage>…</usage>`).
-  - e2e `agents-panel.spec.js` (a running turn's view: walking with Auto's
-    flag as its row, its clock ticking, Stop; a finished one's: its to-dos,
+  - e2e `agents-panel.spec.js` (a running turn's view: its ✻ as its row's, its clock ticking, Stop; a finished one's: its to-dos,
     its work open, "Agent done", its timeline; Enter; Stop stopping a live
-    agent, its report then; the seeded crew's rows each showing their own
-    character — Opus in Bypass's helmet failed, Haiku with Plan's glass done
-    — and no Stop on a row nothing runs; light and dark),
-    `agents-direct.spec.js` (a helper's view: its character as its row's,
+    agent, its report then; the seeded rows each showing their own
+    mark — failed, done — and no Stop on a row nothing runs; light and dark),
+    `agents-direct.spec.js` (a helper's view: its mark as its row's,
     "Helper", its clock, its steps and diff, "The notes are in order."; its
     tab beside the agent's); `runner.rs` (a helper's report kept, cut, none
     when empty), `link/code/view.rs` (never to a phone).
@@ -3279,74 +3276,35 @@ used. See [Yap's crew](#yaps-crew-the-rows-characters).
 - **Live** from the events Yap already sends (`yap-agent`, its `usage` and
   `todos`): nothing is polled; the clock ticks once a second.
 
-### Yap's crew: the rows' characters
+### The rows' marks
 
-2026-11-08. One original pixel character a model family, in Yap's tokens,
-drawn in code — never an image file, never a company's mascot or logo shape.
-The motion follows savvy-progress's agents panel (MIT, credited above): legs
-in two groups stepping out of phase on `steps(1)`, a bob, each prop in a
-group of its own with its own keyframes, stopped by reduced motion. The
-characters are Yap's own.
+28 Dec 2026, the maintainer: the old agent animations in the side panel taken
+out, the threads left as they are. Yap's crew, the walking pixel characters of
+2026-11-08 (one a model family, each holding its Mode's prop; the idea after
+savvy-progress's panel), is gone: `core/crew.js`, `views/chat/crew/`,
+`CrewAvatar.svelte` and the `--yap-crew-*` tokens deleted.
 
-- **Who** (`core/crew.js`, pure: `characterFor(provider, model)`, `propOf`,
-  `crewLabel`): the Claude models are **Yap's speech bubble** (its tail at the
-  lower left) in four builds — **Haiku** small and quick, a leaf on top, darting
-  as it walks; **Sonnet** the all-rounder, the base bubble; **Opus** bigger,
-  in round spectacles, a calm walk without a bob; **Fable** the storyteller,
-  in a knitted scarf whose end streams behind. They yap: their mouths open
-  and close while they work. Ready for wherever Yap shows a model's character
-  later (only the panel does today): **GPT** (and the o-series, GPT-OSS) a box
-  with a screen for a face, **Gemini** / Gemma a tall oval with two bobbles,
-  **Grok** square with a visor and a crest of spikes, **Llama** a woolly puff,
-  **Qwen** a drop, **Mistral** round with a curl of wind, **DeepSeek** round with
-  a periscope, **the on-device model** (provider "ondevice", whatever its family)
-  a chip with pins and a light, and a plain bubble for anything else. A
-  provider's own logo may only ever be a tiny badge on one, from the marks
-  Yap already ships (`core/modelIcons.js`).
-- **The Modes' props** (from the shoulder): **Plan** a magnifying glass,
-  swept, its glass glinting; **Auto** a racing flag, fluttering (two frames),
-  the character running (twice the pace, speed lines behind it); **Manual** a
-  wrench, turning from the shoulder; **Accept edits** a pencil, scribbling,
-  its lines coming and going; **Bypass permissions** a space helmet drawn
-  round the character, floating gently, puffs under its feet.
-- **Drawn** (`views/chat/crew/sprites.js`, pure): an 18 × 16 grid of letters
-  per character (body, highlight, shade, mouth, tail, eyes, accent…), merged
-  into `<rect>`s with classes, 2 CSS px a square (36 × 32; 4 px at size 2),
-  `shape-rendering: crispEdges`. The same markup string for the same
-  arguments, so a row redrawn every second never restarts the walk.
-- **Coloured and moved** (`crew/crew.css`, in the panel's chunk): each
-  character's colour and accent are tokens (`--yap-crew-*`, app.css, light and
-  dark), its highlight, shade, mouth and feet mixed from them. The poses:
-  needs you's eyes up a square, done's body down a square with its eyes shut,
-  stopped grey, queued faint, unused (a plan not used, 2026-11-08) its still
-  frame as it is; the badges are HTML (✓, ×, the "!" bubble).
-- **Only on screen**: the panel's `data-crew-paused` holds every animation
-  where it is while the window is hidden or minimised
-  (`stores/windowShown.svelte.js`: the window asked on its focus changes and
-  every 2 s while followed — WebView2 says "visible" for a hidden window) or
-  the panel is out of view (an IntersectionObserver). Reduced motion (Yap's
-  Motion setting or Windows') stops them: still frames.
-- **Tests**: `agents-panel.spec.js` — who a model is, the props and markup;
-  a seeded Code chat (`e2e_agents_seed`, test mode only) with a row in each
-  Mode and a Haiku, Sonnet, Opus and Fable in every pose; the walk running,
-  paused out of view, still under both reduced motions; screenshots light
-  and dark, the avatars at 2× (`12-crew-avatars-2x-*`), and the **crew sheet**
-  (`10-crew-sheet-*`: every character, prop and pose, a test-only overlay
-  drawn with the panel's own markup and CSS, never in the app).
-- **The lead** (14 Nov 2026; the maintainer: the chat's own Claude, the one
-  that "organises agents", should look "like the leader… clearly different
-  from the agent animations that open in the side window", only in Claude
-  Code inside Yap). Anthropic's own name for that role is the *lead agent*;
-  the agents it sends are the crew. In a Code chat's thread, the chat's own
-  Claude at work is its crew character (by its model) in a **captain's cap**
-  (navy, a gold badge: `--yap-crew-cap`, `--yap-crew-gold`) waving a
-  **conductor's baton** on the beat — standing, never walking, where the
-  agents in the Agent panel walk with their Mode's tool (`sprites.js`
-  `LEAD`, `prop: 'lead'`, not one of the Modes' `PROP_IDS`; `crew.css`
-  `.pr-lead`). On the step it's on, in the spinner's place, at 1.5 px a
-  square (`size: 0.75`, 27 × 24 px: as tall as the answer's row, laid out
-  as a line of words so a step's end moves nothing; 13 Dec 2026, half that
-  was "really small" beside the rest), the line's words at the answer's
+- **A row's mark** (`AgentMark.svelte`): one glyph for where it stands, as the
+  Threads panel and the Claude app draw it: **✻** working (in
+  `--yap-primary`, a slow pulse), an amber **!** needs you, **✓** done, **■**
+  stopped, a red **✕** didn't finish, **○** queued, **–** a plan not used. Its
+  label `core/agentPanel.js` `markLabel` ("Working, Auto mode"). The same mark
+  heads a row's own view (`AgentTaskTab`).
+- **Only on screen**: the panel's (and a row's view's) `data-paused` holds the
+  ✻ while the window is hidden or minimised (`stores/windowShown.svelte.js`)
+  or the panel is out of view (an IntersectionObserver). Reduced motion (Yap's
+  Motion setting or Windows') stops it.
+- **Tests**: `agents-panel.spec.js`, "the marks": a seeded Code chat
+  (`e2e_agents_seed`, test mode only) with a row in every state, each glyph
+  and label, the ✻ pulsing, paused out of view, still under both reduced
+  motions; `08-marks-panel-*` light and dark.
+- **The lead** (14 Nov 2026; the maintainer: the chat's own Claude should look
+  "like the leader… clearly different from the agent animations"; its captain's
+  cap taken out with the crew, 28 Dec 2026). In a Code chat's thread, the chat's
+  own Claude at work is **✻** (`AgentMark`, `testid chat-lead`, labelled "Claude
+  is working" or the harness's model's name), as the Threads panel's working
+  line. On the step it's on, in the spinner's place, laid out as a line of
+  words so a step's end moves nothing, the line's words at the answer's
   own size (12.5 px × the Text size, as the Claude app's working line),
   with how long it's worked this turn after the words ("3m 44s": `core/agents.js` `workClock`; its tokens
   aren't on the line — the maintainer: the context ring under the message box
@@ -3386,7 +3344,7 @@ characters are Yap's own.
   written" (its words' box within a pixel, its row where the working line
   was; 8 runs in a row).
   Tests: `agents-direct.spec.js` (the lead and its clock while it works,
-  gone after: `61-the-lead-at-work`), the crew sheet's row of leads.
+  gone after: `61-the-lead-at-work`).
 
 ### The timeline
 
@@ -5026,10 +4984,10 @@ app: `{with, name, program, args, commandLine, rel, line}`, nothing started).
     count the agents at work; its Go ahead from its details (a new turn);
     ⋯ Dismiss, Show dismissed, Restore (right-click), kept in agents.json;
     a seeded "running" agent nothing runs → ⋯ Move to finished (no Stop),
-    interrupted, the dot and the bar no longer counting it. Yap's crew: its
-    character a row, each Mode's prop and pose (a plan waiting looking up, a
-    plan not used plain and still), rows folded and remembered,
-    moving only on screen, still under reduced motion, the crew sheet.
+    interrupted, the dot and the bar no longer counting it. The marks (in
+    place of Yap's crew since 28 Dec 2026): a glyph a row for how it stands
+    (a plan waiting "!", a plan not used "–"), rows folded and remembered, the
+    ✻ moving only on screen, still under reduced motion.
     **Chat sizes each agent** (2026-11-08): the fake model's `start_agent`
     {model Opus, effort high, sizing} runs the stand-in with `--model
     claude-opus-5-5 --effort high`, the row "Auto · Opus 5.5 · High" and its

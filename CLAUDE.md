@@ -266,7 +266,7 @@ One line per module: what it is, and at most the one or two facts to know before
 - `core/markdown.js` — every rendered answer and note (markdown-it + DOMPurify); drawing-only rules go in `renderMarkdown`, never `markdownTokens`, which the editor writes back exactly ([notes.md](./docs/architecture/notes.md#the-markdown-renderer)).
 - `core/codeColours.js` — code colours (highlight.js, loaded when first needed), drawn as text tokens, never HTML.
 - `views/chat/` — Chat ([chat-and-assistant.md](./docs/architecture/chat-and-assistant.md)): `ChatView` + `chatState.svelte.js`, `ConversationList`, `ChatThread`, `Composer`, the cards, the panel (`DocPanel`, `PageTab`, `SheetTab`, `OutputsTab`), `VisualFrame` (`sendPrompt` only on a click).
-- `views/chat/` Code side ([yap-code.md](./docs/architecture/yap-code.md)): `AgentWork` + `StepRows` (a Code chat's work in the thread), `AgentPanel`, Yap's crew (`crew/`), `TurnChanges`, `QueuedMessage`, `SummaryTab`; `core/agents.js` a turn's parts.
+- `views/chat/` Code side ([yap-code.md](./docs/architecture/yap-code.md)): `AgentWork` + `StepRows` (a Code chat's work in the thread), `AgentPanel` + `AgentMark`, `TurnChanges`, `QueuedMessage`, `SummaryTab`; `core/agents.js` a turn's parts.
 - `views/help/WhatsNew.svelte` + `whatsNew/entries/` — What's new after an update. **Every PR people would notice adds an entry.**
 - `bar/` — the Yap bar's page ([yap-bar.md](./docs/architecture/yap-bar.md)).
 - `settings/` — Settings in the modal: a `*Page.svelte` per page, `configSync.svelte.js`, `hotkeyFallback.svelte.js` (the in-page keys) ([frontend-settings.md](./docs/architecture/frontend-settings.md#the-module-map-split-2026-10-24)).

@@ -81,7 +81,7 @@ export function modelFor(rows, name) {
 }
 
 /**
- * **Yap's own `/agents`** (18 Nov 2026): the chat's Agent panel — its helpers and agents, with the crew, cost, tokens
+ * **Yap's own `/agents`** (18 Nov 2026): the chat's Agent panel — its helpers and agents, with their cost, tokens
  * and time — opened or brought forward; nothing is sent to Claude Code (its own `/agents` runs only in its terminal,
  * so its list leaves it out). Listed among the built-in commands, in a Code chat's "/" list and Slash commands ›.
  */

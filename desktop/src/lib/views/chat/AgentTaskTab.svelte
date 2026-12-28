@@ -3,8 +3,7 @@
   // background task opens into a view of its own; until then Yap's rows only opened in place). A panel tab of its
   // own (`task:<row key>`, chatDoc.svelte.js `showTask`), opened by a click on a row of the Agent panel
   // (AgentPanel.svelte): an agent's turn, or a helper the chat's own Claude sent. The panel stays as it was.
-  // - **Its header**: the row's own character, as its row has it (Yap's crew, CrewAvatar: its model, its Mode's
-  //   prop and its pose — walking while it works), its title, Mode · model · effort and how it stands, its clock
+  // - **Its header**: the row's own mark, as its row has it (AgentMark: ✻ while it works), its title, Mode · model · effort and how it stands, its clock
   //   (ticking while it works) and **Stop** while it works: an agent's turn stops as the tab's Stop stops it; a
   //   helper's stops the turn that sent it, asked first (Claude Code can't stop one helper alone).
   // - **Its work in full**: its to-do list, then what it said and every stretch of its steps, open (AgentWork:
@@ -13,20 +12,19 @@
   //   what it changed, its commands and files, what it used, and its whole timeline a click away; a helper's,
   //   what it came back with (agents/runner.rs `report`).
   // Live from the stores (agents.svelte.js, agentLogs.svelte.js): nothing polled; the clock ticks once a second.
-  // The crew moves only on screen (the window shown, the view in sight), as in the panel.
+  // Its ✻ moves only on screen (the window shown, the view in sight), as in the panel.
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
   import { agents as agentsStore, agentById } from '../../stores/agents.svelte.js';
   import { agentLogs, watchAgentLog } from '../../stores/agentLogs.svelte.js';
   import { windowShown, followWindowShown } from '../../stores/windowShown.svelte.js';
-  import { panelRows, statsLine, fmtClock, helperSecs, helperReport, modeTone } from '../../core/agentPanel.js';
+  import { panelRows, statsLine, fmtClock, helperSecs, helperReport, modeTone, markLabel } from '../../core/agentPanel.js';
   import { isLive, reportTitle, turnsOf, shownStepPicture } from '../../core/agents.js';
-  import { characterFor, crewLabel } from '../../core/crew.js';
   import { renderMarkdown } from '../../core/markdown.js';
   import { colourCode } from '../../ui/colourCode.js';
   import { askConfirm } from '../../ui/contextMenu.svelte.js';
   import { toast } from '../../ui/toast.svelte.js';
-  import CrewAvatar from './CrewAvatar.svelte';
+  import AgentMark from './AgentMark.svelte';
   import AgentWork from './AgentWork.svelte';
   import StepRows from './StepRows.svelte';
 
@@ -55,7 +53,6 @@
     const tick = setInterval(() => (now = Date.now() / 1000), 1000);
     return () => clearInterval(tick);
   });
-  const crew = $derived(characterFor('claude-plan', row?.model));
   const clock = $derived(!row || !started ? '' : fmtClock(helper ? helperSecs(row.helper, turn?.events, now) : row.secs));
   /** Stop: while it works and something runs it (the row menu's own rule). */
   const canStop = $derived(working && !!agent?.active);
@@ -75,7 +72,7 @@
   const report = $derived(over && helper ? helperReport(row.helper, turn?.events) : '');
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-  // The crew moves only while it can be seen: the window on screen, the view in sight (as the panel).
+  // Its ✻ moves only while it can be seen: the window on screen, the view in sight (as the panel).
   let rootEl = $state(null);
   let inView = $state(true);
   const paused = $derived(!(windowShown.shown && inView));
@@ -134,12 +131,12 @@
   data-key={ref?.key ?? ''}
   data-kind={row?.kind ?? ''}
   data-status={row?.status ?? ''}
-  data-crew-paused={paused}
+  data-paused={paused}
 >
   <header class="taskhead">
     {#if row}
       <!-- Its row's own character, as the row has it. -->
-      <CrewAvatar character={crew} prop={row.modeTone} pose={row.pose} label={crewLabel(crew, row.pose, row.modeWord)} testid="chat-task-avatar" />
+      <AgentMark pose={row.pose} label={markLabel(row.pose, row.modeWord)} testid="chat-task-avatar" />
     {/if}
     <div class="tmain">
       <h2 class="ttitle" title={row?.title || ref?.title} data-testid="chat-task-title">{row?.title || ref?.title || 'Agent'}</h2>

@@ -807,7 +807,7 @@ pub fn e2e_gh_lab(on: bool) -> Result<Option<String>, String> {
 
 /// Test mode only: `agents` put straight into Yap Code's store (each as
 /// `agents.json` keeps it), and every window told — so a spec can show the
-/// Agent panel's rows in every Mode, model and state at once (its crew,
+/// Agent panel's rows in every Mode, model and state at once (their marks,
 /// `agents-panel.spec.js`) without running Claude Code for each. Nothing is
 /// started: an agent seeded "running" only looks it.
 #[cfg(debug_assertions)]
