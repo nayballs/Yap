@@ -292,7 +292,11 @@ test("a Code chat's Claude starts a side chat: a thread beside it, working from 
   const asked = (await yap.invoke('chat_get', { id: child })).messages.find((m) => m.kind === 'chatEvent');
   expect(linkedBlocks(asked)).toEqual([{ from: parent, title: expect.any(String), kind: 'message', status: '', text: 'Also count the beds.' }]);
   await expect.poll(() => answers(yap, parent), { timeout: 45_000 }).toEqual([STARTED, CARRIED_ON, 'Sent it the question.', CARRIED_ON2]);
-  await expect(thread(main).getByTestId('chat-linked').last()).toContainText(BEDS);
+  const beds = thread(main).getByTestId('chat-linked').last();
+  // (A thread's report: one line, its words under Report.)
+  await expect(beds.getByTestId('chat-linked-thread')).toContainText('Run the garden tests');
+  await beds.getByTestId('chat-linked-more').click();
+  await expect(beds).toContainText(BEDS);
   // (Each turn's end has no line of its own once the page has its report: a reply is the message and the answer.)
   await expect(thread(main).getByTestId('chat-agent-report')).toHaveCount(0);
   // Its work in its own words, never "Read 2 files".
