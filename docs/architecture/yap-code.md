@@ -991,6 +991,15 @@ Start) are its **threads**: phase 2 of the "Threads for Code chats" plan.
   `CommandPicker`), **Connectors ›** (its Claude Code's servers, on or off for that
   thread: `code_menu_server`) and **Work in a local folder ›** (its added folders, Add
   folder…). The thread's own `CodeMenu`.
+- **The Context tab** (28 Dec 2026, beside Threads as in the Claude app; `ContextTab.svelte`,
+  `agents/project_files.rs`): **All files** with search and the order (Edited ↓ or Name);
+  **Instructions**, the workspace's own `CLAUDE.md` (what its Claude Code reads in every
+  chat and thread there), edited in place and saved only while unchanged on disk
+  (`code_instructions_save`); the workspace as its **linked folder**, then its top-level
+  folders and files (hidden ones left out, newest edited first), then the documents the
+  chat wrote; the room left on the drive. A folder opens in Explorer (`code_context_open`),
+  a file where file links open. The Claude app's Pinned and its + are a cloud project's:
+  not here.
 - **The panel's tab row** shows while Threads does, even as its only tab (Threads,
   then any other tab, expand at its right), as the Claude app's panel opens. The
   empty state sits in the middle, its three icons badged (✓, the web, a camera).

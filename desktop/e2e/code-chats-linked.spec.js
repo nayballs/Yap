@@ -495,7 +495,7 @@ test("a Code chat's threads: in the Threads panel by where each stands, one open
   // folder ›. Add files attaches one to the reply (Ctrl+U too); Slash commands puts "/" in the box, its list open.
   await main.getByTestId('chat-thread-plus').click();
   // The top level only: the pointer resting on the last item can open its submenu (its Add folder… row).
-  await expect(main.locator('[data-context-menu]').first().locator(':scope > [role="menuitem"]')).toHaveText(['Add files or photos', 'Slash commands', 'Connectors', 'Work in a local folder']);
+  await expect(main.locator('[data-context-menu]').first().locator(':scope > [role="menuitem"]')).toHaveText([/^Add files or photos\s*Ctrl\+U$/, 'Slash commands', 'Connectors', 'Work in a local folder']);
   await main.getByRole('menuitem', { name: 'Slash commands' }).click();
   await expect(main.getByTestId('chat-thread-reply')).toHaveValue(/^\//);
   await main.getByTestId('chat-thread-reply').fill('');
@@ -551,6 +551,32 @@ test("a Code chat's threads: in the Threads panel by where each stands, one open
   expect(await yap.invoke('code_memory_list', { conversation: parent })).toEqual([]);
   await main.getByTestId('chat-memory-back').click();
   await threadRow(main, child).click();
+
+  // **The Context tab** beside Threads (the Claude app's): the workspace as its linked folder, its files, and its
+  // Instructions (its CLAUDE.md), edited here and saved there; search filters the files.
+  const ctxTab = main.getByTestId('chat-context');
+  await main.getByTestId('chat-panel-tab').filter({ hasText: 'Context' }).click();
+  await expect(ctxTab.getByTestId('chat-context-workspace')).toContainText('garden-planner');
+  await expect(ctxTab.getByTestId('chat-context-workspace')).toContainText('Linked folder');
+  await expect(ctxTab.getByTestId('chat-context-row').and(main.locator('[data-name="notes.md"]'))).toContainText('MD file');
+  await expect(ctxTab.getByTestId('chat-context-instructions')).toContainText('Tell Claude how to work in this project.');
+  await ctxTab.getByTestId('chat-context-instructions').click();
+  await ctxTab.getByTestId('chat-context-instructions-text').fill('# Garden planner\nRun npm test, never in parallel.\n');
+  await ctxTab.getByTestId('chat-context-instructions-save').click();
+  await expect(ctxTab.getByTestId('chat-context-instructions')).toContainText('Garden planner');
+  expect(fs.readFileSync(path.join(GARDEN, 'CLAUDE.md'), 'utf8')).toBe('# Garden planner\nRun npm test, never in parallel.\n');
+  await ctxTab.getByTestId('chat-context-search').click();
+  await ctxTab.getByTestId('chat-context-query').fill('no such file');
+  await expect(ctxTab.getByTestId('chat-context-none')).toHaveText('No files match.');
+  await ctxTab.getByTestId('chat-context-query').fill('notes');
+  await expect(ctxTab.getByTestId('chat-context-row').first()).toHaveAttribute('data-name', 'notes.md');
+  await ctxTab.getByTestId('chat-context-search').click();
+  await ctxTab.getByTestId('chat-context-workspace').click();
+  await expect.poll(() => yap.invoke('e2e_opened_urls')).toContainEqual('context-open:');
+  await shot(main, '09-the-context-tab');
+  fs.rmSync(path.join(GARDEN, 'CLAUDE.md'), { force: true });
+  await main.getByTestId('chat-panel-tab').filter({ hasText: 'Threads' }).click();
+  await expect(main.getByTestId('chat-thread-title')).toHaveText('Run the garden tests');
 
   // Open as a chat: the thread shows as its own chat, under its starter in the list while it does.
   await main.getByTestId('chat-thread-more').click();

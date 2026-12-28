@@ -256,7 +256,7 @@
       { label: 'Add folder…', icon: 'plus', onselect: () => threadMenu.addFolder() },
     ];
     return [
-      { label: 'Add files or photos', icon: 'clip', onselect: pickFiles },
+      { label: 'Add files or photos', icon: 'clip', hint: 'Ctrl+U', onselect: pickFiles },
       {
         label: 'Slash commands',
         icon: 'slash',
