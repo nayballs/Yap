@@ -5,10 +5,48 @@
 // window.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { steadyWords, typeToward } from '../core/callWords.js';
 
 export const voiceCall = $state({ phase: 'off', callId: 0, conversationId: null, code: false, muted: false, starting: false, enabled: true, said: '', hearing: '' });
 
 let saidTimer = null;
+
+// The live words: the newest partial as heard, what's steady of it (the target), and a frame loop
+// typing `voiceCall.hearing` toward it, so words flow in rather than jump once a partial lands.
+let heardRaw = '';
+let hearTarget = '';
+let hearFrame = 0;
+let hearAt = 0;
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function clearHearing() {
+  heardRaw = '';
+  hearTarget = '';
+  if (hearFrame) cancelAnimationFrame(hearFrame);
+  hearFrame = 0;
+  voiceCall.hearing = '';
+}
+
+function hearTick(now) {
+  hearFrame = 0;
+  voiceCall.hearing = typeToward(voiceCall.hearing, hearTarget, Math.min(100, now - (hearAt || now) || 16));
+  hearAt = now;
+  if (voiceCall.hearing !== hearTarget) hearFrame = requestAnimationFrame(hearTick);
+}
+
+function heard(text) {
+  if (!text) return clearHearing();
+  hearTarget = steadyWords(heardRaw, text) || hearTarget;
+  heardRaw = text;
+  if (reducedMotion() || typeof requestAnimationFrame !== 'function') {
+    voiceCall.hearing = hearTarget;
+    return;
+  }
+  if (!hearFrame) {
+    hearAt = 0;
+    hearFrame = requestAnimationFrame(hearTick);
+  }
+}
 
 let started = false;
 
@@ -19,7 +57,7 @@ function apply(ev) {
   voiceCall.conversationId = ev.conversationId ?? null;
   voiceCall.code = !!ev.code;
   voiceCall.muted = !!ev.muted;
-  if (voiceCall.phase === 'off') voiceCall.hearing = '';
+  if (voiceCall.phase === 'off') clearHearing();
 }
 
 export function initVoiceCall() {
@@ -33,7 +71,7 @@ export function initVoiceCall() {
   // Your words as you say them (chat/call.rs `PARTIAL`), over the box until they're asked; "" clears.
   listen('yap-call-partial', (e) => {
     if (e.payload?.callId && voiceCall.callId && e.payload.callId !== voiceCall.callId) return;
-    voiceCall.hearing = String(e.payload?.text || '');
+    heard(String(e.payload?.text || ''));
   }).catch(() => {});
   // Claude's line on a Code chat's call (chat/call/code.rs), shown over the box for a while.
   listen('yap-call-said', (e) => {

@@ -7776,9 +7776,14 @@ Code chat) starts one in the chat on screen; Settings → Voice Assistant →
   (`HELD`), and the next turn's go after them as one message (Haiku's
   half-answer dropped); a cough after that asks what was held. **Your words
   live** in the box, grey italics on one line with the newest in view
-  (`yap-call-partial`, about once a second while you talk, on the warm
-  engine; `Composer.svelte` `hearingLive`, only while nothing's typed),
-  cleared once asked. The speech model is warmed
+  (`yap-call-partial`, every 0.4 s of a turn while you talk, one at a time,
+  on the warm engine; `Composer.svelte` `hearingLive`, only while nothing's
+  typed), cleared once asked. They flow (`core/callWords.js`, 28 Dec 2026:
+  they jumped once a second): a partial's last word waits until the next
+  agrees, its full stop is hidden, what still matches stays, the new letters
+  type in over about the gap between partials, and the line slides left on a
+  transform (none for reduced motion). The message sent is always the final
+  transcription. The speech model is warmed
   on a second of silence as the call starts. Talking over Yap
   (`turn::Event::BargeIn`) stops the answer and the voice. Events:
   `yap-call` (`{phase, callId, conversationId, code, muted, ended?}`; phase
