@@ -428,9 +428,9 @@
         {#if loaded}
           <div class="empty" data-testid="chat-threads-empty">
             <span class="icons" aria-hidden="true">
-              <span class="ic a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" /></svg></span>
-              <span class="ic b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg></span>
-              <span class="ic c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10a6 6 0 0 1-6 6H6" /></svg></span>
+              <span class="ic a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" /></svg><span class="badge ok" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6.2 2 2 4-4.4" /></svg></span></span>
+              <span class="ic b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg><span class="badge web" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="6" cy="6" r="4.3" /><path d="M1.7 6h8.6M6 1.7c1.6 1.6 1.6 7 0 8.6M6 1.7c-1.6 1.6-1.6 7 0 8.6" /></svg></span></span>
+              <span class="ic c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10a6 6 0 0 1-6 6H6" /></svg><span class="badge cam" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2 4.2h1.8l.9-1.2h2.6l.9 1.2H10v5H2z" /><circle cx="6" cy="6.6" r="1.4" /></svg></span></span>
             </span>
             <p>{query || only != null ? 'No threads match.' : 'No threads yet. Ask for some work and it will show up here.'}</p>
           </div>
@@ -600,6 +600,8 @@
     outline-offset: 1px;
   }
   .list {
+    display: flex;
+    flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
@@ -748,7 +750,7 @@
     flex-direction: column;
     align-items: center;
     gap: 10px;
-    margin: 30% auto 0;
+    margin: auto;
     max-width: 200px;
     text-align: center;
   }
@@ -776,8 +778,31 @@
     width: 14px;
     height: 14px;
   }
-  .ic.a {
-    color: var(--yap-code);
+  .ic {
+    position: relative;
+  }
+  .badge {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    display: inline-flex;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--yap-paper);
+  }
+  .badge svg {
+    width: 12px;
+    height: 12px;
+  }
+  .badge.ok {
+    color: var(--yap-success);
+  }
+  .badge.web {
+    color: var(--yap-primary);
+  }
+  .badge.cam {
+    color: var(--yap-pr-merged);
   }
   .thead {
     display: flex;

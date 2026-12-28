@@ -669,7 +669,7 @@
   data-testid="chat-doc"
   onkeydown={panelKey}
 >
-  {#if tabs.length > 1 || doc.showing === 'page' || doc.showing === 'kept' || doc.showing === 'outputs'}
+  {#if tabs.length > 1 || doc.showing === 'page' || doc.showing === 'kept' || doc.showing === 'outputs' || doc.showing === 'threads'}
     <!-- This conversation's documents, pictures and pages, newest last; + a new page tab. -->
     <div class="tabrow">
     <div class="doctabs" role="tablist" aria-label="In the panel" tabindex="-1" data-testid="chat-panel-tabs" bind:this={tabsEl} onkeydown={tabsKey} onwheel={tabsWheel}>
