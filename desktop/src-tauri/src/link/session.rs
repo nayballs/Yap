@@ -1148,7 +1148,7 @@ async fn transcribe(app: &tauri::AppHandle, turn: &Turn, audio: Vec<f32>) -> Res
         guard.as_ref().map(|p| p.phone_ear())
     };
     match ear {
-        Some(ear) => ear.question(audio, code_chat_cleans(turn)).await,
+        Some(ear) => ear.question(audio, code_chat_cleans(turn), &[]).await,
         None => Err(NO_SPEECH.to_string()),
     }
 }

@@ -1138,8 +1138,9 @@ pub(crate) struct PhoneEar(Arc<Shared>);
 
 impl PhoneEar {
     /// See `Shared::phone_question` (`code_chat`: cleaned for a Code chat).
-    pub(crate) async fn question(&self, audio: Vec<f32>, code_chat: bool) -> Result<String, String> {
-        self.0.phone_question(audio, code_chat).await
+    /// `names`: words to favour before the dictionary's (a Call's "Claude").
+    pub(crate) async fn question(&self, audio: Vec<f32>, code_chat: bool, names: &[&str]) -> Result<String, String> {
+        self.0.phone_question(audio, code_chat, names).await
     }
 }
 

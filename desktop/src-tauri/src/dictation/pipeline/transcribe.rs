@@ -394,7 +394,7 @@ impl Shared {
     /// `cleanup_styles::cleans_question`): its words cleaned as the
     /// shortcut's are, with nothing on this PC's bar. Nothing kept, listed
     /// or pasted; the language heard isn't this PC's dictation's.
-    pub(super) async fn phone_question(self: &Arc<Self>, audio: Vec<f32>, code_chat: bool) -> Result<String, String> {
+    pub(super) async fn phone_question(self: &Arc<Self>, audio: Vec<f32>, code_chat: bool, names: &[&str]) -> Result<String, String> {
         if audio.is_empty() {
             return Ok(String::new());
         }
@@ -404,7 +404,7 @@ impl Shared {
             .map_err(|e| format!("No speech model was ready: {e}"))?;
         let (_, translate) = self.language_settings();
         let spoken = crate::dictation::languages::plan(&cfg, None);
-        let prompt = self.dictionary_prompt();
+        let prompt = with_names(names, self.dictionary_prompt());
         let samples = audio.len();
         let (mut lease, result) = tokio::task::spawn_blocking(move || {
             let r = match lease.engine() {
@@ -488,5 +488,31 @@ impl Shared {
         // The words as said, when cleanup changed them (Home's "AI edited").
         let said = (cleaned.trim() != raw).then(|| as_said_text(&raw, &c, None)).filter(|s| s.trim() != text);
         Ok(Reran { raw, text, said, model: model_id })
+    }
+}
+
+/// Whisper's prompt with `names` first (a Call favours "Claude", heard as
+/// "God" without it), then the dictionary's words. Pure.
+fn with_names(names: &[&str], prompt: Option<String>) -> Option<String> {
+    if names.is_empty() {
+        return prompt;
+    }
+    let head = names.join(", ");
+    Some(match prompt {
+        Some(p) if !p.is_empty() => format!("{head}, {p}"),
+        _ => head,
+    })
+}
+
+#[cfg(test)]
+mod names_tests {
+    use super::with_names;
+
+    #[test]
+    fn a_calls_names_come_before_the_dictionarys_words() {
+        assert_eq!(with_names(&["Claude"], Some("Sam, Lisbon".into())).as_deref(), Some("Claude, Sam, Lisbon"));
+        assert_eq!(with_names(&["Claude"], None).as_deref(), Some("Claude"));
+        assert_eq!(with_names(&[], Some("Sam".into())).as_deref(), Some("Sam"));
+        assert_eq!(with_names(&[], None), None);
     }
 }

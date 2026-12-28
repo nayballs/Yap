@@ -7763,8 +7763,10 @@ Code chat) starts one in the chat on screen; Settings → Voice Assistant →
   `pipeline.set_call`), and the pipeline's `Sink` hands every 16 kHz block to
   `call::audio` (dropped while muted or dictating). A `yap-call` thread runs
   the echo canceller, the ear and the turn detector; a finished turn is
-  transcribed like a phone question (`PhoneEar::question`: dictionary, plus
-  cleanup in a Code chat) and goes to `said`: a Code chat's talking layer
+  transcribed like a phone question (`PhoneEar::question`: the dictionary,
+  "Claude" and "Yap" favoured first; **never cleaned up**, 28 Dec 2026: a
+  cleanup pass was seconds a turn, and Haiku and the session read speech
+  fine) and goes to `said`: a Code chat's talking layer
   first, else `assistant::heard`, the Voice Assistant's own path, kept in
   this chat (`assistant::answer` continues the call's conversation;
   `call::adopt` records a new chat's id), always spoken. Talking over Yap
@@ -7809,7 +7811,13 @@ Code chat) starts one in the chat on screen; Settings → Voice Assistant →
   permission prompt for this chat (`claude_live::pending`) is said once,
   "Claude needs your OK on screen to …": **approvals stay on screen**, never
   by voice. No endpoint, a failure or 8 s → the request goes straight to the
-  session as before.
+  session as before. On the Claude plan, the Commands scope's warm spare is pinned to Haiku
+  and the call's prompt while the call is on (`claude_plan::spare::pin`),
+  so a turn waits on the model, never on Claude Code starting. Haiku
+  answers what was said and gives the session's status only when asked or
+  changed. The log times each turn (`Call: heard` transcribe_ms, `Call:
+  Claude answered` ms, `Call: first word` total_ms / heard_ms / answer_ms).
+  A line kept in the thread isn't shown over the box too.
 
 **The box** (`stores/voiceCall.svelte.js`, `Composer.svelte`): the
 placeholder says the phase ("Listening…", "Yap is speaking…" / "Claude is
