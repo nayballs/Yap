@@ -512,6 +512,24 @@ test("a Code chat's threads: in the Threads panel by where each stands, one open
   await main.getByTestId('chat-thread-reopen').click();
   await expect.poll(async () => (await yap.invoke('code_threads_list', { conversation: parent }))[0]?.state).toBe('idle');
 
+  // The workspace's memory, from the panel: the thread's file listed, read, edited by the person, taken out.
+  await main.getByTestId('chat-thread-back').click();
+  await main.getByTestId('chat-threads-memory').click();
+  const memFile = main.getByTestId('chat-memory-file').and(main.locator('[data-file="garden-tests.md"]'));
+  await expect(memFile).toContainText('How the garden tests run');
+  await memFile.click();
+  await expect(main.getByTestId('chat-memory-text')).not.toHaveValue('');
+  await main.getByTestId('chat-memory-text').fill('# Garden tests\nRun them with npm test, never in parallel.');
+  await main.getByTestId('chat-memory-save').click();
+  await expect(main.getByTestId('chat-memory')).toContainText("Saved garden-tests.md in this workspace's memory.");
+  expect(await yap.invoke('code_memory_read', { conversation: parent, file: 'garden-tests.md' })).toContain('never in parallel');
+  await main.getByTestId('chat-memory-delete').click();
+  await main.getByTestId('chat-memory-delete').click();
+  await expect(main.getByTestId('chat-memory-empty')).toBeVisible();
+  expect(await yap.invoke('code_memory_list', { conversation: parent })).toEqual([]);
+  await main.getByTestId('chat-memory-back').click();
+  await threadRow(main, child).click();
+
   // Open as a chat: the thread shows as its own chat, under its starter in the list while it does.
   await main.getByTestId('chat-thread-more').click();
   await main.getByTestId('chat-thread-open').click();

@@ -24,6 +24,7 @@
   import { chatThreads } from '../../stores/chatThreads.svelte.js';
   import { agents } from '../../stores/agents.svelte.js';
   import { isLive } from '../../core/agentNow.js';
+  import { ctxPercent } from '../../core/agentPanel.js';
 
   /** `doc`: the panel's state; `conversationId`: the workspace chat; `onopen(id)`: show a thread as a chat. */
   let { doc, narrow = false, conversationId = null, onopen = () => {} } = $props();
@@ -48,6 +49,8 @@
   /** Each thread's pull request once it has one (`gh`, agents/prs.rs), by id: `{ number, state }`. */
   let prs = $state({});
   let stopping = $state(false);
+  /** **The workspace's memory** (agents/workspace_memory.rs): open, its files, the one being edited and its words. */
+  let mem = $state({ open: false, files: [], file: null, text: '', saved: '', fresh: false, sure: false, failed: '' });
 
   const open = $derived(doc.thread != null ? (threads.find((t) => t.id === doc.thread) ?? null) : null);
   const groups = $derived(threadGroups(threads, query).filter((g) => only == null || g.state === only));
@@ -59,6 +62,17 @@
     return (live && agents.steps[live.id]) || '';
   };
   const liveStep = $derived(stepOf(doc.thread));
+  /** How full the open thread's session is: its latest turn that counted (the Claude app's ring under the box), or null. */
+  const ctxPct = $derived.by(() => {
+    if (doc.thread == null) return null;
+    for (const a of agents.list.filter((x) => x.conversation === doc.thread)) {
+      const t = [...(a.turnList || [])].reverse().find((x) => x.usage);
+      const p = t ? ctxPercent(t.usage) : null;
+      if (p != null) return p;
+    }
+    return null;
+  });
+  const RING = 2 * Math.PI * 6;
   /** What the open thread's Claude waits on the person for: a step to allow, a plan, a question (its decision card). */
   const asks = $derived(doc.thread == null ? [] : agents.approvals.filter((a) => a.conversation === doc.thread));
   // Five at most until Show more, the step in progress always among them (the ones before it make way).
@@ -182,6 +196,62 @@
     }
   }
 
+  async function memLoad() {
+    if (conversationId == null) return;
+    try {
+      mem.files = (await invoke('code_memory_list', { conversation: conversationId })) || [];
+    } catch (e) {
+      mem.files = [];
+      mem.failed = String(e?.message || e || '');
+    }
+  }
+  function memShow(on) {
+    mem = { open: on, files: mem.files, file: null, text: '', saved: '', fresh: false, sure: false, failed: '' };
+    if (on) memLoad();
+  }
+  async function memEdit(file) {
+    mem.failed = '';
+    mem.sure = false;
+    mem.saved = '';
+    mem.fresh = file == null;
+    mem.file = file ?? '';
+    mem.text = '';
+    if (file == null) return;
+    try {
+      mem.text = await invoke('code_memory_read', { conversation: conversationId, file });
+    } catch (e) {
+      mem.failed = String(e?.message || e || '');
+    }
+  }
+  async function memSave() {
+    mem.failed = '';
+    try {
+      mem.saved = await invoke('code_memory_save', { conversation: conversationId, file: mem.file, text: mem.text });
+      mem.fresh = false;
+      await memLoad();
+    } catch (e) {
+      mem.failed = String(e?.message || e || '');
+    }
+  }
+  async function memDelete() {
+    if (!mem.sure) {
+      mem.sure = true;
+      return;
+    }
+    try {
+      await invoke('code_memory_delete', { conversation: conversationId, file: mem.file });
+      mem.file = null;
+      await memLoad();
+    } catch (e) {
+      mem.failed = String(e?.message || e || '');
+    }
+  }
+  // Another chat's memory: back to the threads.
+  $effect(() => {
+    void conversationId;
+    untrack(() => memShow(false));
+  });
+
   /** ■ while the thread works and nothing is typed: its turn stopped. */
   async function stop() {
     const id = doc.thread;
@@ -272,7 +342,43 @@
 {/snippet}
 
 <section class="threads" aria-label="Threads" data-testid="chat-threads">
-  {#if doc.thread == null}
+  {#if mem.open}
+    <header class="thead">
+      <button type="button" class="tbtn" onclick={() => (mem.file != null ? (mem.file = null) : memShow(false))} aria-label={mem.file != null ? 'All memory files' : 'All threads'} title={mem.file != null ? 'All memory files' : 'All threads'} data-testid="chat-memory-back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+      </button>
+      <h2 class="ttitle">{mem.file != null && !mem.fresh ? mem.file : mem.fresh ? 'New memory file' : 'Workspace memory'}</h2>
+    </header>
+    <div class="tbody memory" data-testid="chat-memory">
+      {#if mem.file == null}
+        <p class="memhint">What this workspace's chats and threads keep between them, on this PC. They read it when they start new work here; you can change or take out anything.</p>
+        {#each mem.files as f (f.file)}
+          <button type="button" class="row memrow" onclick={() => memEdit(f.file)} data-testid="chat-memory-file" data-file={f.file}>
+            <span class="rmain">
+              <span class="rtop"><span class="rtitle">{f.file}</span></span>
+              {#if f.summary}<span class="rline">{f.summary}</span>{/if}
+            </span>
+          </button>
+        {:else}
+          <p class="memhint" data-testid="chat-memory-empty">Nothing kept yet.</p>
+        {/each}
+        <button type="button" class="more" onclick={() => memEdit(null)} data-testid="chat-memory-new">New file</button>
+      {:else}
+        {#if mem.fresh}
+          <input class="memname" placeholder="Its name, like release-steps" aria-label="The file's name" bind:value={mem.file} data-testid="chat-memory-name" />
+        {/if}
+        <textarea class="memtext" aria-label="The file's words" bind:value={mem.text} oninput={() => ((mem.saved = ''), (mem.sure = false))} data-testid="chat-memory-text"></textarea>
+        <div class="memacts">
+          {#if !mem.fresh}
+            <button type="button" class="memdel" onclick={memDelete} data-testid="chat-memory-delete">{mem.sure ? 'Click again to take it out' : 'Take out'}</button>
+          {/if}
+          <span class="memsaved" role="status">{mem.saved}</span>
+          <button type="button" class="memsave" disabled={!mem.text.trim() || !String(mem.file).trim()} onclick={memSave} data-testid="chat-memory-save">Save</button>
+        </div>
+      {/if}
+      {#if mem.failed}<p class="failed" role="alert">{mem.failed}</p>{/if}
+    </div>
+  {:else if doc.thread == null}
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input type="search" placeholder="Search threads" aria-label="Search threads" bind:value={query} data-testid="chat-threads-search" />
@@ -331,6 +437,9 @@
         {/if}
       {/each}
     </div>
+    <button type="button" class="memlink" onclick={() => memShow(true)} data-testid="chat-threads-memory">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2zM8 7h6" /></svg>Workspace memory
+    </button>
   {:else}
     <header class="thead">
       <button type="button" class="tbtn" onclick={() => (doc.thread = null)} aria-label="All threads" title="All threads" data-testid="chat-thread-back">
@@ -414,6 +523,11 @@
       </div>
       <div class="under">
         <span class="umodel" data-testid="chat-thread-chip"><b>{threadModel(open)}</b>{#if open?.effort}<span class="ueffort">{open.effort.charAt(0).toUpperCase() + open.effort.slice(1)}</span>{/if}</span>
+        {#if ctxPct != null}
+          <span class="uring" title={`${ctxPct}% of context used`} aria-label={`${ctxPct}% of context used`} data-testid="chat-thread-context" data-pct={ctxPct}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--yap-paper-rule)" stroke-width="2" /><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray={RING} stroke-dashoffset={RING * (1 - Math.min(100, ctxPct) / 100)} transform="rotate(-90 8 8)" /></svg>
+          </span>
+        {/if}
       </div>
     </div>
   {/if}
@@ -919,6 +1033,95 @@
     width: 100%;
     font-size: 11.5px;
     color: var(--yap-paper-muted);
+  }
+  .memlink {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 12px 10px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--yap-r);
+    background: none;
+    color: var(--yap-paper-muted);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    align-self: flex-start;
+  }
+  .memlink:hover {
+    color: var(--yap-paper-ink);
+    background: var(--yap-paper-s2, var(--yap-paper-rule));
+  }
+  .memlink svg {
+    width: 14px;
+    height: 14px;
+  }
+  .memhint {
+    margin: 4px 0 10px;
+    font-size: 12px;
+  }
+  .memname,
+  .memtext {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--yap-paper-rule);
+    border-radius: var(--yap-r);
+    background: var(--yap-paper-s1, transparent);
+    color: var(--yap-paper-ink);
+    font: inherit;
+    font-size: 13px;
+  }
+  .memname {
+    margin-bottom: 8px;
+  }
+  .memtext {
+    min-height: 220px;
+    resize: vertical;
+    font-family: var(--yap-font-mono, monospace);
+    font-size: 12.5px;
+  }
+  .memacts {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .memsaved {
+    flex: 1 1 auto;
+    font-size: 12px;
+  }
+  .memdel,
+  .memsave {
+    padding: 5px 12px;
+    border: 1px solid var(--yap-paper-rule);
+    border-radius: var(--yap-r);
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .memdel {
+    color: var(--yap-paper-danger);
+  }
+  .memsave {
+    background: var(--yap-paper-ink);
+    color: var(--yap-paper);
+    border-color: transparent;
+  }
+  .memsave:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .uring {
+    display: inline-flex;
+    align-self: center;
+    color: var(--yap-paper-muted);
+  }
+  .uring svg {
+    width: 14px;
+    height: 14px;
   }
   .ueffort {
     margin-left: 6px;

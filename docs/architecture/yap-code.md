@@ -973,6 +973,13 @@ Start) are its **threads**: phase 2 of the "Threads for Code chats" plan.
   in progress, after a warm ✻. Its ■ is a plain square; its PR chip GitHub's merged
   purple (`--yap-pr-merged`). An agent a coordinating Code chat's Chat sends
   (`start_agent`) is one of its threads (`agents-code-chats.spec.js`).
+- **Under a thread's box**, beside its model and effort, a small ring: how full its
+  session is (its latest turn's `usage`, `ctxPercent`), "N% of context used".
+- **Workspace memory** at the foot of the threads list: the workspace's memory files
+  (`workspace_memory.rs` `code_memory_list`, in the index's order), each opened to
+  read and edit (`code_memory_read`, `code_memory_save`: its index line kept, the
+  same 4 KB and 40-file limits as `save_memory`), New file, and Take out (asked
+  twice: `code_memory_delete`, its index line going with it).
 - **The title bar's Threads button** (`stores/chatThreads.svelte.js`, ControlPanel)
   shows on a Code chat that isn't itself a thread; its dot counts threads waiting on
   the person (ChatView counts them on every `yap-code-links` and `yap-agent`). A
