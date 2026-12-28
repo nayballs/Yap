@@ -79,3 +79,18 @@ export function threadMessages(messages) {
   });
   return out;
 }
+
+/**
+ * **A thread's artifacts strip** (the Claude app's chips above a thread's reply box), from its outputs
+ * (views/chat/outputs.js `outputItems` rows): its pages and documents, then the pictures it shared. One of a kind
+ * is named on its chip; several are one chip with their count ("3 documents", "3 images"). Pure.
+ */
+export function artifactsOf(outputs) {
+  const list = Array.isArray(outputs) ? outputs : [];
+  const docs = list.filter((it) => it?.kind === 'page' || it?.kind === 'doc');
+  const pics = list.filter((it) => it?.kind === 'shared' && it.picture);
+  const out = [];
+  if (docs.length) out.push({ kind: 'doc', items: docs, words: docs.length === 1 ? docs[0].name : `${docs.length} documents` });
+  if (pics.length) out.push({ kind: 'image', items: pics, words: pics.length === 1 ? '1 image' : `${pics.length} images` });
+  return out;
+}
