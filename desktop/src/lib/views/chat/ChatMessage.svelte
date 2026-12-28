@@ -260,6 +260,7 @@
   class:streaming={m.streaming}
   class:fresh={freshCard}
   class:withapp={appMarks.length > 0}
+  class:spoken={m.role === 'assistant' && !!m.voice}
   role="article"
   tabindex="0"
   aria-label={m.role === 'assistant' ? 'Answer' : 'Your question'}
@@ -271,6 +272,10 @@
   onkeydown={(e) => e.target === e.currentTarget && menuKey(e, onmenu)}
 >
   {#if m.role === 'assistant'}
+    {#if m.voice}
+      <!-- Said on a call (chat/call/code.rs): the Claude app's sound-wave mark before a spoken reply. -->
+      <span class="spokenmark" title="Said on a call" aria-label="Said on a call" data-testid="chat-spoken"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4" /><path d="M8 7v10" /><path d="M12 4v16" /><path d="M16 7v10" /><path d="M20 10v4" /></svg></span>
+    {/if}
     <!-- (Its passage pills are links: Enter on one clicks it.) -->
     <!-- eslint-disable-next-line svelte/no-at-html-tags — renderMarkdown sanitises its output -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -1342,5 +1347,23 @@
     line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  /* Said on a call: the sound-wave mark in the gutter left of the reply, as the Claude app draws it. */
+  .cbubble.assistant.spoken {
+    position: relative;
+  }
+  .spokenmark {
+    position: absolute;
+    left: -24px;
+    top: 3px;
+    width: 16px;
+    height: 16px;
+    color: var(--yap-muted);
+    opacity: 0.7;
+  }
+  .spokenmark svg {
+    width: 16px;
+    height: 16px;
+    display: block;
   }
 </style>

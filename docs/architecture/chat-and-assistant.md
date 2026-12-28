@@ -7801,7 +7801,10 @@ Code chat) starts one in the chat on screen; Settings → Voice Assistant →
   (`claude-haiku-5-5`, on the Anthropic key, else the Claude plan's
   Commands scope) does the talking. Each turn it gets the session's state,
   its last answer and any approval waiting, and answers JSON `{say, send}`:
-  `say` is spoken (and shown over the box), `send` passes the request to the
+  `say` is spoken (and shown over the box; when nothing goes to the
+  session, your words and that line are also kept in the chat, `voice` on
+  both, the answer drawn with the sound-wave mark, `yap-call-said`'s
+  `keptIn` reloading the open chat), `send` passes the request to the
   session (`assistant::heard`, the direct path into the Code chat). A
   permission prompt for this chat (`claude_live::pending`) is said once,
   "Claude needs your OK on screen to …": **approvals stay on screen**, never
@@ -7810,8 +7813,11 @@ Code chat) starts one in the chat on screen; Settings → Voice Assistant →
 
 **The box** (`stores/voiceCall.svelte.js`, `Composer.svelte`): the
 placeholder says the phase ("Listening…", "Yap is speaking…" / "Claude is
-speaking…", "Thinking…", "Muted. Click the mic to talk again"); a soft glow
-behind the box (`--yap-call-listen` blue, `--yap-call-speak` warm); the mic
+speaking…", "Thinking…", "Muted. Click the mic to talk again"); the box
+keeps its border, and a soft, wide, warm glow (`--yap-call-glow`, a radial
+gradient on the composer's `::before`) rises behind the bottom of the chat:
+faint while listening, full while Yap speaks, thinks or the session works,
+none muted; the mic
 mutes and unmutes; **End call** (a grey pill with three animated dots) where
 the call button was; a Code chat's spoken line over the box with the
 five-bar glyph, or "Working  you can ask for more" while its session works.

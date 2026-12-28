@@ -209,8 +209,13 @@ pub async fn heard(app: &AppHandle, call: u64, conversation: Option<u64>, questi
             t.lines.pop_front();
         }
     }
+    // Kept in the thread, as the Claude app keeps a call's words: what you
+    // said as your message, Claude's line as an answer marked spoken. (A
+    // request passed on goes in as a spoken question does, below; its short
+    // "on it" stays over the box.)
+    let kept = !reply.send && !reply.say.is_empty() && keep(conversation, question, &reply.say);
     if !reply.say.is_empty() {
-        say(app, call, &reply.say);
+        say(app, call, &reply.say, kept.then_some(conversation).flatten());
     }
     if reply.send {
         // Your own words, to the session, as a spoken question goes.
@@ -220,11 +225,22 @@ pub async fn heard(app: &AppHandle, call: u64, conversation: Option<u64>, questi
 }
 
 /// Claude's line: said, and shown over the box.
-fn say(app: &AppHandle, call: u64, line: &str) {
-    let _ = app.emit(SAID, serde_json::json!({ "callId": call, "text": line }));
+fn say(app: &AppHandle, call: u64, line: &str, kept_in: Option<u64>) {
+    let _ = app.emit(SAID, serde_json::json!({ "callId": call, "text": line, "keptIn": kept_in }));
     if let Err(e) = crate::voice::tts::speak(line, None) {
         tracing::warn!(error = %e, "Call: couldn't say Claude's line");
     }
+}
+
+/// Your words and Claude's spoken line, into the chat (`voice` on both).
+fn keep(conversation: Option<u64>, question: &str, line: &str) -> bool {
+    let Some(id) = conversation else { return false };
+    let saved = crate::chat::chats::append(id, "user", question, &[], None, true)
+        .and_then(|_| crate::chat::chats::append(id, "assistant", line, &[], None, true));
+    if let Err(e) = &saved {
+        tracing::warn!(error = %e, "Call: the call's words weren't kept in the chat");
+    }
+    saved.is_ok()
 }
 
 /// **The watcher**: a step in this chat waiting for your OK is said once.
@@ -254,7 +270,7 @@ async fn watch(app: AppHandle, call: u64) {
         };
         if fresh {
             tracing::info!(prompt = p.id, "Call: a step waits for the person's OK");
-            say(&app, call, &waiting_line(&p.summary));
+            say(&app, call, &waiting_line(&p.summary), None);
         }
     }
 }

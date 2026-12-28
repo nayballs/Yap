@@ -192,10 +192,9 @@ body {
   --yap-status-needs: var(--yap-warning);
   --yap-status-needs-ring: rgba(176, 124, 16, 0.22);
   --yap-status-new: #2f6fd8;
-  /* A Call's glow behind the message box (chat/call.rs): blue while it
-     listens, warm while Yap speaks; its End call pill's dots */
-  --yap-call-listen: rgba(47, 111, 216, 0.22);
-  --yap-call-speak: rgba(222, 96, 44, 0.24);
+  /* A Call (chat/call.rs): the warm glow behind the bottom of the chat (faint while it listens, full while Yap
+     speaks or works); its End call pill's dots */
+  --yap-call-glow: rgba(232, 110, 60, 0.3);
   --yap-call-dot: #2f6fd8;
   --yap-call-dot-speak: #de602c;
 
@@ -658,8 +657,7 @@ body {
   /* Chat's status dots: the warning's ring and a blue for the dark surfaces */
   --yap-status-needs-ring: rgba(220, 160, 60, 0.26);
   --yap-status-new: #6ea6ff;
-  --yap-call-listen: rgba(110, 166, 255, 0.2);
-  --yap-call-speak: rgba(240, 120, 70, 0.22);
+  --yap-call-glow: rgba(240, 120, 70, 0.26);
   --yap-call-dot: #6ea6ff;
   --yap-call-dot-speak: #f0784a;
   /* the crew, a step brighter on the dark paper; its metal lighter, so a

@@ -804,6 +804,7 @@
   class:code-room={!!code?.enabled}
   class:plain
   class:oncall={inCall}
+  class:callwork={inCall && !!working}
   data-callphase={inCall ? voiceCall.phase : undefined}
   style:--thread-gutter="{chat.threadGutter}px"
   use:keepClear
@@ -1848,21 +1849,38 @@
     color: var(--yap-fg);
     background: var(--yap-s3);
   }
-  /* A Call (chat/call.rs): a soft glow behind the box, blue listening, warm speaking; End call where the call button
-     was; the mic muted shows a slash. */
-  .composer.oncall > .inputbar {
-    box-shadow:
-      0 0 0 1px var(--yap-call-listen),
-      0 0 28px 6px var(--yap-call-listen);
-    transition: box-shadow 0.4s ease;
+  /* A Call (chat/call.rs): as the Claude app's, the box keeps its own border and a soft, wide, warm glow rises behind
+     the bottom of the chat (about 150 px up, behind the line over the box and the box): faint while listening,
+     strongest while Yap speaks or works; none while muted. End call where the call button was; the mic muted shows
+     a slash. */
+  .composer.oncall {
+    isolation: isolate;
   }
-  .composer.oncall[data-callphase='speaking'] > .inputbar {
-    box-shadow:
-      0 0 0 1px var(--yap-call-speak),
-      0 0 32px 8px var(--yap-call-speak);
+  .composer.oncall::before {
+    content: '';
+    position: absolute;
+    left: -20%;
+    right: -20%;
+    bottom: -24px;
+    height: 220px;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(ellipse 50% 70% at 50% 100%, var(--yap-call-glow) 0%, transparent 72%);
+    opacity: 0.35;
+    transition: opacity 0.5s ease;
   }
-  .composer.oncall[data-callphase='muted'] > .inputbar {
-    box-shadow: var(--yap-shadow-sm);
+  .composer.oncall[data-callphase='speaking']::before,
+  .composer.oncall[data-callphase='thinking']::before,
+  .composer.oncall.callwork::before {
+    opacity: 1;
+  }
+  .composer.oncall[data-callphase='muted']::before {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .composer.oncall::before {
+      transition: none;
+    }
   }
   .micbtn.callmuted {
     color: var(--yap-fg);
