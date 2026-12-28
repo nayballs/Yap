@@ -1,0 +1,22 @@
+{
+  "name": "lookups-wow-wow-zg",
+  "description": "Lookups, WoW and general (web on), never trained on: Which zone is Zul'Gurub in, in WoW?",
+  "tags": [
+    "lookups",
+    "lookups-wow"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Which zone is Zul'Gurub in, in WoW?",
+      "expect": {
+        "answer_contains_any": [
+          "Stranglethorn"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

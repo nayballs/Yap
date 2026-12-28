@@ -1,0 +1,22 @@
+{
+  "name": "lookups-wow-wow-tww-capital",
+  "description": "Lookups, WoW and general (web on), never trained on: What's the capital city in The War Within expansion of WoW?",
+  "tags": [
+    "lookups",
+    "lookups-wow"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What's the capital city in The War Within expansion of WoW?",
+      "expect": {
+        "answer_contains_any": [
+          "Dornogal"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

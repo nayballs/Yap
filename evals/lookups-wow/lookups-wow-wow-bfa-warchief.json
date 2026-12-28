@@ -1,0 +1,22 @@
+{
+  "name": "lookups-wow-wow-bfa-warchief",
+  "description": "Lookups, WoW and general (web on), never trained on: Who was the Horde warchief at the start of Battle for Azeroth?",
+  "tags": [
+    "lookups",
+    "lookups-wow"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who was the Horde warchief at the start of Battle for Azeroth?",
+      "expect": {
+        "answer_contains_any": [
+          "Sylvanas"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

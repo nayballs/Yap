@@ -1,0 +1,22 @@
+{
+  "name": "lookups-wow-wow-rfc",
+  "description": "Lookups, WoW and general (web on), never trained on: Where's the entrance to Ragefire Chasm in World of Warcraft?",
+  "tags": [
+    "lookups",
+    "lookups-wow"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Where's the entrance to Ragefire Chasm in World of Warcraft?",
+      "expect": {
+        "answer_contains_any": [
+          "Orgrimmar"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

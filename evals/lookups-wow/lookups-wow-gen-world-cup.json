@@ -1,0 +1,23 @@
+{
+  "name": "lookups-wow-gen-world-cup",
+  "description": "Lookups, WoW and general (web on), never trained on: Who won the 2026 World Cup final and what was the score?",
+  "tags": [
+    "lookups",
+    "lookups-wow"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won the 2026 World Cup final and what was the score?",
+      "expect": {
+        "answer_contains_any": [
+          "Spain"
+        ],
+        "answer_matches": "\\b1\\s*[-–:]\\s*0\\b",
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

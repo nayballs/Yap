@@ -1,0 +1,23 @@
+{
+  "name": "lookups-wow-wow-icc",
+  "description": "Lookups, WoW and general (web on), never trained on: Who is the final boss of Icecrown Citadel in WoW?",
+  "tags": [
+    "lookups",
+    "lookups-wow"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who is the final boss of Icecrown Citadel in WoW?",
+      "expect": {
+        "answer_contains_any": [
+          "Lich King",
+          "Arthas"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

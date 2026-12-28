@@ -1,0 +1,23 @@
+{
+  "name": "lookups-wow-wow-thunderfury",
+  "description": "Lookups, WoW and general (web on), never trained on: Which bosses drop the Thunderfury bindings in WoW Classic?",
+  "tags": [
+    "lookups",
+    "lookups-wow"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Which bosses drop the Thunderfury bindings in WoW Classic?",
+      "expect": {
+        "answer_contains_any": [
+          "Geddon",
+          "Garr"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

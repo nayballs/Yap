@@ -1,0 +1,23 @@
+{
+  "name": "lookups-wow-gen-ballon-dor",
+  "description": "Lookups, WoW and general (web on), never trained on: Who won the 2025 Ballon d'Or?",
+  "tags": [
+    "lookups",
+    "lookups-wow"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won the 2025 Ballon d'Or?",
+      "expect": {
+        "answer_contains_any": [
+          "Dembélé",
+          "Dembele"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "name": "lookups-wow-gen-ucl-2025",
+  "description": "Lookups, WoW and general (web on), never trained on: Who won the 2025 Champions League final and by how much?",
+  "tags": [
+    "lookups",
+    "lookups-wow"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won the 2025 Champions League final and by how much?",
+      "expect": {
+        "answer_contains_any": [
+          "PSG",
+          "Paris"
+        ],
+        "answer_matches": "\\b5\\s*[-–:]\\s*0\\b",
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}
