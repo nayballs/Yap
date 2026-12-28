@@ -31,6 +31,9 @@ export function initVoiceCall() {
   listen('yap-call', (e) => apply(e.payload)).catch(() => {});
   // Claude's line on a Code chat's call (chat/call/code.rs), shown over the box for a while.
   listen('yap-call-said', (e) => {
+    // A line kept in the thread is shown there only, as the Claude app's (never twice); only a line that isn't
+    // (Claude's "on it" as it passes a request on, "needs your OK on screen") shows over the box.
+    if (e.payload?.keptIn != null) return;
     voiceCall.said = String(e.payload?.text || '');
     clearTimeout(saidTimer);
     saidTimer = setTimeout(() => (voiceCall.said = ''), Math.min(14000, 4000 + voiceCall.said.length * 60));

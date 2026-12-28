@@ -68,6 +68,13 @@ pub struct Reply {
 /// The call started: the watcher for steps waiting for your OK.
 pub fn begin(app: &AppHandle, call: u64, conversation: Option<u64>) {
     *lock() = Some(Talk { call, conversation, lines: VecDeque::new(), said_prompts: Vec::new() });
+    // On the Claude plan, Haiku's Claude Code started now and waiting, so the
+    // first turn doesn't wait for it to start.
+    let cfg = crate::config::load();
+    if endpoint(&cfg).is_some_and(|(_, _, p)| p == crate::ai::claude_plan::PROVIDER) {
+        let workspace = crate::agents::code_chat::folder_of(conversation.or_else(super::conversation)).map(|f| f.name).unwrap_or_else(|| "this folder".into());
+        crate::ai::claude_plan::spare::pin(crate::ai::claude_plan::Scope::Commands, Some((MODEL, &system_prompt(&workspace))));
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move { watch(app, call).await });
 }
@@ -76,6 +83,7 @@ pub fn end(call: u64) {
     let mut g = lock();
     if g.as_ref().is_some_and(|t| t.call == call) {
         *g = None;
+        crate::ai::claude_plan::spare::pin(crate::ai::claude_plan::Scope::Commands, None);
     }
 }
 
@@ -116,6 +124,9 @@ pub fn system_prompt(workspace: &str) -> String {
          a recap, or small talk. Then say is the answer.\n\
          - say is one or two short spoken sentences, under 35 words, plain speech: no markdown, lists, \
          code or file paths read out character by character.\n\
+         - Answer what they just said. A greeting or \"can you hear me?\" gets a short, friendly reply and \
+         nothing more. Give the session's status only when they ask for it, or when it changed since you last \
+         told them (the call so far is above): never repeat a status or an offer you already made.\n\
          - Never claim the session did something the status doesn't show. Steps that need their OK are \
          approved on screen, never by voice: if they say yes to one, tell them to click it."
     )

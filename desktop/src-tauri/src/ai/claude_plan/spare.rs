@@ -107,6 +107,9 @@ struct Slot {
     starting: bool,
     /// The last one wouldn't start: none before this.
     paused_until: Option<Instant>,
+    /// A Call's prompt, held while it's on ([`pin`]): the spare is made for
+    /// it whatever the recent calls had.
+    pinned: Option<Arc<String>>,
 }
 
 /// Every scope's spare and recent prompts. The app's is [`SPARES`]; tests
@@ -158,7 +161,11 @@ impl Spares {
     /// **The system prompt the next call of `scope` most likely has**: the
     /// one its recent calls had most often (the latest of equals). Pure.
     pub fn likely(&self, scope: Scope) -> Option<Arc<String>> {
-        let history = &self.slots.get(&scope)?.history;
+        let slot = self.slots.get(&scope)?;
+        if let Some(p) = &slot.pinned {
+            return Some(p.clone());
+        }
+        let history = &slot.history;
         let mut best: Option<(usize, usize, &Arc<String>)> = None;
         for (i, (h, text)) in history.iter().enumerate() {
             let count = history.iter().filter(|(o, _)| o == h).count();
@@ -298,9 +305,43 @@ pub fn wanted(cfg: &crate::config::YapConfig, scope: Scope) -> Option<(String, O
     if !spares_for(scope) || !cfg.pp_api_keys.get(super::PROVIDER).is_some_and(|k| k == super::PLAN_KEY) {
         return None;
     }
-    let model = super::scope_model(cfg, scope)?;
+    let model = match pinned_model(scope) {
+        Some(m) => m,
+        None => super::scope_model(cfg, scope)?,
+    };
     let effort = super::oneshot::effort_for_scope(scope, &model);
     Some((model, effort))
+}
+
+/// A Call's model for `scope`'s spare, while one is on ([`pin`]).
+static PINNED_MODEL: Mutex<Option<(Scope, String)>> = Mutex::new(None);
+
+fn pinned_model(scope: Scope) -> Option<String> {
+    PINNED_MODEL.lock().unwrap_or_else(|p| p.into_inner()).as_ref().filter(|(s, _)| *s == scope).map(|(_, m)| m.clone())
+}
+
+/// **A Call's talking model, kept warm** (chat/call/code.rs): while a Code
+/// chat's call is on, `scope`'s spare is Claude Code already started with
+/// `model` and the call's `system` prompt, so each turn's answer waits only
+/// on the model, never on Claude Code starting (seconds a turn otherwise).
+/// One spare per call turn, as ever. `None` when the call ends: the scope's
+/// own model and recent prompts again.
+pub fn pin(scope: Scope, call: Option<(&str, &str)>) {
+    if !spares_for(scope) {
+        return;
+    }
+    *PINNED_MODEL.lock().unwrap_or_else(|p| p.into_inner()) = call.map(|(m, _)| (scope, m.to_string()));
+    with(|s| {
+        let slot = s.slot(scope);
+        slot.pinned = call.map(|(_, sys)| Arc::new(sys.to_string()));
+        slot.used = Some(Instant::now());
+        if call.is_none() {
+            slot.spare = None;
+        }
+    });
+    if call.is_some() {
+        refill(scope);
+    }
 }
 
 /// Start `scope`'s next spare in the background, when it should have one.

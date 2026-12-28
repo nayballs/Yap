@@ -96,6 +96,14 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 /// A finished turn is being transcribed or answered (set at its end,
 /// cleared once Yap speaks or the answer is over).
 static THINKING: AtomicBool = AtomicBool::new(false);
+/// When the last turn ended and when its words were heard (ms since the
+/// epoch; 0: none waiting): the log's timings to Yap's first word.
+static TURN_ENDED: AtomicU64 = AtomicU64::new(0);
+static TURN_HEARD: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
 
 fn lock() -> std::sync::MutexGuard<'static, Option<Live>> {
     CALL.lock().unwrap_or_else(|p| p.into_inner())
@@ -307,6 +315,8 @@ fn listen(app: AppHandle, id: u64, rx: Receiver<Vec<f32>>, muted: Arc<AtomicBool
                     }
                     Some(turn::Event::End(audio)) => {
                         THINKING.store(true, Ordering::SeqCst);
+                        TURN_ENDED.store(now_ms(), Ordering::SeqCst);
+                        TURN_HEARD.store(0, Ordering::SeqCst);
                         ear.reset();
                         let app2 = app.clone();
                         tauri::async_runtime::spawn(async move { ask(app2, id, audio).await });
@@ -319,6 +329,15 @@ fn listen(app: AppHandle, id: u64, rx: Receiver<Vec<f32>>, muted: Arc<AtomicBool
         let speaking = crate::voice::tts::speaking();
         if speaking {
             THINKING.store(false, Ordering::SeqCst);
+            // Timings, once a turn: the end of your words to Yap's first.
+            let ended = TURN_ENDED.swap(0, Ordering::SeqCst);
+            if ended > 0 {
+                let now = now_ms();
+                let heard = TURN_HEARD.swap(0, Ordering::SeqCst);
+                let heard_ms = heard.saturating_sub(ended);
+                let answer_ms = if heard >= ended { now.saturating_sub(heard) } else { 0 };
+                tracing::info!(id, total_ms = now.saturating_sub(ended), heard_ms, answer_ms, "Call: first word");
+            }
         }
         set_phase(&app, id, phase_of(is_muted, speaking, detector.in_turn(), THINKING.load(Ordering::SeqCst)));
     }
@@ -354,16 +373,19 @@ async fn ask(app: AppHandle, id: u64, audio: Vec<f32>) {
         let guard = state.pipeline.lock().unwrap_or_else(|p| p.into_inner());
         guard.as_ref().map(|p| p.phone_ear())
     };
-    let cfg = crate::config::load();
-    let cleans = code && crate::ai::cleanup_styles::cleans_question(&cfg, true);
+    // Never cleaned up: a call answers the words as heard (Haiku and the
+    // session read speech fine), and a cleanup pass is seconds a turn.
+    let began = std::time::Instant::now();
+    let secs = audio.len() as f32 / 16_000.0;
     let heard = match ear {
-        Some(ear) => ear.question(audio, cleans).await,
+        Some(ear) => ear.question(audio, false, if code { &["Claude", "Yap"] } else { &["Yap"] }).await,
         None => Err("No speech model is ready yet".into()),
     };
     let still = lock().as_ref().is_some_and(|l| l.id == id);
     match heard {
         Ok(q) if still && !q.trim().is_empty() => {
-            tracing::info!(id, len = q.len(), "Call: heard");
+            tracing::info!(id, len = q.len(), speech_secs = secs, transcribe_ms = began.elapsed().as_millis() as u64, "Call: heard");
+            TURN_HEARD.store(now_ms(), Ordering::SeqCst);
             said(&app, id, conversation, code, q).await;
         }
         Ok(_) => THINKING.store(false, Ordering::SeqCst),
