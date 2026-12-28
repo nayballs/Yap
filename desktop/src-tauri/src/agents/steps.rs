@@ -152,12 +152,13 @@ pub fn of_tool(name: &str, input: &Value, folder: &Path) -> Seen {
         "mcp__yap__mark_chapter" => Seen { step: "Marking a chapter".into(), ..Default::default() },
         // The other Code chats (agents/linked.rs, 7 Dec 2026), each in its own words.
         "mcp__yap__list_chats" => Seen { step: "Looking at your Code chats".into(), ..Default::default() },
-        "mcp__yap__read_chat" => Seen { step: input["chat"].as_u64().map(|c| c.to_string()).or_else(|| text(&["chat"])).map_or_else(|| "Reading another chat".to_string(), |c| format!("Reading chat {c}")), ..Default::default() },
+        // A chat by its title where Yap has it ("Messaging · Add thirstiest bed feature"), else its number.
+        "mcp__yap__read_chat" => Seen { step: chat_named(input, &text, "Reading"), ..Default::default() },
         "mcp__yap__start_chat" => {
             let proposing = input.get("propose").and_then(Value::as_bool).unwrap_or(true);
             Seen { step: dotted(if proposing { "Suggesting a side chat" } else { "Starting a side chat" }, text(&["title"])), ..Default::default() }
         }
-        "mcp__yap__message_chat" => Seen { step: input["chat"].as_u64().map(|c| c.to_string()).or_else(|| text(&["chat"])).map_or_else(|| "Messaging another chat".to_string(), |c| format!("Messaging chat {c}")), ..Default::default() },
+        "mcp__yap__message_chat" => Seen { step: chat_named(input, &text, "Messaging"), ..Default::default() },
         // Yap's browser beside the chat (a Code chat's own session, 14 Nov 2026): its own words.
         other if other.strip_prefix("mcp__yap__").and_then(|t| browser_line(t, input)).is_some() => {
             Seen { step: other.strip_prefix("mcp__yap__").and_then(|t| browser_line(t, input)).unwrap_or_default(), ..Default::default() }
@@ -166,6 +167,17 @@ pub fn of_tool(name: &str, input: &Value, folder: &Path) -> Seen {
             Some((server, tool)) => Seen { step: format!("Using {server} · {}", tool.replace('_', " ")), ..Default::default() },
             None => Seen { step: format!("Using {}", one_line(other, 40)), ..Default::default() },
         },
+    }
+}
+
+/// **Another Code chat in a step's words**: `doing` and its title ("Messaging · Add thirstiest bed
+/// feature") where Yap has it, else its number ("Messaging chat 35"), else "another chat".
+fn chat_named(input: &Value, text: &dyn Fn(&[&str]) -> Option<String>, doing: &str) -> String {
+    let id = input["chat"].as_u64().or_else(|| text(&["chat"]).and_then(|t| t.trim().parse().ok()));
+    match (id.and_then(crate::chat::chats::title_of), id) {
+        (Some(title), _) => format!("{doing} · {}", one_line(&title, WHAT_MAX)),
+        (None, Some(c)) => format!("{doing} chat {c}"),
+        (None, None) => text(&["chat"]).map_or_else(|| format!("{doing} another chat"), |c| format!("{doing} chat {c}")),
     }
 }
 

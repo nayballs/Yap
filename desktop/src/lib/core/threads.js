@@ -70,7 +70,7 @@ export function threadMessages(messages) {
     const blocks = linkedBlocks(m);
     if (blocks) {
       for (const b of blocks) {
-        if (b.text) out.push({ i, who: b.github ? 'github' : 'chat', text: b.text, from: b.title || '', kind: b.kind });
+        if (b.text) out.push({ i, who: b.github ? 'github' : 'chat', text: b.text, from: b.title || '', fromId: b.from ?? null, kind: b.kind });
       }
       return;
     }

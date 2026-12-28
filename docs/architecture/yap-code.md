@@ -975,6 +975,11 @@ Start) are its **threads**: phase 2 of the "Threads for Code chats" plan.
   (`start_agent`) is one of its threads (`agents-code-chats.spec.js`).
 - **Under a thread's box**, beside its model and effort, a small ring: how full its
   session is (its latest turn's `usage`, `ctxPercent`), "N% of context used".
+- **In the workspace chat**, a thread's result line has its answer's first line under
+  it (`LinkedMessage` `gist`, until Report opens it), and the coordinator is told not
+  to repeat it. A step that names another chat uses its title where Yap has it
+  (`steps.rs` `chat_named`: "Messaged · Add thirstiest bed feature"). In the open
+  thread, the starter's brief and messages say "From the workspace chat".
 - **The panel's tab row** shows while Threads does, even as its only tab (Threads,
   then any other tab, expand at its right), as the Claude app's panel opens. The
   empty state sits in the middle, its three icons badged (✓, the web, a camera).

@@ -469,7 +469,7 @@
         {:else}
           <div class="bubblewrap">
             <div class="bubble" class:fromchat={m.who !== 'me'} data-testid="chat-thread-bubble">{m.text}</div>
-            {#if m.who === 'chat'}<span class="from">{m.kind === 'brief' ? 'Brief from' : 'From'} {m.from || 'the workspace chat'}</span>{/if}
+            {#if m.who === 'chat'}<span class="from" title={m.from || ''}>{m.fromId == null || m.fromId === conversationId ? 'From the workspace chat' : `From ${m.from || 'another chat'}`}</span>{/if}
             {#if m.who === 'github'}<span class="from">From GitHub · {m.from}</span>{/if}
           </div>
         {/if}

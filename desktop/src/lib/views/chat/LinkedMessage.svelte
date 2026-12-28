@@ -44,6 +44,15 @@
   const threadLine = (b) => b.kind === 'report' && b.from != null && !!isThread?.(b.from);
   const unfinished = (b) => b.kind === 'report' && b.status && b.status !== 'done';
   const statusWord = (s) => (s === 'stopped' ? 'Stopped' : s === 'interrupted' ? 'Interrupted' : "Didn't finish");
+  /** A report's first line that says something, without Markdown's marks, 180 characters at most. */
+  function gist(text) {
+    const line = String(text || '')
+      .split('\n')
+      .map((l) => l.trim().replace(/^[#>*\-\s]+/, ''))
+      .find((l) => l) ?? '';
+    const plain = line.replace(/\*\*|__|`/g, '');
+    return plain.length > 180 ? `${plain.slice(0, 179).trimEnd()}…` : plain;
+  }
 </script>
 
 <div class="linked" data-testid="chat-linked" data-kind={m.kind}>
@@ -58,6 +67,10 @@
         {#if unfinished(b)}<span class="lstatus" data-testid="chat-linked-status">{statusWord(b.status)}</span>{/if}
         <button type="button" class="lpeek" onclick={() => (open = { ...open, [i]: !open[i] })} aria-expanded={!!open[i]} data-testid="chat-linked-more">{open[i] ? 'Hide report' : 'Report'}</button>
       </div>
+      {#if !open[i] && gist(b.text)}
+        <!-- (Its answer in a line under it, as the Claude app's project chat shows a thread's result.) -->
+        <p class="lgist" data-testid="chat-linked-gist">{gist(b.text)}</p>
+      {/if}
       {#if open[i]}
         <!-- eslint-disable-next-line svelte/no-at-html-tags — renderMarkdown sanitises its output -->
         <div class="lbody lpeeked" use:markdownVisuals>{@html renderMarkdown(b.text)}</div>
@@ -297,5 +310,15 @@
   }
   .lmore:hover {
     color: var(--yap-paper-ink);
+  }
+  .lgist {
+    margin: 2px 0 6px 34px;
+    color: var(--yap-paper-muted);
+    font-size: 13px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 </style>

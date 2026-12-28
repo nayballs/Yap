@@ -904,6 +904,11 @@ pub fn get(id: u64) -> Option<Conversation> {
     with_store(|s| s.conversations.iter().find(|c| c.id == id).cloned())
 }
 
+/// A conversation's title alone (no copy of its messages): a step's words naming it.
+pub fn title_of(id: u64) -> Option<String> {
+    with_store(|s| s.conversations.iter().find(|c| c.id == id).map(|c| c.title.clone())).filter(|t| !t.trim().is_empty())
+}
+
 /// Chat's conversation updated last, of those not archived: `(id,
 /// updated_ts)` (the Voice Assistant continues it while it's recent,
 /// `assistant::choose_conversation`; never a note's Ask thread).
