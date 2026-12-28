@@ -198,6 +198,90 @@ pub fn call(conversation: u64, name: &str, args: &Map<String, Value>) -> (String
     }
 }
 
+// ---- The person's own view (the Threads panel's Memory) ------------------------------------------
+
+/// A memory file as the panel lists it.
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub file: String,
+    /// Its index line's words.
+    pub summary: String,
+    pub bytes: u64,
+}
+
+/// **The files in a workspace's memory folder `dir`**, as the index orders them, then any it doesn't name.
+fn list_in(dir: &Path) -> Vec<Entry> {
+    let index = std::fs::read_to_string(dir.join(INDEX)).unwrap_or_default();
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|r| r.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".md") && n != INDEX).collect())
+        .unwrap_or_default();
+    let at = |n: &str| index.find(&format!("- [{n}]")).unwrap_or(usize::MAX);
+    names.sort_by(|a, b| at(a).cmp(&at(b)).then_with(|| a.cmp(b)));
+    names
+        .into_iter()
+        .map(|file| {
+            let summary = index.lines().find_map(|l| l.trim_start().strip_prefix(&format!("- [{file}]({file}):")).map(|s| s.trim().to_string())).unwrap_or_default();
+            let bytes = std::fs::metadata(dir.join(&file)).map(|m| m.len()).unwrap_or(0);
+            Entry { file, summary, bytes }
+        })
+        .collect()
+}
+
+/// **A file taken out** of the folder `dir`, and its index line.
+fn delete_in(dir: &Path, file: &str) -> Result<(), String> {
+    let name = file_name(file).ok_or("That isn't a memory file's name.")?;
+    std::fs::remove_file(dir.join(&name)).map_err(|_| format!("There's no {name} in this workspace's memory."))?;
+    let index = std::fs::read_to_string(dir.join(INDEX)).unwrap_or_default();
+    let mine = format!("- [{name}]");
+    let kept: Vec<&str> = index.lines().filter(|l| !l.trim_start().starts_with(&mine)).collect();
+    write_whole(&dir.join(INDEX), format!("{}\n", kept.join("\n")).as_bytes()).map_err(|_| "Yap took the file out but couldn't update MEMORY.md.".to_string())
+}
+
+fn dir_of(conversation: u64) -> Result<PathBuf, String> {
+    workspace(conversation).map(|ws| root().join(dir_name(&ws)))
+}
+
+/// **Code chat `conversation`'s workspace memory**, file by file (none: empty).
+#[tauri::command]
+pub async fn code_memory_list(conversation: u64) -> Result<Vec<Entry>, String> {
+    let dir = dir_of(conversation)?;
+    tauri::async_runtime::spawn_blocking(move || list_in(&dir)).await.map_err(|e| e.to_string())
+}
+
+/// One file's text.
+#[tauri::command]
+pub async fn code_memory_read(conversation: u64, file: String) -> Result<String, String> {
+    let dir = dir_of(conversation)?;
+    tauri::async_runtime::spawn_blocking(move || read_in(&dir, Some(&file))).await.map_err(|e| e.to_string())?
+}
+
+/// **The person's edit**: a file's whole text, its index line kept (or the text's first line for a new one).
+#[tauri::command]
+pub async fn code_memory_save(conversation: u64, file: String, text: String) -> Result<String, String> {
+    let dir = dir_of(conversation)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let summary = file_name(&file).and_then(|n| list_in(&dir).into_iter().find(|e| e.file == n)).map(|e| e.summary).unwrap_or_default();
+        let done = save_in(&dir, &file, &text, &summary);
+        tracing::info!(conversation, ok = done.is_ok(), "Code chats: the workspace's memory edited by the person");
+        done
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A file taken out by the person.
+#[tauri::command]
+pub async fn code_memory_delete(conversation: u64, file: String) -> Result<(), String> {
+    let dir = dir_of(conversation)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let done = delete_in(&dir, &file);
+        tracing::info!(conversation, ok = done.is_ok(), "Code chats: a workspace memory file taken out by the person");
+        done
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Reset (`privacy/reset.rs`, through `linked::reset`): every workspace's memory goes.
 pub fn reset() {
     let _ = std::fs::remove_dir_all(root());
@@ -206,6 +290,23 @@ pub fn reset() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_person_lists_edits_and_takes_out_files_the_index_following() {
+        let dir = std::env::temp_dir().join(format!("yap-wsmem-edit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        save_in(&dir, "release-steps", "# Release\nTag, then push.", "How a release goes").unwrap();
+        save_in(&dir, "gotchas", "Never run two at once.", "").unwrap();
+        let l = list_in(&dir);
+        assert_eq!(l.iter().map(|e| e.file.as_str()).collect::<Vec<_>>(), ["release-steps.md", "gotchas.md"]);
+        assert_eq!(l[0].summary, "How a release goes");
+        assert_eq!(l[1].summary, "Never run two at once.");
+        delete_in(&dir, "release-steps.md").unwrap();
+        assert_eq!(list_in(&dir).len(), 1);
+        assert!(!std::fs::read_to_string(dir.join(INDEX)).unwrap().contains("release-steps"));
+        assert!(delete_in(&dir, "release-steps").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_workspaces_memory_folder_and_file_names_are_safe_and_stable() {
