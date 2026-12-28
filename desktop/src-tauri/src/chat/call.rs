@@ -516,10 +516,27 @@ pub(crate) fn answered(app: &AppHandle, id: u64) {
 }
 
 /// `held` then `more`, as one message. Pure.
+/// The full stop the transcriber put at the breath goes ("…that keeps. Flickering" was
+/// "…that keeps flickering"), and the next word's capital with it (never "I", "I'm").
 pub fn joined(held: Option<&str>, more: &str) -> String {
+    let more = more.trim();
     match held.map(str::trim).filter(|h| !h.is_empty()) {
-        Some(h) => format!("{h} {}", more.trim()),
-        None => more.trim().to_string(),
+        Some(h) if h.ends_with('.') && !h.ends_with("..") && !more.is_empty() => {
+            let first = more.split(char::is_whitespace).next().unwrap_or("");
+            let keep_capital = first == "I" || first.starts_with("I'") || first.starts_with("I’");
+            let more = if keep_capital { more.to_string() } else { lower_first(more) };
+            format!("{} {more}", h.trim_end_matches('.'))
+        }
+        Some(h) => format!("{h} {more}"),
+        None => more.to_string(),
+    }
+}
+
+fn lower_first(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_lowercase().chain(c).collect(),
+        None => String::new(),
     }
 }
 
@@ -537,7 +554,9 @@ pub(crate) fn carried_on(app: &AppHandle, id: u64, gen: u64, question: &str) -> 
     *pending() = None;
     *held() = Some(question.to_string());
     tracing::info!(id, "Call: you carried on; the words wait for the rest");
-    show_settled(app, id, question);
+    // Nothing shown now: the box has these words and the new ones after them already (a fourth
+    // Yap Lab run: showing these alone took the new words back, then typed them again).
+    let _ = app;
     true
 }
 
@@ -738,6 +757,9 @@ mod tests {
     fn words_held_for_the_rest_go_first() {
         assert_eq!(joined(Some("Can you get a task in the thread to do a long"), " piece of work"), "Can you get a task in the thread to do a long piece of work");
         assert_eq!(joined(None, " hello "), "hello");
+        assert_eq!(joined(Some("the box that keeps."), "Flickering"), "the box that keeps flickering");
+        assert_eq!(joined(Some("and then."), "I think so"), "and then I think so");
+        assert_eq!(joined(Some("Is it?"), "Yes"), "Is it? Yes");
         assert_eq!(joined(Some("  "), "hello"), "hello");
     }
 
