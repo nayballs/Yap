@@ -117,6 +117,11 @@ static IN_TURN: AtomicBool = AtomicBool::new(false);
 static PARTIAL_BUSY: AtomicBool = AtomicBool::new(false);
 /// Your words as you say them, over the box (`{callId, text}`; "" clears).
 pub const PARTIAL: &str = "yap-call-partial";
+/// The least time from a turn's end to its answer being said or kept: a pause for breath
+/// that Smart Turn was sure about (p 0.95+, a Yap Lab run, 28 Dec 2026) still lets you
+/// carry on, and the rest joins the message. Haiku's answer usually takes about this long
+/// anyway, so it costs a finished sentence little.
+const REPLY_AFTER: u64 = 1200;
 /// How long words that stop mid-sentence wait for the rest.
 const HOLD_UNFINISHED: Duration = Duration::from_millis(1800);
 /// The words heard so far shown again after this much more of a turn.
@@ -536,6 +541,20 @@ pub(crate) fn carried_on(app: &AppHandle, id: u64, gen: u64, question: &str) -> 
     true
 }
 
+/// **Waits until `REPLY_AFTER` has passed since the turn ended**, so a pause for breath
+/// can still be carried on from (then `carried_on` holds the words). Returns at once once it has.
+pub(crate) async fn let_them_finish() {
+    let ended = TURN_ENDED.load(Ordering::SeqCst);
+    if let Some(left) = left_to_wait(ended, now_ms()) {
+        tokio::time::sleep(Duration::from_millis(left)).await;
+    }
+}
+
+/// How long is left of `REPLY_AFTER` since a turn ended at `ended` (`0`: unknown). Pure.
+pub fn left_to_wait(ended: u64, now: u64) -> Option<u64> {
+    (ended > 0).then(|| REPLY_AFTER.saturating_sub(now.saturating_sub(ended))).filter(|l| *l > 0)
+}
+
 /// Words held for the rest, asked as they are (what followed wasn't speech).
 async fn release_held(app: AppHandle, id: u64) {
     let Some((conversation, code)) = lock().as_ref().filter(|l| l.id == id).map(|l| (l.conversation, l.code)) else { return };
@@ -624,6 +643,7 @@ async fn said(app: &AppHandle, id: u64, conversation: Option<u64>, code: bool, q
         THINKING.store(false, Ordering::SeqCst);
         return;
     }
+    let_them_finish().await;
     if carried_on(app, id, gen, &question) {
         THINKING.store(false, Ordering::SeqCst);
         return;
@@ -704,6 +724,14 @@ mod tests {
         assert!(same_chat(None, Some(3)));
         assert!(same_chat(Some(3), None));
         assert!(!same_chat(Some(3), Some(4)));
+    }
+
+    #[test]
+    fn an_answer_waits_a_breath_after_the_turn_ends_and_no_more() {
+        assert_eq!(left_to_wait(10_000, 10_300), Some(REPLY_AFTER - 300));
+        // Haiku took longer than that: no wait at all.
+        assert_eq!(left_to_wait(10_000, 10_000 + REPLY_AFTER + 1), None);
+        assert_eq!(left_to_wait(0, 5_000), None);
     }
 
     #[test]

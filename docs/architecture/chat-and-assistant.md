@@ -7795,7 +7795,13 @@ A soft sound as it starts and ends (`sound::Cue::CallStart` / `CallEnd`,
   never wiped and retyped (`callWords.inPlace`; the recording showed "In YAP
   though" becoming "Yap though" retype the whole line); the held-back last word shows after 0.7 s with no
   newer partial. "Carried on" counts only while you're in a turn (`IN_TURN`):
-  a cough while Claude thinks no longer holds its answer back. **Another chat
+  a cough while Claude thinks no longer holds its answer back. **A breath
+  before the answer** (`REPLY_AFTER`, 1.2 s from the turn's end, `call::let_them_finish`
+  before `carried_on` in `code::heard` and `said`): Smart Turn was sure about
+  pauses for breath (p 0.95+ in a Yap Lab run on 28 Dec 2026: "to do a long
+  [1.4 s] piece of work" went as two messages, a 20 s turn as three), so
+  nothing is said or kept until then, and carrying on joins the message.
+  Haiku usually takes about that long anyway. **Another chat
   on screen** while the call goes on (a side chat opened from its card): "On a
   call in another chat", Back to the call, End call (`call-away`). **The voice
   knows the chat** (`code::chat_so_far`): Haiku reads the chat's newest

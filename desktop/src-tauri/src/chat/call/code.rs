@@ -252,6 +252,8 @@ pub async fn heard(app: &AppHandle, call: u64, conversation: Option<u64>, questi
         }
     };
     let Some(reply) = reply else { return false };
+    // A breath before it's said: carrying on now still joins the message.
+    super::let_them_finish().await;
     // You carried on while Haiku answered: this reply's for half a sentence.
     if super::carried_on(app, call, gen, question) {
         return true;
