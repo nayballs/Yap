@@ -288,7 +288,7 @@ fn context_answer(script: &str, args: &[String]) -> i32 {
     if let Some(file) = rule.get("dump").and_then(Value::as_str) {
         let line = json!({"args": args, "cwd": ctx.cwd, "persist": ctx.persist});
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
-            let _ = writeln!(f, "{line}");
+            let _ = f.write_all(format!("{line}\n").as_bytes());
         }
     }
     let md = rule.get("markdown").and_then(Value::as_str).unwrap_or_default();
@@ -326,7 +326,7 @@ fn rule_of(script: &str, key: &str) -> Value {
 fn dump_line(file: Option<&str>, line: &Value) {
     let Some(file) = file.filter(|f| !f.is_empty()) else { return };
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
-        let _ = writeln!(f, "{line}");
+        let _ = f.write_all(format!("{line}\n").as_bytes());
     }
 }
 
@@ -795,9 +795,11 @@ impl Player<'_> {
                 // plan scope's spares, one call each).
                 let line = json!({"type":"system","subtype":"fake_args","args":self.ctx.args,"cwd":self.ctx.cwd,"session_id":self.ctx.session_id,"pid":std::process::id(),"user_text":self.user_text,"user_pictures":self.pictures});
                 // A path: the line appended to that file too, for a test
-                // that can't read the run's stdout (an e2e spec).
+                // that can't read the run's stdout (an e2e spec). One write a
+                // line: processes running at once (Research's helpers) never
+                // interleave theirs, as `writeln!`'s several writes could.
                 if let Some(file) = arg.as_str().filter(|f| !f.trim().is_empty()) {
-                    let written = std::fs::OpenOptions::new().create(true).append(true).open(file).and_then(|mut f| writeln!(f, "{line}"));
+                    let written = std::fs::OpenOptions::new().create(true).append(true).open(file).and_then(|mut f| f.write_all(format!("{line}\n").as_bytes()));
                     if let Err(e) = written {
                         eprintln!("fake-claude: couldn't write the arguments: {e}");
                     }
@@ -855,7 +857,7 @@ impl Player<'_> {
         let line = json!({"type":"user","sessionId":self.ctx.session_id,"cwd":self.ctx.cwd,"message":{"role":"user","content":text}}).to_string();
         let wrote = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| {
             let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
-            writeln!(f, "{line}")
+            f.write_all(format!("{line}\n").as_bytes())
         });
         if let Err(e) = wrote {
             eprintln!("fake-claude: couldn't keep the transcript: {e}");
@@ -905,7 +907,7 @@ impl Player<'_> {
         let line = self.mcp_call(arg);
         let v: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
         if let Some(file) = arg["dump"].as_str().filter(|f| !f.trim().is_empty()) {
-            let written = std::fs::OpenOptions::new().create(true).append(true).open(file).and_then(|mut f| writeln!(f, "{}", dumped(&v)));
+            let written = std::fs::OpenOptions::new().create(true).append(true).open(file).and_then(|mut f| f.write_all(format!("{}\n", dumped(&v)).as_bytes()));
             if let Err(e) = written {
                 eprintln!("fake-claude: couldn't write the MCP call: {e}");
             }
@@ -1169,7 +1171,7 @@ fn history_add(session: &str, line: &Value) {
         let _ = std::fs::create_dir_all(dir);
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&file) {
-        let _ = writeln!(f, "{line}");
+        let _ = f.write_all(format!("{line}\n").as_bytes());
     }
 }
 
