@@ -618,8 +618,8 @@ test('the Agent panel: a Code chat’s agent live, needing you, finished; the to
   await expect(row(main, 1).getByTestId('chat-agent-row-line')).toHaveText('3/7 · Waiting for you to allow a step');
   // Its character stops and looks up, an amber "!" over it.
   await expect(avatar).toHaveAttribute('data-pose', 'needs');
-  await expect(avatar.locator('.bubble')).toHaveText('!');
-  await expect(avatar).toHaveAttribute('aria-label', 'Sonnet, needs you, Auto mode');
+  await expect(avatar).toHaveText('!');
+  await expect(avatar).toHaveAttribute('aria-label', 'Needs you, Auto mode');
   // The answer, in the row: what it asks, and the thread's card's own buttons.
   const needs = row(main, 1).getByTestId('chat-agent-row-needs');
   await expect(needs).toHaveAttribute('data-kind', 'approve');
@@ -642,8 +642,7 @@ test('the Agent panel: a Code chat’s agent live, needing you, finished; the to
   expect(agent.status).toBe('done');
   await expect(group(main, 'finished').getByTestId('chat-agent-group-head')).toHaveText('Finished today · 1');
   await expect(avatar).toHaveAttribute('data-pose', 'done');
-  await expect(row(main, 1).locator('.badge')).toHaveText('✓');
-  await expect(avatar.locator('.bubble')).toHaveCount(0);
+  await expect(avatar).toHaveText('✓');
   // A compact row (18 Nov 2026): its model · "7/7 done" · cost · time, a ✓ — and no bar, all its to-dos done.
   await expect(row(main, 1)).toHaveAttribute('data-variant', 'compact');
   await expect(row(main, 1).getByTestId('chat-agent-row-mark')).toHaveText('✓');
@@ -1499,7 +1498,7 @@ test('Finished today, compact; 100 rows from earlier days fold behind “Show 10
   await expect(row(main, 101).getByTestId('chat-agent-row-stats')).toHaveText(`≈ ${money(2.37)} · 0:05`);
   await expect(row(main, 101).getByTestId('chat-agent-row-mark')).toHaveText('✓');
   await expect(row(main, 101).getByTestId('chat-agent-row-bar')).toHaveCount(0);
-  await expect(row(main, 101).getByTestId('chat-agent-row-avatar')).toHaveClass(/size-half/);
+  await expect(row(main, 101).getByTestId('chat-agent-row-avatar')).toHaveAttribute('style', /--amark-size: 0\.75/);
   await expect(row(main, 102).getByTestId('chat-agent-row-line')).toHaveText("3/7 · Didn't finish · Claude Code stopped before it finished.");
   await expect(row(main, 102).getByTestId('chat-agent-row-mark')).toHaveText('✕');
   await expect(row(main, 102).getByTestId('chat-agent-row-bar')).toHaveAttribute('data-value', String(Math.round((3 / 7) * 100)));
