@@ -84,6 +84,8 @@ test('a call in Chat: start, the box says Listening…, mute, a question answere
   await expect(composer).toHaveAttribute('data-callphase', 'listening');
   await expect(box(main)).toHaveAttribute('placeholder', 'Listening…');
   await expect(main.getByRole('button', { name: 'End call' })).toBeVisible();
+  // ■ right of End call for the whole call, as the Claude app's: the box never shifts.
+  await expect(main.getByTestId('call-stop')).toBeVisible();
   await expect(start).toHaveCount(0);
   expect((await yap.invoke('call_state')).phase).toBe('listening');
   await shot(main, '02-listening');

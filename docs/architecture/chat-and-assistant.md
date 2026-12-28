@@ -7819,7 +7819,7 @@ gradient on the composer's `::before`) rises behind the bottom of the chat:
 faint while listening, full while Yap speaks, thinks or the session works,
 none muted; the mic
 mutes and unmutes; **End call** (a grey pill with three animated dots) where
-the call button was; a Code chat's spoken line over the box with the
+the call button was, and ■ right of it for the whole call (Stop the answer or the work while one runs, else Stop speaking: `tts_stop`), so the box never shifts; a Code chat's spoken line over the box with the
 five-bar glyph, or "Working  you can ask for more" while its session works.
 Typing and attaching still work. One call at a time: another chat's box
 shows no call button while one is on. e2e `voice-call.spec.js`.

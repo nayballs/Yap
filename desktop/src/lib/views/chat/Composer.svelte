@@ -107,6 +107,9 @@
       toast.error(/microphone/i.test(why) ? why : `The call couldn't start. ${why}`);
     }
   }
+  function callStop() {
+    invoke('tts_stop').catch(() => {});
+  }
   function callMute() {
     muteCall(!voiceCall.muted).catch((e) => toast.error(String(e)));
   }
@@ -1187,6 +1190,11 @@
       <button class="sendbtn stopbtn" data-testid="chat-stop-work" disabled={stoppingWork === working.id} onclick={stopWork} aria-label="Stop the work" title="Stop the work (Esc)">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
       </button>
+    {:else if inCall}
+      <!-- ■ for the whole call, as the Claude app's (the box never shifts): it stops what Yap is saying, if anything. -->
+      <button class="sendbtn stopbtn" data-testid="call-stop" onclick={callStop} aria-label="Stop speaking" title="Stop speaking">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+      </button>
     {/if}
   </div>
   <div class="composerfoot">
@@ -1866,7 +1874,7 @@
     z-index: -1;
     pointer-events: none;
     background: radial-gradient(ellipse 50% 70% at 50% 100%, var(--yap-call-glow) 0%, transparent 72%);
-    opacity: 0.35;
+    opacity: 0.55;
     transition: opacity 0.5s ease;
   }
   .composer.oncall[data-callphase='speaking']::before,
