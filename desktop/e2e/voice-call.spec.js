@@ -20,6 +20,7 @@ import {
   closeSettings,
 } from './support/fixtures.js';
 import { startFakeLlm } from './support/fake-llm.js';
+import { steadyWords, typeToward } from '../src/lib/core/callWords.js';
 
 const TEST_KEY = 'e2e-fake-key';
 
@@ -135,4 +136,32 @@ test('Settings: "Call button in Chat" hides the button and refuses a call', asyn
   await again.getByRole('button', { name: 'Call button in Chat' }).click();
   await closeSettings(main);
   await expect(main.getByRole('button', { name: 'Talk to Yap' })).toBeVisible();
+});
+
+// The live words in the box (core/callWords.js): pure, no app.
+base('live words hold back the last word until two partials agree, and never show a full stop yet', () => {
+  expect(steadyWords('', 'Hello')).toBe('Hello');
+  expect(steadyWords('Hello', 'Hello there chart.')).toBe('Hello there');
+  expect(steadyWords('Hello there chart.', 'Hello there chat box.')).toBe('Hello there chat');
+  expect(steadyWords('Hello there chat box.', 'Hello there chat box as')).toBe('Hello there chat box');
+  expect(steadyWords('a b', 'a b.')).toBe('a b');
+  expect(steadyWords('x', '')).toBe('');
+});
+
+base('live words type in letter by letter, keep what matches and drop what changed at once', () => {
+  const target = 'This is a Yap chat box';
+  let shown = '';
+  let frames = 0;
+  while (shown !== target && frames < 200) {
+    const next = typeToward(shown, target, 16);
+    expect(next.length).toBeGreaterThan(shown.length);
+    expect(next.length - shown.length).toBeLessThan(4);
+    shown = next;
+    frames++;
+  }
+  // About the gap between partials (0.4 s), never a jump.
+  expect(frames).toBeGreaterThan(15);
+  expect(frames).toBeLessThan(40);
+  expect(typeToward('chart box as', 'chat box as like', 16)).toBe('chat');
+  expect(typeToward('anything', '', 16)).toBe('');
 });

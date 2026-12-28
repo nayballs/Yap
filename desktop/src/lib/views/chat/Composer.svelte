@@ -99,10 +99,14 @@
   // Your words on a call, in the box while it's empty (anything you type wins).
   const hearingLive = $derived(inCall && !!voiceCall.hearing && !chat.input);
   let hearingEl = $state(null);
-  let hearingLong = $state(false);
+  let hearingWords = $state(null);
+  // How far the line has slid left to keep its newest words in view (eased by a transition, never snapped).
+  let hearingShift = $state(0);
   $effect(() => {
     void voiceCall.hearing;
-    if (hearingEl) hearingLong = hearingEl.scrollWidth > hearingEl.clientWidth + 1;
+    if (!hearingEl || !hearingWords) return;
+    const room = hearingEl.clientWidth - 8;
+    hearingShift = Math.max(0, hearingWords.scrollWidth - room);
   });
   const callOther = $derived(voiceCall.phase !== 'off' && !inCall);
   const talkTitle = $derived(code?.current ? 'Talk to Claude' : 'Talk to Yap');
@@ -1107,7 +1111,7 @@
     {#if hearingLive}
       <!-- Your words as you say them, in the box on one line, the newest kept in view (the Claude app's call);
            they go in the thread as your message once you're done. -->
-      <div class="msginput callhearing" class:long={hearingLong} bind:this={hearingEl} data-testid="call-hearing" aria-live="polite"><span>{voiceCall.hearing}</span></div>
+      <div class="msginput callhearing" class:long={hearingShift > 0} bind:this={hearingEl} data-testid="call-hearing"><span bind:this={hearingWords} style:transform="translateX({-hearingShift}px)">{voiceCall.hearing}</span></div>
     {/if}
     <textarea
       class="msginput"
@@ -2248,25 +2252,27 @@
     display: none;
   }
   /* Overflow runs off the left: the end of a flex row stays in view, the start fades. */
+  /* One line: the words slide left as they come, the newest kept in view, the start fading. */
   .callhearing {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
+    display: block;
     overflow: hidden;
+    white-space: nowrap;
   }
   .callhearing.long {
     -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
     mask-image: linear-gradient(to right, transparent, #000 28px);
   }
   .callhearing span {
-    flex: 0 0 auto;
-    min-width: 100%;
-    white-space: nowrap;
+    display: inline-block;
     font-style: italic;
     color: var(--yap-muted);
+    transition: transform 160ms linear;
+    will-change: transform;
   }
-  .composer.plain .callhearing {
-    align-items: flex-start;
+  @media (prefers-reduced-motion: reduce) {
+    .callhearing span {
+      transition: none;
+    }
   }
   .msginput::placeholder {
     color: var(--yap-muted-55);
