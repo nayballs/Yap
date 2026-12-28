@@ -479,8 +479,6 @@ test('a coordinating Code chat: an agent it sends is one of its threads, beside 
   fakeLlm.scriptChat([
     { tools: [{ name: 'start_agent', args: { brief: 'Tidy notes.md.', title: 'Tidy the notes' } }] },
     { content: STARTED },
-    { content: 'It tidied notes.md.' },
-    { content: 'Noted.' },
   ]);
   await send(main, 'Tidy notes.md.');
   await expect(lastAnswer(main)).toHaveText(STARTED);
@@ -506,6 +504,11 @@ test('a coordinating Code chat: an agent it sends is one of its threads, beside 
     await expect(panel).toBeVisible({ timeout: 1500 });
   }).toPass({ timeout: 15_000 });
   await expect(main.getByTestId('chat-thread-row').and(main.locator(`[data-id="${child}"]`))).toContainText('Tidy the notes');
+  // Its turn over, and its report back in the chat, before the next test (nothing of it left running).
+  await expect.poll(async () => (await agents(yap)).filter((a) => a.conversation === child || a.conversation === parent).map((a) => a.status).join(' '), { timeout: 30_000 }).toMatch(/^(?:(?:done|failed|stopped) ?)+$/);
+  await main.getByTestId('chat-threads-button').click();
+  await expect(panel).toBeHidden();
+  await setConfig(yap, main, { agentsCoordinate: false });
 });
 
 // ---------------------------------------------------------------- asked out loud
