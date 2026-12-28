@@ -968,6 +968,11 @@ Start) are its **threads**: phase 2 of the "Threads for Code chats" plan.
   (`chat_dictate`) and ■ while the thread works and nothing is typed (`agent_stop`
   on its live agents). With the box focused or its mic on, `yap-chat-dictation`
   goes to it (`chatThreads.dictation`, ChatView) instead of Chat's own box.
+- **The working line** (an open thread's, and a working row's) is the step its live
+  agent is on now (`agents.steps`, "Running a command"), else its checklist's step
+  in progress, after a warm ✻. Its ■ is a plain square; its PR chip GitHub's merged
+  purple (`--yap-pr-merged`). An agent a coordinating Code chat's Chat sends
+  (`start_agent`) is one of its threads (`agents-code-chats.spec.js`).
 - **The title bar's Threads button** (`stores/chatThreads.svelte.js`, ControlPanel)
   shows on a Code chat that isn't itself a thread; its dot counts threads waiting on
   the person (ChatView counts them on every `yap-code-links` and `yap-agent`). A
