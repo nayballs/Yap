@@ -37,6 +37,8 @@ const test = base.extend({
       await use({
         name: 'voice-call',
         config: {
+          // Off in every other test run (support/yap.js): on here for the call's sounds.
+          soundEnabled: true,
           ppApiKeys: { groq: TEST_KEY },
           llmScopes: {
             chat: {
