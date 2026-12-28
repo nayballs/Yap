@@ -110,6 +110,11 @@ static TURN_GEN: AtomicU64 = AtomicU64::new(0);
 /// Words heard that weren't asked yet (you carried on, or they stopped
 /// mid-sentence): the next turn's words go after them.
 static HELD: Mutex<Option<String>> = Mutex::new(None);
+/// The words of a turn that ended, asked and not answered yet: kept in the box until Claude
+/// answers (28 Dec 2026: the box cleared on every pause, then the words jumped back).
+static PENDING: Mutex<Option<String>> = Mutex::new(None);
+/// You're in a turn now (since its start, until it ends or is dropped as a cough).
+static IN_TURN: AtomicBool = AtomicBool::new(false);
 /// A live-words transcription running (one at a time).
 static PARTIAL_BUSY: AtomicBool = AtomicBool::new(false);
 /// Your words as you say them, over the box (`{callId, text}`; "" clears).
@@ -291,6 +296,8 @@ pub fn end(app: &AppHandle, why: Option<&'static str>) {
     mic(app, false);
     code::end(l.id);
     *held() = None;
+    *pending() = None;
+    IN_TURN.store(false, Ordering::SeqCst);
     show_partial(app, l.id, "");
     // What's still being said stops with the call.
     if crate::voice::tts::speaking() {
@@ -371,11 +378,13 @@ fn listen(app: AppHandle, id: u64, rx: Receiver<Vec<f32>>, muted: Arc<AtomicBool
                 }) {
                     Some(turn::Event::BargeIn) => {
                         TURN_GEN.fetch_add(1, Ordering::SeqCst);
+                        IN_TURN.store(true, Ordering::SeqCst);
                         tracing::info!(id, "Call: talked over");
                         let app2 = app.clone();
                         let _ = app.run_on_main_thread(move || barge_in(&app2));
                     }
                     Some(turn::Event::End(audio)) => {
+                        IN_TURN.store(false, Ordering::SeqCst);
                         tracing::info!(id, speech_secs = audio.len() as f32 / 16_000.0, smart_turn = last_judge, "Call: turn ended");
                         THINKING.store(true, Ordering::SeqCst);
                         TURN_ENDED.store(now_ms(), Ordering::SeqCst);
@@ -387,10 +396,15 @@ fn listen(app: AppHandle, id: u64, rx: Receiver<Vec<f32>>, muted: Arc<AtomicBool
                     }
                     Some(turn::Event::Onset) => {
                         TURN_GEN.fetch_add(1, Ordering::SeqCst);
+                        IN_TURN.store(true, Ordering::SeqCst);
                     }
                     // A cough or a click, not the rest of what you were
                     // saying: words waiting for it are asked as they are.
-                    Some(turn::Event::Dropped) if held().is_some() => {
+                    Some(turn::Event::Dropped) if {
+                        IN_TURN.store(false, Ordering::SeqCst);
+                        held().is_some()
+                    } =>
+                    {
                         let app2 = app.clone();
                         tauri::async_runtime::spawn(async move { release_held(app2, id).await });
                     }
@@ -475,6 +489,35 @@ fn held() -> std::sync::MutexGuard<'static, Option<String>> {
     HELD.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+fn pending() -> std::sync::MutexGuard<'static, Option<String>> {
+    PENDING.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// The words before this turn's that the box still shows: held for the rest, or asked and
+/// waiting for Claude's answer.
+fn before_now() -> Option<String> {
+    held().clone().or_else(|| pending().clone())
+}
+
+/// Words as finally heard, kept in the box whole (`settled`: no word held back).
+fn show_settled(app: &AppHandle, id: u64, text: &str) {
+    let _ = app.emit(PARTIAL, serde_json::json!({ "callId": id, "text": text, "settled": true }));
+}
+
+/// Turn `gen`'s words are asked: they stay in the box until the answer.
+fn asking(app: &AppHandle, id: u64, question: &str) {
+    *pending() = Some(question.to_string());
+    show_settled(app, id, question);
+}
+
+/// **Claude answered** the words in the box (they're in the thread now, or being said):
+/// the box is let go.
+pub(crate) fn answered(app: &AppHandle, id: u64) {
+    if pending().take().is_some() && held().is_none() {
+        show_partial(app, id, "");
+    }
+}
+
 /// `held` then `more`, as one message. Pure.
 pub fn joined(held: Option<&str>, more: &str) -> String {
     match held.map(str::trim).filter(|h| !h.is_empty()) {
@@ -490,12 +533,14 @@ fn show_partial(app: &AppHandle, id: u64, text: &str) {
 /// **You carried on** after turn `gen` was sent: its words are held for
 /// the rest (and nothing is said or sent for them). `true`: held.
 pub(crate) fn carried_on(app: &AppHandle, id: u64, gen: u64, question: &str) -> bool {
-    if TURN_GEN.load(Ordering::SeqCst) == gen {
+    // A cough since (dropped, no turn now) isn't carrying on: the answer goes ahead.
+    if TURN_GEN.load(Ordering::SeqCst) == gen || !IN_TURN.load(Ordering::SeqCst) {
         return false;
     }
+    *pending() = None;
     *held() = Some(question.to_string());
     tracing::info!(id, "Call: you carried on; the words wait for the rest");
-    show_partial(app, id, question);
+    show_settled(app, id, question);
     true
 }
 
@@ -504,7 +549,7 @@ async fn release_held(app: AppHandle, id: u64) {
     let Some((conversation, code)) = lock().as_ref().filter(|l| l.id == id).map(|l| (l.conversation, l.code)) else { return };
     let Some(q) = held().take() else { return };
     THINKING.store(true, Ordering::SeqCst);
-    show_partial(&app, id, "");
+    asking(&app, id, &q);
     said(&app, id, conversation, code, q, TURN_GEN.load(Ordering::SeqCst)).await;
 }
 
@@ -521,7 +566,7 @@ async fn partial(app: AppHandle, id: u64, audio: Vec<f32>, gen: u64) {
     if TURN_GEN.load(Ordering::SeqCst) != gen || !lock().as_ref().is_some_and(|l| l.id == id) {
         return;
     }
-    let shown = joined(held().as_deref(), &text);
+    let shown = joined(before_now().as_deref(), &text);
     show_partial(&app, id, &shown);
 }
 
@@ -557,7 +602,7 @@ async fn ask(app: AppHandle, id: u64, audio: Vec<f32>, gen: u64) {
             if turn::sounds_unfinished(&q) {
                 tracing::info!(id, "Call: the words stop mid-sentence; waiting for the rest");
                 *held() = Some(q.clone());
-                show_partial(&app, id, &q);
+                show_settled(&app, id, &q);
                 THINKING.store(false, Ordering::SeqCst);
                 tokio::time::sleep(HOLD_UNFINISHED).await;
                 let still_ours = TURN_GEN.load(Ordering::SeqCst) == gen && lock().as_ref().is_some_and(|l| l.id == id);
@@ -569,7 +614,7 @@ async fn ask(app: AppHandle, id: u64, audio: Vec<f32>, gen: u64) {
                 drop(h);
                 THINKING.store(true, Ordering::SeqCst);
             }
-            show_partial(&app, id, "");
+            asking(&app, id, &q);
             said(&app, id, conversation, code, q, gen).await;
         }
         Ok(_) => THINKING.store(false, Ordering::SeqCst),
@@ -591,6 +636,7 @@ async fn said(app: &AppHandle, id: u64, conversation: Option<u64>, code: bool, q
         THINKING.store(false, Ordering::SeqCst);
         return;
     }
+    answered(app, id);
     crate::chat::assistant::heard(app, question);
     // The answer's over without a voice (an error, nothing to say, a Code
     // chat's session taking it): not thinking any more.
