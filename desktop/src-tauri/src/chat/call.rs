@@ -137,7 +137,11 @@ pub fn audio(samples: &[f32]) {
     if l.muted.load(Ordering::Relaxed) {
         return;
     }
-    if let Err(TrySendError::Full(_)) = l.tx.try_send(samples.to_vec()) {
+    // A test run's made-up mic is a steady tone, never speech: the call
+    // hears silence there (turns are staged with `e2e_call_said`), or the
+    // tone would start a turn and talk over every answer.
+    let heard = if crate::shell::e2e::active() { vec![0.0; samples.len()] } else { samples.to_vec() };
+    if let Err(TrySendError::Full(_)) = l.tx.try_send(heard) {
         tracing::debug!("Call: the listening thread fell behind; audio dropped");
     }
 }

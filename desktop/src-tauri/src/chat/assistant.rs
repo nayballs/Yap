@@ -978,10 +978,11 @@ impl Asker {
 
     /// Is the answer said: the shortcut's as "Speak replies" says, a phone's
     /// when it was asked out loud (it was asked into a headset; a typed one
-    /// is said only when ▶ on the phone asks).
+    /// is said only when ▶ on the phone asks). On a Call (`chat/call.rs`)
+    /// always: that's what a call is.
     fn voiced(&self, speak_replies: bool) -> bool {
         match self {
-            Asker::Shortcut(_) => speak_replies,
+            Asker::Shortcut(_) => speak_replies || crate::chat::call::on(),
             Asker::Phone(p) => p.by_voice(),
         }
     }
