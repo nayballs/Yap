@@ -2069,6 +2069,18 @@ person's own sign-in.
   list each family's newest the same way. Effort: a Claude newer than
   `effort.rs`'s table takes its family's newest's levels and default
   (`newer_than_known`), never Fast mode.
+- **Claude Code kept up to date** (28 Dec 2026, `claude_code/updater.rs`):
+  the newest models are only as new as the Claude Code on the PC, and the
+  maintainer's had stopped at 2.1.296 for weeks (its own `autoUpdates` was
+  off in `~/.claude.json`), so Opus 5.6 never showed. Yap runs Claude
+  Code's own `claude update` once a day while it runs (first in the
+  newest-models check after start), for someone on the plan or with Yap
+  Code on, unless "Keep Claude Code up to date" (Settings → Yap Code,
+  `claudeCodeAutoUpdate`, on) is off; then reads Claude Code's status again,
+  so the newest-models check sees the new version and asks again. Logged
+  by version and outcome only. The other providers' lists (ChatGPT, Groq,
+  Gemini, OpenRouter, an Anthropic key) were already asked once a day by
+  the catalogue's hourly loop.
 - **Every scope** (7 Nov 2026; until then the Chat scope only): Chat & Voice
   Assistant (Chat, the Notes view's Ask, the Voice Assistant and the
   background calls on the Chat model), Dictation Cleanup (also a question

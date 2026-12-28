@@ -394,6 +394,10 @@
   `carryOnAt` and `carryOns` in agents.json, the message a `kind: "carryOn"`
   one in chats.json; on. A new field: an older Yap drops it on its save, on
   again) +
+  claude_code_auto_update (`claudeCodeAutoUpdate`, "Keep Claude Code up to
+  date", Settings → Yap Code, 2026-12-28, `ai/claude_code/updater.rs`: Yap
+  runs `claude update` once a day for someone on the Claude plan or with Yap
+  Code on; on. A new field: an older Yap drops it on its save, on again) +
   agents_harness (`agentsHarness`, "Yap's own harness for other models
   (preview)", Settings → Yap Code, 2026-12-19, `agents/harness.rs`: a Code
   chat on the ChatGPT plan worked by Yap's own tool loop — the agent's

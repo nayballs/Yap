@@ -232,13 +232,16 @@ pub fn check() -> bool {
     .unwrap_or(false)
 }
 
-/// Check now if due, off the caller's thread; the pickers are told when the
-/// list changed.
+/// Check now if due, off the caller's thread, after Claude Code's own
+/// update when that's due; the pickers are told when the list changed.
 pub fn check_soon() {
     if crate::shell::e2e::active() {
         return; // a test run's lists are its own
     }
     std::thread::spawn(|| {
+        // Claude Code itself kept current first (once a day: `updater`), so
+        // what it's asked is its newest.
+        crate::ai::claude_code::updater::run_if_due(&crate::config::load());
         if check() {
             super::list_changed();
         }

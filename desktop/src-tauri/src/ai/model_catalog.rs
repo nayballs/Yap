@@ -1360,8 +1360,9 @@ pub fn init(app: &AppHandle) {
         loop {
             let cfg = crate::config::load();
             refresh_due(&app, &cfg);
-            // Your Claude plan's newest models, asked of Claude Code once a day.
-            if crate::ai::claude_plan::uses_plan(&cfg) {
+            // Claude Code kept up to date and the plan's newest models asked
+            // of it, each once a day, for someone on the plan or with Yap Code on.
+            if crate::ai::claude_plan::uses_plan(&cfg) || cfg.agents_enabled {
                 crate::ai::claude_plan::newest::check_soon();
             }
             tokio::time::sleep(Duration::from_secs(60 * 60)).await;

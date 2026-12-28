@@ -135,6 +135,7 @@ export const FIELD_DEFAULTS = {
   agentsCoordinate: true,
   agentsCompactAway: true,
   agentsCarryOn: true,
+  claudeCodeAutoUpdate: true,
   // "Yap's own harness for other models (preview)" (agents/harness.rs): off by default.
   agentsHarness: false,
   // "Open file links in" (agents/editors.rs): 'yap' (Yap's file view), 'default' (Windows' default app) or an editor's id.

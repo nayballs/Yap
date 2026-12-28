@@ -111,7 +111,7 @@ One line per module: what it is, and at most the one or two facts to know before
 - `ai/about_you.rs` — About you: the block every prompt ends with.
 - `ai/llm.rs` (+ `llm/anthropic.rs`, `llm/responses.rs`) — the OpenAI-compatible client, immutable base prompts; Anthropic's and the ChatGPT plan's APIs.
 - `ai/chatgpt.rs` — Sign in with ChatGPT (tokens in Credential Manager).
-- `ai/claude_code.rs` (+ `claude_code/`) — the person's Claude Code as a child process; `yap.exe fake-claude` is the tests' stand-in.
+- `ai/claude_code.rs` (+ `claude_code/`) — the person's Claude Code as a child process, kept up to date daily (`updater.rs`); `yap.exe fake-claude` is the tests' stand-in.
 - `ai/claude_plan.rs` (+ `claude_plan/`) — your Claude plan in every scope; signed out → Sign in again, watched until back; its newest models asked of Claude Code offline (`newest.rs`).
 - `ai/cleanup_styles.rs` / `cleanup_strength.rs` / `cleanup_format.rs` / `cleanup_context.rs` — cleanup's tone per kind of app (an answer that lost the dictation is thrown out), strength, lists, the text before the cursor.
 - `ai/writing_samples.rs` — your own writing for rewrites, never cleanup.
