@@ -1,0 +1,23 @@
+{
+  "name": "train-e33-developer",
+  "description": "Lookups training set: Who made Clair Obscur Expedition 33?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who made Clair Obscur Expedition 33?",
+      "expect": {
+        "answer_contains_any": [
+          "Sandfall"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

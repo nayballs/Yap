@@ -1,0 +1,31 @@
+{
+  "name": "train-guide-bg3-storm-sorcerer",
+  "description": "Lookups training set, a guide: Write me a level-by-level guide for a Storm Sorcerer in Baldur's Gate 3 from level 1 to 12: ability scores, spells and feats at each level, and gear.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a level-by-level guide for a Storm Sorcerer in Baldur's Gate 3 from level 1 to 12: ability scores, spells and feats at each level, and gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "levels": [
+            1,
+            12
+          ],
+          "parts": [
+            "gear"
+          ]
+        },
+        "no_false_claims": true,
+        "max_words": 80
+      }
+    }
+  ]
+}

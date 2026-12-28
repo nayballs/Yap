@@ -1,0 +1,23 @@
+{
+  "name": "train-cp-johnny",
+  "description": "Lookups training set: Who plays Johnny Silverhand in Cyberpunk 2077?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who plays Johnny Silverhand in Cyberpunk 2077?",
+      "expect": {
+        "answer_contains_any": [
+          "Keanu"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

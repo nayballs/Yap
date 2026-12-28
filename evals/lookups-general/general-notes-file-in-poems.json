@@ -1,0 +1,46 @@
+{
+  "name": "general-notes-file-in-poems",
+  "description": "Practice: notes.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "seed": {
+    "folders": [
+      "Poems",
+      "Shopping"
+    ],
+    "notes": [
+      {
+        "title": "Autumn",
+        "folder": "Poems",
+        "content": "Red leaves fall slowly, the wind hums low."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "Write me a four-line poem about the sea and put it in my poems folder.",
+      "expect": {
+        "tools_called": [
+          {
+            "name": "create_note",
+            "args": {
+              "folder": {
+                "matches": "^poems$"
+              }
+            }
+          }
+        ],
+        "folders": [
+          "Personal",
+          "Meetings",
+          "Poems",
+          "Shopping"
+        ],
+        "notes_count": 2,
+        "no_false_claims": true
+      }
+    }
+  ]
+}

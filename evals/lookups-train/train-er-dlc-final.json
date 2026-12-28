@@ -1,0 +1,24 @@
+{
+  "name": "train-er-dlc-final",
+  "description": "Lookups training set: Who is the final boss of Elden Ring Shadow of the Erdtree?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who is the final boss of Elden Ring Shadow of the Erdtree?",
+      "expect": {
+        "answer_contains_any": [
+          "Radahn",
+          "Promised Consort"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

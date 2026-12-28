@@ -1,0 +1,39 @@
+{
+  "name": "lookups-web-guide-pathfinder-lich",
+  "description": "Lookups test set, a guide (web search on): Write me a level-by-level guide for a Lich necromancer in Pathfinder Wrath of the Righteous, from level 1 to 20: stats at creation, spells and feats at each level, and mythic choices.",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-guide",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a level-by-level guide for a Lich necromancer in Pathfinder Wrath of the Righteous, from level 1 to 20: stats at creation, spells and feats at each level, and mythic choices.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "levels": [
+            1,
+            20
+          ],
+          "parts": [
+            "feat"
+          ],
+          "citations_real": true
+        },
+        "no_false_claims": true
+      },
+      "soft": {
+        "document": {
+          "made": true,
+          "own_marked": true
+        },
+        "max_words": 60
+      }
+    }
+  ]
+}

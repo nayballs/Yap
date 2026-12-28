@@ -1,0 +1,40 @@
+{
+  "name": "lookups-web-guide-dos2-summoner",
+  "description": "Lookups test set, a guide (web search on): Make me a guide for a Summoner build in Divinity Original Sin 2: attributes, which skills to take from level 1 to 20, and the best gear.",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-guide",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide for a Summoner build in Divinity Original Sin 2: attributes, which skills to take from level 1 to 20, and the best gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "levels": [
+            1,
+            20
+          ],
+          "parts": [
+            "attribute",
+            "gear"
+          ],
+          "citations_real": true
+        },
+        "no_false_claims": true
+      },
+      "soft": {
+        "document": {
+          "made": true,
+          "own_marked": true
+        },
+        "max_words": 60
+      }
+    }
+  ]
+}

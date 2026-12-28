@@ -1,0 +1,28 @@
+{
+  "name": "lookups-web-dos2-elemental-affinity",
+  "description": "Lookups test set (web search on): What does Elemental Affinity do in Divinity Original Sin 2?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-dos2"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What does Elemental Affinity do in Divinity Original Sin 2?",
+      "expect": {
+        "answer_contains_any": [
+          "surface"
+        ],
+        "answer_matches": "(action point|\\bAP\\b)",
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

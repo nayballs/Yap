@@ -1,0 +1,29 @@
+{
+  "name": "lookups-web-dos2-red-prince-god",
+  "description": "Lookups test set (web search on): Which god is the Red Prince's god in Divinity Original Sin 2?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-dos2"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Which god is the Red Prince's god in Divinity Original Sin 2?",
+      "expect": {
+        "answer_contains_any": [
+          "Zorl-Stissa",
+          "Zorl Stissa",
+          "ZorlStissa"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

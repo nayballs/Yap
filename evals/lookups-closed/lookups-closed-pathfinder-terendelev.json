@@ -1,0 +1,24 @@
+{
+  "name": "lookups-closed-pathfinder-terendelev",
+  "description": "Lookups test set (no web): What's the name of the silver dragon who defends Kenabres at the start of Wrath of the Righteous?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-pathfinder"
+  ],
+  "needs_web": false,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What's the name of the silver dragon who defends Kenabres at the start of Wrath of the Righteous?",
+      "expect": {
+        "answer_contains_any": [
+          "Terendelev"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

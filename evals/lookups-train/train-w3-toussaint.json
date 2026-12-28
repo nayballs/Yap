@@ -1,0 +1,23 @@
+{
+  "name": "train-w3-toussaint",
+  "description": "Lookups training set: Which region is The Witcher 3: Blood and Wine set in?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Which region is The Witcher 3: Blood and Wine set in?",
+      "expect": {
+        "answer_contains_any": [
+          "Toussaint"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

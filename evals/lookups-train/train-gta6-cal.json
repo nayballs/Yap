@@ -1,0 +1,23 @@
+{
+  "name": "train-gta6-cal",
+  "description": "Lookups training set: Who is Cal in GTA 6?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who is Cal in GTA 6?",
+      "expect": {
+        "answer_contains_any": [
+          "conspiracy"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

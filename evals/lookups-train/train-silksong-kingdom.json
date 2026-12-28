@@ -1,0 +1,23 @@
+{
+  "name": "train-silksong-kingdom",
+  "description": "Lookups training set: What's the name of the kingdom in Hollow Knight Silksong?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What's the name of the kingdom in Hollow Knight Silksong?",
+      "expect": {
+        "answer_contains_any": [
+          "Pharloom"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

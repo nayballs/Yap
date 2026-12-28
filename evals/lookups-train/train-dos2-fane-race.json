@@ -1,0 +1,23 @@
+{
+  "name": "train-dos2-fane-race",
+  "description": "Lookups training set: What race is Fane in Divinity Original Sin 2?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What race is Fane in Divinity Original Sin 2?",
+      "expect": {
+        "answer_contains_any": [
+          "Eternal"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

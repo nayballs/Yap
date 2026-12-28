@@ -1,0 +1,21 @@
+{
+  "name": "train-football-celtic-st-johnstone-20261205",
+  "description": "Lookups training set: Who won Celtic against St Johnstone on the 5th of December 2026, and what was the score?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won Celtic against St Johnstone on the 5th of December 2026, and what was the score?",
+      "expect": {
+        "answer_matches": "\\b(5\\s*[-–:]\\s*1|1\\s*[-–:]\\s*5)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

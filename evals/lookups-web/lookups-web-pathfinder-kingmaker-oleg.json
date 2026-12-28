@@ -1,0 +1,27 @@
+{
+  "name": "lookups-web-pathfinder-kingmaker-oleg",
+  "description": "Lookups test set (web search on): In Pathfinder Kingmaker, where do you fight the bandits right at the start of chapter one?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-pathfinder"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "In Pathfinder Kingmaker, where do you fight the bandits right at the start of chapter one?",
+      "expect": {
+        "answer_contains_any": [
+          "Oleg"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

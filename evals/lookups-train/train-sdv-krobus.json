@@ -1,0 +1,23 @@
+{
+  "name": "train-sdv-krobus",
+  "description": "Lookups training set: Where do you find Krobus in Stardew Valley?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Where do you find Krobus in Stardew Valley?",
+      "expect": {
+        "answer_contains_any": [
+          "sewer"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

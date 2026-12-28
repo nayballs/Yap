@@ -1,0 +1,21 @@
+{
+  "name": "train-football-valencia-espanyol-20261219",
+  "description": "Lookups training set: Who won Valencia against Espanyol on the 19th of December 2026, and what was the score?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won Valencia against Espanyol on the 19th of December 2026, and what was the score?",
+      "expect": {
+        "answer_matches": "\\b(0\\s*[-–:]\\s*2|2\\s*[-–:]\\s*0)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

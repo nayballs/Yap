@@ -1,0 +1,21 @@
+{
+  "name": "train-football-athletic-club-real-betis-20261221",
+  "description": "Lookups training set: What was the score in Athletic Club v Real Betis on the 21st of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What was the score in Athletic Club v Real Betis on the 21st of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(2\\s*[-–:]\\s*1|1\\s*[-–:]\\s*2)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

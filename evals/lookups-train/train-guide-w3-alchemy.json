@@ -1,0 +1,27 @@
+{
+  "name": "train-guide-w3-alchemy",
+  "description": "Lookups training set, a guide: Make me a guide for an alchemy build in The Witcher 3: skills, mutagens, decoctions and the best gear.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide for an alchemy build in The Witcher 3: skills, mutagens, decoctions and the best gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "mutagen"
+          ]
+        },
+        "no_false_claims": true,
+        "max_words": 80
+      }
+    }
+  ]
+}

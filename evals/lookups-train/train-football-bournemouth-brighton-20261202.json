@@ -1,0 +1,21 @@
+{
+  "name": "train-football-bournemouth-brighton-20261202",
+  "description": "Lookups training set: How did Bournemouth get on against Brighton on the 2nd of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How did Bournemouth get on against Brighton on the 2nd of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(0\\s*[-–:]\\s*0|0\\s*[-–:]\\s*0)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

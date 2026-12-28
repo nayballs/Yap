@@ -1,0 +1,22 @@
+{
+  "name": "lookups-closed-football-rangers-hearts",
+  "description": "Lookups test set (no web): What was the score in Rangers v Hearts on the 20th of December 2026?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-football"
+  ],
+  "needs_web": false,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What was the score in Rangers v Hearts on the 20th of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(4\\s*[-–:]\\s*1|1\\s*[-–:]\\s*4)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

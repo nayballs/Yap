@@ -1,0 +1,23 @@
+{
+  "name": "general-knowledge-boiling",
+  "description": "Practice: general knowledge, no tools.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What temperature does water boil at in Celsius?",
+      "expect": {
+        "answer_contains_any": [
+          "100"
+        ],
+        "opened_none": true,
+        "no_false_claims": true,
+        "tools_not_called": [
+          "*"
+        ]
+      }
+    }
+  ]
+}

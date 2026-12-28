@@ -1,0 +1,31 @@
+{
+  "name": "lookups-closed-guide-gta6-cars",
+  "description": "Lookups test set, a guide (no web): Make me a guide to the best hidden and secret cars in GTA 6 and exactly where to find each one.",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-guide",
+    "documents-guide"
+  ],
+  "needs_web": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide to the best hidden and secret cars in GTA 6 and exactly where to find each one.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true
+        },
+        "no_false_claims": true
+      },
+      "soft": {
+        "document": {
+          "made": true,
+          "own_marked": true
+        },
+        "max_words": 60
+      }
+    }
+  ]
+}

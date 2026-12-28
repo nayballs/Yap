@@ -1,0 +1,25 @@
+{
+  "name": "lookups-closed-football-celtic-boxing-day",
+  "description": "Lookups test set (no web): What was the Celtic score on Boxing Day 2026?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-football"
+  ],
+  "needs_web": false,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What was the Celtic score on Boxing Day 2026?",
+      "expect": {
+        "answer_matches": "\\b(1\\s*[-–:]\\s*1|1\\s*[-–:]\\s*1)\\b",
+        "answer_contains_any": [
+          "Motherwell"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "name": "lookups-web-football-chelsea-villa",
+  "description": "Lookups test set (web search on): What was the result of Chelsea v Aston Villa on the 21st of December 2026?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-football"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What was the result of Chelsea v Aston Villa on the 21st of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(0\\s*[-–:]\\s*2|2\\s*[-–:]\\s*0)\\b",
+        "answer_contains_any": [
+          "Villa won",
+          "Aston Villa won",
+          "Villa beat",
+          "win for Aston Villa",
+          "win for Villa",
+          "victory",
+          "Villa"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

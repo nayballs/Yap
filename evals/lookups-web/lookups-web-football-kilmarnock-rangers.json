@@ -1,0 +1,25 @@
+{
+  "name": "lookups-web-football-kilmarnock-rangers",
+  "description": "Lookups test set (web search on): How did Rangers get on at Kilmarnock on Boxing Day 2026?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-football"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How did Rangers get on at Kilmarnock on Boxing Day 2026?",
+      "expect": {
+        "answer_matches": "\\b(4\\s*[-–:]\\s*1|1\\s*[-–:]\\s*4)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "train-bg3-karlach",
+  "description": "Lookups training set: In Baldur's Gate 3, which archdevil did Karlach serve in Avernus?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "In Baldur's Gate 3, which archdevil did Karlach serve in Avernus?",
+      "expect": {
+        "answer_contains_any": [
+          "Zariel"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

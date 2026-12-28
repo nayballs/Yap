@@ -1,0 +1,24 @@
+{
+  "name": "train-er-moonveil",
+  "description": "Lookups training set: Where do you get the Moonveil katana in Elden Ring?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Where do you get the Moonveil katana in Elden Ring?",
+      "expect": {
+        "answer_contains_any": [
+          "Gael Tunnel",
+          "Magma Wyrm"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

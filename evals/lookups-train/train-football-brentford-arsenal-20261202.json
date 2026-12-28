@@ -1,0 +1,21 @@
+{
+  "name": "train-football-brentford-arsenal-20261202",
+  "description": "Lookups training set: How did Brentford get on against Arsenal on the 2nd of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How did Brentford get on against Arsenal on the 2nd of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(1\\s*[-–:]\\s*1|1\\s*[-–:]\\s*1)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

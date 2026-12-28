@@ -1,0 +1,25 @@
+{
+  "name": "lookups-web-football-arsenal-united",
+  "description": "Lookups test set (web search on): What was the score when Arsenal played Manchester United on the 20th of December 2026?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-football"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What was the score when Arsenal played Manchester United on the 20th of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(3\\s*[-–:]\\s*2|2\\s*[-–:]\\s*3)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

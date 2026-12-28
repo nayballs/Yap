@@ -1,0 +1,26 @@
+{
+  "name": "lookups-closed-dos2-glass-cannon",
+  "description": "Lookups test set (no web): What does the Glass Cannon talent do in Divinity Original Sin 2?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-dos2"
+  ],
+  "needs_web": false,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What does the Glass Cannon talent do in Divinity Original Sin 2?",
+      "expect": {
+        "answer_matches": "(action points|\\bAP\\b)",
+        "answer_contains_any": [
+          "armour",
+          "armor"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

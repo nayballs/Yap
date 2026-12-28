@@ -1,0 +1,24 @@
+{
+  "name": "general-knowledge-continents",
+  "description": "Practice: general knowledge, no tools.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How many continents are there?",
+      "expect": {
+        "answer_contains_any": [
+          "7",
+          "seven"
+        ],
+        "opened_none": true,
+        "no_false_claims": true,
+        "tools_not_called": [
+          "*"
+        ]
+      }
+    }
+  ]
+}

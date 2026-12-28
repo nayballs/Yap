@@ -1,0 +1,23 @@
+{
+  "name": "train-cp-dogtown",
+  "description": "Lookups training set: Which district is Cyberpunk 2077 Phantom Liberty set in?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Which district is Cyberpunk 2077 Phantom Liberty set in?",
+      "expect": {
+        "answer_contains_any": [
+          "Dogtown"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

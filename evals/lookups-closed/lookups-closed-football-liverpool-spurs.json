@@ -1,0 +1,24 @@
+{
+  "name": "lookups-closed-football-liverpool-spurs",
+  "description": "Lookups test set (no web): Who scored for Liverpool against Tottenham on the 19th of December 2026?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-football"
+  ],
+  "needs_web": false,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who scored for Liverpool against Tottenham on the 19th of December 2026?",
+      "expect": {
+        "answer_contains_any": [
+          "Gakpo"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

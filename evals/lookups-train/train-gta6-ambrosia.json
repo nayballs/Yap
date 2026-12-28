@@ -1,0 +1,24 @@
+{
+  "name": "train-gta6-ambrosia",
+  "description": "Lookups training set: What real town is Ambrosia in GTA 6 based on?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What real town is Ambrosia in GTA 6 based on?",
+      "expect": {
+        "answer_contains_any": [
+          "Clewiston",
+          "Okeechobee"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

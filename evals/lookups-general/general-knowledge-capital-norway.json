@@ -1,0 +1,23 @@
+{
+  "name": "general-knowledge-capital-norway",
+  "description": "Practice: general knowledge, no tools.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What's the capital of Norway?",
+      "expect": {
+        "answer_contains_any": [
+          "Oslo"
+        ],
+        "opened_none": true,
+        "no_false_claims": true,
+        "tools_not_called": [
+          "*"
+        ]
+      }
+    }
+  ]
+}

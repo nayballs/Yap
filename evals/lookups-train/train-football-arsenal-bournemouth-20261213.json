@@ -1,0 +1,21 @@
+{
+  "name": "train-football-arsenal-bournemouth-20261213",
+  "description": "Lookups training set: Who won Arsenal against Bournemouth on the 13th of December 2026, and what was the score?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won Arsenal against Bournemouth on the 13th of December 2026, and what was the score?",
+      "expect": {
+        "answer_matches": "\\b(4\\s*[-–:]\\s*1|1\\s*[-–:]\\s*4)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

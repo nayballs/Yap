@@ -1,0 +1,21 @@
+{
+  "name": "train-football-st-johnstone-st-mirren-20261202",
+  "description": "Lookups training set: What was the score in St Johnstone v St Mirren on the 2nd of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What was the score in St Johnstone v St Mirren on the 2nd of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(1\\s*[-–:]\\s*4|4\\s*[-–:]\\s*1)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "train-silksong-release",
+  "description": "Lookups training set: When did Hollow Knight Silksong come out?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "When did Hollow Knight Silksong come out?",
+      "expect": {
+        "answer_matches": "(4(th)?\\s+(of\\s+)?September|September\\s+4)\\D*2025|2025\\D*September",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

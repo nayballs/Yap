@@ -1,0 +1,21 @@
+{
+  "name": "train-football-sevilla-racing-santander-20261219",
+  "description": "Lookups training set: Did Racing Santander win at Sevilla on the 19th of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Did Racing Santander win at Sevilla on the 19th of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(4\\s*[-–:]\\s*0|0\\s*[-–:]\\s*4)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

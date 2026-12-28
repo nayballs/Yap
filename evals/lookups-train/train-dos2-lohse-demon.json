@@ -1,0 +1,23 @@
+{
+  "name": "train-dos2-lohse-demon",
+  "description": "Lookups training set: What's the name of the demon inside Lohse in Divinity Original Sin 2?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What's the name of the demon inside Lohse in Divinity Original Sin 2?",
+      "expect": {
+        "answer_contains_any": [
+          "Adramahlihk"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

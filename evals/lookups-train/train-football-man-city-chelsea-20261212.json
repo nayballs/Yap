@@ -1,0 +1,21 @@
+{
+  "name": "train-football-man-city-chelsea-20261212",
+  "description": "Lookups training set: Did Chelsea win at Man City on the 12th of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Did Chelsea win at Man City on the 12th of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(3\\s*[-–:]\\s*3|3\\s*[-–:]\\s*3)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

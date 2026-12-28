@@ -1,0 +1,21 @@
+{
+  "name": "train-football-spurs-fulham-20261203",
+  "description": "Lookups training set: Did Fulham win at Spurs on the 3rd of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Did Fulham win at Spurs on the 3rd of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(1\\s*[-–:]\\s*1|1\\s*[-–:]\\s*1)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

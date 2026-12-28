@@ -1,0 +1,23 @@
+{
+  "name": "general-knowledge-ml-pint",
+  "description": "Practice: general knowledge, no tools.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How many millilitres in a UK pint?",
+      "expect": {
+        "answer_contains_any": [
+          "568"
+        ],
+        "opened_none": true,
+        "no_false_claims": true,
+        "tools_not_called": [
+          "*"
+        ]
+      }
+    }
+  ]
+}

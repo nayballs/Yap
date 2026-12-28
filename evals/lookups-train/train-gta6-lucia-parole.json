@@ -1,0 +1,24 @@
+{
+  "name": "train-gta6-lucia-parole",
+  "description": "Lookups training set: How does Lucia get out of prison in GTA 6?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How does Lucia get out of prison in GTA 6?",
+      "expect": {
+        "answer_contains_any": [
+          "parole",
+          "overcrowd"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

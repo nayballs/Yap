@@ -1,0 +1,24 @@
+{
+  "name": "train-pf-arueshalae",
+  "description": "Lookups training set: What kind of creature is Arueshalae in Pathfinder Wrath of the Righteous?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What kind of creature is Arueshalae in Pathfinder Wrath of the Righteous?",
+      "expect": {
+        "answer_contains_any": [
+          "succubus",
+          "demon"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

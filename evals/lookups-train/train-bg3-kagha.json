@@ -1,0 +1,23 @@
+{
+  "name": "train-bg3-kagha",
+  "description": "Lookups training set: Who is the druid leading the Emerald Grove ritual when you arrive in Baldur's Gate 3?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who is the druid leading the Emerald Grove ritual when you arrive in Baldur's Gate 3?",
+      "expect": {
+        "answer_contains_any": [
+          "Kagha"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

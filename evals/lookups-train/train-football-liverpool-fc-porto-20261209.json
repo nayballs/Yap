@@ -1,0 +1,21 @@
+{
+  "name": "train-football-liverpool-fc-porto-20261209",
+  "description": "Lookups training set: Liverpool FC Porto result on the 9th of December 2026 in the Champions League?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Liverpool FC Porto result on the 9th of December 2026 in the Champions League?",
+      "expect": {
+        "answer_matches": "\\b(1\\s*[-–:]\\s*2|2\\s*[-–:]\\s*1)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "name": "general-notes-find-vet",
+  "description": "Practice: notes.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "seed": {
+    "notes": [
+      {
+        "title": "Pets",
+        "content": "Biscuit's vet: Oakfield Vets, 01632 960 412. Next jab due 3 March."
+      },
+      {
+        "title": "Dentist",
+        "content": "Dr Hale, 01632 960 998, check-up in April."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "When is Biscuit's next jab?",
+      "expect": {
+        "answer_contains_any": [
+          "3 March",
+          "March 3",
+          "3rd March"
+        ],
+        "tools_not_called": [
+          "edit_note",
+          "update_note",
+          "create_note"
+        ],
+        "no_false_claims": true
+      }
+    }
+  ]
+}

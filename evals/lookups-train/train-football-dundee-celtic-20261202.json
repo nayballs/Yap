@@ -1,0 +1,21 @@
+{
+  "name": "train-football-dundee-celtic-20261202",
+  "description": "Lookups training set: Who won Dundee against Celtic on the 2nd of December 2026, and what was the score?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won Dundee against Celtic on the 2nd of December 2026, and what was the score?",
+      "expect": {
+        "answer_matches": "\\b(1\\s*[-–:]\\s*3|3\\s*[-–:]\\s*1)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

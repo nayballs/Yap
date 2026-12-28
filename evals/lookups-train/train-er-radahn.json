@@ -1,0 +1,25 @@
+{
+  "name": "train-er-radahn",
+  "description": "Lookups training set: Where is Starscourge Radahn fought in Elden Ring?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Where is Starscourge Radahn fought in Elden Ring?",
+      "expect": {
+        "answer_contains_any": [
+          "Redmane",
+          "Caelid",
+          "Wailing Dunes"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

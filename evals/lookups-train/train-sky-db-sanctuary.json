@@ -1,0 +1,23 @@
+{
+  "name": "train-sky-db-sanctuary",
+  "description": "Lookups training set: Where is the Dark Brotherhood sanctuary in Skyrim?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Where is the Dark Brotherhood sanctuary in Skyrim?",
+      "expect": {
+        "answer_contains_any": [
+          "Falkreath"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

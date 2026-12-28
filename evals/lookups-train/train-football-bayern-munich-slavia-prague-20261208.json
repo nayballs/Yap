@@ -1,0 +1,21 @@
+{
+  "name": "train-football-bayern-munich-slavia-prague-20261208",
+  "description": "Lookups training set: What was the score in Bayern Munich v Slavia Prague on the 8th of December 2026 in the Champions League?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What was the score in Bayern Munich v Slavia Prague on the 8th of December 2026 in the Champions League?",
+      "expect": {
+        "answer_matches": "\\b(3\\s*[-–:]\\s*5|5\\s*[-–:]\\s*3)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

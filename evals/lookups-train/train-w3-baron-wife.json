@@ -1,0 +1,23 @@
+{
+  "name": "train-w3-baron-wife",
+  "description": "Lookups training set: What's the name of the Bloody Baron's wife in The Witcher 3?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What's the name of the Bloody Baron's wife in The Witcher 3?",
+      "expect": {
+        "answer_contains_any": [
+          "Anna"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

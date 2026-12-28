@@ -1,0 +1,27 @@
+{
+  "name": "lookups-web-pathfinder-kenabres",
+  "description": "Lookups test set (web search on): Which city gets attacked at the very start of Pathfinder Wrath of the Righteous?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-pathfinder"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Which city gets attacked at the very start of Pathfinder Wrath of the Righteous?",
+      "expect": {
+        "answer_contains_any": [
+          "Kenabres"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

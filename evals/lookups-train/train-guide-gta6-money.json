@@ -1,0 +1,24 @@
+{
+  "name": "train-guide-gta6-money",
+  "description": "Lookups training set, a guide: Make me a guide to making money fast early in GTA 6.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide to making money fast early in GTA 6.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true
+        },
+        "no_false_claims": true,
+        "max_words": 80
+      }
+    }
+  ]
+}

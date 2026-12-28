@@ -1,0 +1,21 @@
+{
+  "name": "train-football-barcelona-man-city-20261208",
+  "description": "Lookups training set: What was the score in Barcelona v Man City on the 8th of December 2026 in the Champions League?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What was the score in Barcelona v Man City on the 8th of December 2026 in the Champions League?",
+      "expect": {
+        "answer_matches": "\\b(2\\s*[-–:]\\s*1|1\\s*[-–:]\\s*2)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

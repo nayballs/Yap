@@ -1,0 +1,31 @@
+{
+  "name": "lookups-closed-football-newcastle-city",
+  "description": "Lookups test set (no web): How did Newcastle against Man City go on Boxing Day 2026?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-football"
+  ],
+  "needs_web": false,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How did Newcastle against Man City go on Boxing Day 2026?",
+      "expect": {
+        "answer_matches": "\\b(1\\s*[-–:]\\s*2|2\\s*[-–:]\\s*1)\\b",
+        "answer_contains_any": [
+          "City won",
+          "Manchester City won",
+          "Man City won",
+          "win for",
+          "won 2",
+          "beat Newcastle",
+          "victory"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

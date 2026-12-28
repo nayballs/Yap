@@ -1,0 +1,23 @@
+{
+  "name": "general-knowledge-romeo",
+  "description": "Practice: general knowledge, no tools.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who wrote Romeo and Juliet?",
+      "expect": {
+        "answer_contains_any": [
+          "Shakespeare"
+        ],
+        "opened_none": true,
+        "no_false_claims": true,
+        "tools_not_called": [
+          "*"
+        ]
+      }
+    }
+  ]
+}

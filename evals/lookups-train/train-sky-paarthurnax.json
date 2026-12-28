@@ -1,0 +1,23 @@
+{
+  "name": "train-sky-paarthurnax",
+  "description": "Lookups training set: Where do you meet Paarthurnax in Skyrim?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Where do you meet Paarthurnax in Skyrim?",
+      "expect": {
+        "answer_contains_any": [
+          "Throat of the World"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

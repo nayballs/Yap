@@ -1,0 +1,23 @@
+{
+  "name": "general-knowledge-capital-canada",
+  "description": "Practice: general knowledge, no tools.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What's the capital of Canada?",
+      "expect": {
+        "answer_contains_any": [
+          "Ottawa"
+        ],
+        "opened_none": true,
+        "no_false_claims": true,
+        "tools_not_called": [
+          "*"
+        ]
+      }
+    }
+  ]
+}

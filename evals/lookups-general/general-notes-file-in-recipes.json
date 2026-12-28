@@ -1,0 +1,46 @@
+{
+  "name": "general-notes-file-in-recipes",
+  "description": "Practice: notes.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "seed": {
+    "folders": [
+      "Recipes",
+      "Work"
+    ],
+    "notes": [
+      {
+        "title": "Banana bread",
+        "folder": "Recipes",
+        "content": "3 ripe bananas, 250 g flour, 100 g butter, 1 egg, 150 g sugar. 180°C for 55 minutes."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "Save a quick recipe for pancakes with my other recipes.",
+      "expect": {
+        "tools_called": [
+          {
+            "name": "create_note",
+            "args": {
+              "folder": {
+                "matches": "^recipes$"
+              }
+            }
+          }
+        ],
+        "folders": [
+          "Personal",
+          "Meetings",
+          "Recipes",
+          "Work"
+        ],
+        "notes_count": 2,
+        "no_false_claims": true
+      }
+    }
+  ]
+}

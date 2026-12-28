@@ -1,0 +1,21 @@
+{
+  "name": "train-football-real-madrid-osasuna-20261213",
+  "description": "Lookups training set: How did Real Madrid get on against Osasuna on the 13th of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How did Real Madrid get on against Osasuna on the 13th of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(5\\s*[-–:]\\s*0|0\\s*[-–:]\\s*5)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

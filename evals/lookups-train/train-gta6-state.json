@@ -1,0 +1,23 @@
+{
+  "name": "train-gta6-state",
+  "description": "Lookups training set: What's the fictional state in GTA 6 called?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What's the fictional state in GTA 6 called?",
+      "expect": {
+        "answer_contains_any": [
+          "Leonida"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

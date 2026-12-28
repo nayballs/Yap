@@ -1,0 +1,27 @@
+{
+  "name": "lookups-closed-gta6-dreaquan",
+  "description": "Lookups test set (no web): In GTA 6, who is Jason's childhood friend who helps him and Lucia move to Vice City?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-gta6"
+  ],
+  "needs_web": false,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "In GTA 6, who is Jason's childhood friend who helps him and Lucia move to Vice City?",
+      "expect": {
+        "answer_contains_any": [
+          "Dre'Quan",
+          "DreQuan",
+          "Dre’Quan",
+          "Dre Quan"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

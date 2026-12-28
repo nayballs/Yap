@@ -1,0 +1,21 @@
+{
+  "name": "train-football-aek-athens-galatasaray-20261208",
+  "description": "Lookups training set: AEK Athens Galatasaray result on the 8th of December 2026 in the Champions League?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "AEK Athens Galatasaray result on the 8th of December 2026 in the Champions League?",
+      "expect": {
+        "answer_matches": "\\b(3\\s*[-–:]\\s*3|3\\s*[-–:]\\s*3)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

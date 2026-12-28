@@ -1,0 +1,23 @@
+{
+  "name": "train-sky-whiterun-jarl",
+  "description": "Lookups training set: Who is the Jarl of Whiterun in Skyrim?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who is the Jarl of Whiterun in Skyrim?",
+      "expect": {
+        "answer_contains_any": [
+          "Balgruuf"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

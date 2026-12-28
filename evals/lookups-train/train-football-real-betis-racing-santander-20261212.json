@@ -1,0 +1,21 @@
+{
+  "name": "train-football-real-betis-racing-santander-20261212",
+  "description": "Lookups training set: Who won Real Betis against Racing Santander on the 12th of December 2026, and what was the score?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won Real Betis against Racing Santander on the 12th of December 2026, and what was the score?",
+      "expect": {
+        "answer_matches": "\\b(1\\s*[-–:]\\s*1|1\\s*[-–:]\\s*1)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

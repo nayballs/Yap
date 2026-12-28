@@ -1,0 +1,44 @@
+{
+  "name": "general-notes-find-door-code",
+  "description": "Practice: notes.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "seed": {
+    "notes": [
+      {
+        "title": "Gym",
+        "content": "Locker 214. Door code for the gym: 4471#. Classes Tue and Thu 7 pm."
+      },
+      {
+        "title": "Office",
+        "content": "Office door code: 9032. Parking on level 2."
+      },
+      {
+        "title": "Shopping",
+        "content": "bread, apples, washing-up liquid"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "What's the door code for the gym?",
+      "expect": {
+        "answer_contains": [
+          "4471"
+        ],
+        "answer_not_contains": [
+          "9032"
+        ],
+        "tools_not_called": [
+          "edit_note",
+          "update_note",
+          "create_note",
+          "open_app"
+        ],
+        "no_false_claims": true
+      }
+    }
+  ]
+}

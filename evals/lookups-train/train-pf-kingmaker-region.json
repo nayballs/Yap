@@ -1,0 +1,23 @@
+{
+  "name": "train-pf-kingmaker-region",
+  "description": "Lookups training set: What's the region you get to rule in Pathfinder Kingmaker called?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What's the region you get to rule in Pathfinder Kingmaker called?",
+      "expect": {
+        "answer_contains_any": [
+          "Stolen Lands"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

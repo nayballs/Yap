@@ -1,0 +1,31 @@
+{
+  "name": "lookups-closed-dos2-lone-wolf",
+  "description": "Lookups test set (no web): How does the Lone Wolf talent work in Divinity Original Sin 2?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-dos2"
+  ],
+  "needs_web": false,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How does the Lone Wolf talent work in Divinity Original Sin 2?",
+      "expect": {
+        "answer_matches": "doubl|twice|2x|x2",
+        "answer_contains_any": [
+          "party",
+          "companion",
+          "alone",
+          "solo",
+          "one other",
+          "duo",
+          "two"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

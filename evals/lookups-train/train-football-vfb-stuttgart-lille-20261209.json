@@ -1,0 +1,21 @@
+{
+  "name": "train-football-vfb-stuttgart-lille-20261209",
+  "description": "Lookups training set: Who won VfB Stuttgart against Lille on the 9th of December 2026, and what was the score in the Champions League?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won VfB Stuttgart against Lille on the 9th of December 2026, and what was the score in the Champions League?",
+      "expect": {
+        "answer_matches": "\\b(0\\s*[-–:]\\s*1|1\\s*[-–:]\\s*0)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

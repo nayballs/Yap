@@ -1,0 +1,29 @@
+{
+  "name": "lookups-web-football-edinburgh-derby",
+  "description": "Lookups test set (web search on): Who won the Edinburgh derby on the 27th of December 2026, and who scored?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-football"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won the Edinburgh derby on the 27th of December 2026, and who scored?",
+      "expect": {
+        "answer_contains_any": [
+          "Hearts",
+          "Heart of Midlothian"
+        ],
+        "answer_matches": "(Altena|\\b1\\s*[-–:]\\s*0\\b)",
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

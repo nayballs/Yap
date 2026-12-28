@@ -1,0 +1,27 @@
+{
+  "name": "train-w3-dlc-villain",
+  "description": "Lookups training set: Who is the villain of The Witcher 3's Hearts of Stone expansion?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who is the villain of The Witcher 3's Hearts of Stone expansion?",
+      "expect": {
+        "answer_contains_any": [
+          "O'Dimm",
+          "ODimm",
+          "O’Dimm",
+          "Man of Glass",
+          "Gaunter"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

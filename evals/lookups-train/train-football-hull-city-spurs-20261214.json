@@ -1,0 +1,21 @@
+{
+  "name": "train-football-hull-city-spurs-20261214",
+  "description": "Lookups training set: Who won Hull City against Spurs on the 14th of December 2026, and what was the score?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won Hull City against Spurs on the 14th of December 2026, and what was the score?",
+      "expect": {
+        "answer_matches": "\\b(2\\s*[-–:]\\s*0|0\\s*[-–:]\\s*2)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

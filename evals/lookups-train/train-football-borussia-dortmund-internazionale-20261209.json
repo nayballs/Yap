@@ -1,0 +1,21 @@
+{
+  "name": "train-football-borussia-dortmund-internazionale-20261209",
+  "description": "Lookups training set: Who won Borussia Dortmund against Internazionale on the 9th of December 2026, and what was the score in the Champions League?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who won Borussia Dortmund against Internazionale on the 9th of December 2026, and what was the score in the Champions League?",
+      "expect": {
+        "answer_matches": "\\b(2\\s*[-–:]\\s*1|1\\s*[-–:]\\s*2)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

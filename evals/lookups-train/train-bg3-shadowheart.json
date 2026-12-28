@@ -1,0 +1,23 @@
+{
+  "name": "train-bg3-shadowheart",
+  "description": "Lookups training set: Which goddess does Shadowheart worship at the start of Baldur's Gate 3?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Which goddess does Shadowheart worship at the start of Baldur's Gate 3?",
+      "expect": {
+        "answer_contains_any": [
+          "Shar"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

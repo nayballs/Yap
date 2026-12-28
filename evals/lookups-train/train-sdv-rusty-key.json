@@ -1,0 +1,25 @@
+{
+  "name": "train-sdv-rusty-key",
+  "description": "Lookups training set: How do you get the Rusty Key in Stardew Valley?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How do you get the Rusty Key in Stardew Valley?",
+      "expect": {
+        "answer_matches": "\\b60\\b|sixty",
+        "answer_contains_any": [
+          "museum",
+          "donat"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

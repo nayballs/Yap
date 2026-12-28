@@ -1,0 +1,26 @@
+{
+  "name": "lookups-closed-gta6-platforms",
+  "description": "Lookups test set (no web): What can I play GTA 6 on? Is it out on PC?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-gta6"
+  ],
+  "needs_web": false,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What can I play GTA 6 on? Is it out on PC?",
+      "expect": {
+        "answer_contains_any": [
+          "PlayStation 5",
+          "PS5"
+        ],
+        "answer_matches": "Xbox Series",
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

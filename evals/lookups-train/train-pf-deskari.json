@@ -1,0 +1,23 @@
+{
+  "name": "train-pf-deskari",
+  "description": "Lookups training set: Who is the demon lord behind the Worldwound in Pathfinder Wrath of the Righteous?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who is the demon lord behind the Worldwound in Pathfinder Wrath of the Righteous?",
+      "expect": {
+        "answer_contains_any": [
+          "Deskari"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

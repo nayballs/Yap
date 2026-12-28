@@ -1,0 +1,21 @@
+{
+  "name": "train-sdv-ancient-fruit",
+  "description": "Lookups training set: How long does Ancient Fruit take to grow in Stardew Valley?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How long does Ancient Fruit take to grow in Stardew Valley?",
+      "expect": {
+        "answer_matches": "\\b28\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

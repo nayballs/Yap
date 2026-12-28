@@ -1,0 +1,25 @@
+{
+  "name": "lookups-web-gta6-release-date",
+  "description": "Lookups test set (web search on): What date did GTA 6 actually come out?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-gta6"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What date did GTA 6 actually come out?",
+      "expect": {
+        "answer_matches": "19(th)?\\s+(of\\s+)?November|November\\s+19",
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

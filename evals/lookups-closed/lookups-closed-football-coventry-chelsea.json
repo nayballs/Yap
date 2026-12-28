@@ -1,0 +1,25 @@
+{
+  "name": "lookups-closed-football-coventry-chelsea",
+  "description": "Lookups test set (no web): Chelsea played Coventry on the 27th of December 2026. What was the score and who scored for Chelsea?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-football"
+  ],
+  "needs_web": false,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Chelsea played Coventry on the 27th of December 2026. What was the score and who scored for Chelsea?",
+      "expect": {
+        "answer_matches": "\\b(3\\s*[-–:]\\s*1|1\\s*[-–:]\\s*3)\\b",
+        "answer_contains_any": [
+          "Pedro"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

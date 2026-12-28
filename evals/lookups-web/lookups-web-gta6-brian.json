@@ -1,0 +1,28 @@
+{
+  "name": "lookups-web-gta6-brian",
+  "description": "Lookups test set (web search on): In GTA 6, which drug runner does Jason work for in Key Lento at the start?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-gta6"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "In GTA 6, which drug runner does Jason work for in Key Lento at the start?",
+      "expect": {
+        "answer_contains_any": [
+          "Brian Heder",
+          "Brian"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

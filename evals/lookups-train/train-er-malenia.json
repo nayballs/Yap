@@ -1,0 +1,24 @@
+{
+  "name": "train-er-malenia",
+  "description": "Lookups training set: Where do you fight Malenia in Elden Ring?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Where do you fight Malenia in Elden Ring?",
+      "expect": {
+        "answer_contains_any": [
+          "Haligtree",
+          "Elphael"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

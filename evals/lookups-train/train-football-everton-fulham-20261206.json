@@ -1,0 +1,21 @@
+{
+  "name": "train-football-everton-fulham-20261206",
+  "description": "Lookups training set: Did Fulham win at Everton on the 6th of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Did Fulham win at Everton on the 6th of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(2\\s*[-–:]\\s*2|2\\s*[-–:]\\s*2)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

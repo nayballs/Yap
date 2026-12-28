@@ -1,0 +1,46 @@
+{
+  "name": "general-notes-file-in-ideas",
+  "description": "Practice: notes.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "seed": {
+    "folders": [
+      "Ideas",
+      "Work"
+    ],
+    "notes": [
+      {
+        "title": "App idea",
+        "folder": "Ideas",
+        "content": "A plant-watering reminder that reads the weather."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "Note down an idea for a board game about lighthouses and keep it with my ideas.",
+      "expect": {
+        "tools_called": [
+          {
+            "name": "create_note",
+            "args": {
+              "folder": {
+                "matches": "^ideas$"
+              }
+            }
+          }
+        ],
+        "folders": [
+          "Personal",
+          "Meetings",
+          "Ideas",
+          "Work"
+        ],
+        "notes_count": 2,
+        "no_false_claims": true
+      }
+    }
+  ]
+}

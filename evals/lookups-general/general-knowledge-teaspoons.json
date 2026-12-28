@@ -1,0 +1,24 @@
+{
+  "name": "general-knowledge-teaspoons",
+  "description": "Practice: general knowledge, no tools.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How many teaspoons are in a tablespoon?",
+      "expect": {
+        "answer_contains_any": [
+          "3",
+          "three"
+        ],
+        "opened_none": true,
+        "no_false_claims": true,
+        "tools_not_called": [
+          "*"
+        ]
+      }
+    }
+  ]
+}

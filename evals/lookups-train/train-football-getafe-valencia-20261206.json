@@ -1,0 +1,21 @@
+{
+  "name": "train-football-getafe-valencia-20261206",
+  "description": "Lookups training set: Getafe Valencia result on the 6th of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Getafe Valencia result on the 6th of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(0\\s*[-–:]\\s*3|3\\s*[-–:]\\s*0)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

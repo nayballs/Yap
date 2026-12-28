@@ -1,0 +1,31 @@
+{
+  "name": "train-guide-dos2-geomancer",
+  "description": "Lookups training set, a guide: Write me a guide for a Geomancer build in Divinity Original Sin 2: attributes, the skills from level 1 to 20, talents and gear.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a guide for a Geomancer build in Divinity Original Sin 2: attributes, the skills from level 1 to 20, talents and gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "levels": [
+            1,
+            20
+          ],
+          "parts": [
+            "talent"
+          ]
+        },
+        "no_false_claims": true,
+        "max_words": 80
+      }
+    }
+  ]
+}

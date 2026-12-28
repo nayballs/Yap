@@ -1,0 +1,23 @@
+{
+  "name": "general-knowledge-weeks-year",
+  "description": "Practice: general knowledge, no tools.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How many weeks are in a year?",
+      "expect": {
+        "answer_contains_any": [
+          "52"
+        ],
+        "opened_none": true,
+        "no_false_claims": true,
+        "tools_not_called": [
+          "*"
+        ]
+      }
+    }
+  ]
+}

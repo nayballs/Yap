@@ -1,0 +1,21 @@
+{
+  "name": "train-football-aberdeen-dundee-united-20261205",
+  "description": "Lookups training set: Did Dundee United win at Aberdeen on the 5th of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Did Dundee United win at Aberdeen on the 5th of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(1\\s*[-–:]\\s*2|2\\s*[-–:]\\s*1)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

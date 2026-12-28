@@ -1,0 +1,25 @@
+{
+  "name": "lookups-web-gta6-day-one",
+  "description": "Lookups test set (web search on): How much money did GTA 6 make in retail sales on day one?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-gta6"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How much money did GTA 6 make in retail sales on day one?",
+      "expect": {
+        "answer_matches": "3\\.79",
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

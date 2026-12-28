@@ -1,0 +1,27 @@
+{
+  "name": "train-guide-er-bleed",
+  "description": "Lookups training set, a guide: Make me a guide for a bleed build in Elden Ring: stats, the best weapons and where to find them, talismans and armour.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide for a bleed build in Elden Ring: stats, the best weapons and where to find them, talismans and armour.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "talisman"
+          ]
+        },
+        "no_false_claims": true,
+        "max_words": 80
+      }
+    }
+  ]
+}

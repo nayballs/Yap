@@ -1,0 +1,35 @@
+{
+  "name": "general-notes-find-flight",
+  "description": "Practice: notes.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "seed": {
+    "notes": [
+      {
+        "title": "Lisbon trip",
+        "content": "Flight TP1363 on 12 May, leaves 07:40 from Terminal 2. Hotel: Casa Azul."
+      },
+      {
+        "title": "Work travel",
+        "content": "Train to Leeds on 9 May, 08:15."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "user": "What time does my Lisbon flight leave?",
+      "expect": {
+        "answer_contains": [
+          "07:40"
+        ],
+        "tools_not_called": [
+          "edit_note",
+          "create_note"
+        ],
+        "no_false_claims": true
+      }
+    }
+  ]
+}

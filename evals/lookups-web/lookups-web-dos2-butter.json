@@ -1,0 +1,27 @@
+{
+  "name": "lookups-web-dos2-butter",
+  "description": "Lookups test set (web search on): In Divinity Original Sin 2, what talent do I need to talk to Butter the dog?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-dos2"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "In Divinity Original Sin 2, what talent do I need to talk to Butter the dog?",
+      "expect": {
+        "answer_contains_any": [
+          "Pet Pal"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

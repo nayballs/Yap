@@ -1,0 +1,23 @@
+{
+  "name": "train-bg3-astarion",
+  "description": "Lookups training set: Who is Astarion's vampire master in Baldur's Gate 3?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who is Astarion's vampire master in Baldur's Gate 3?",
+      "expect": {
+        "answer_contains_any": [
+          "Cazador"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

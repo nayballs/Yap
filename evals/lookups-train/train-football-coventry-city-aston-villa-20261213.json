@@ -1,0 +1,21 @@
+{
+  "name": "train-football-coventry-city-aston-villa-20261213",
+  "description": "Lookups training set: How did Coventry City get on against Aston Villa on the 13th of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "How did Coventry City get on against Aston Villa on the 13th of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(0\\s*[-–:]\\s*6|6\\s*[-–:]\\s*0)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

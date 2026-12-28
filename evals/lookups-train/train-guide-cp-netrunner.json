@@ -1,0 +1,27 @@
+{
+  "name": "train-guide-cp-netrunner",
+  "description": "Lookups training set, a guide: Write me a guide for a netrunner build in Cyberpunk 2077: attributes, perks, cyberware and quickhacks.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a guide for a netrunner build in Cyberpunk 2077: attributes, perks, cyberware and quickhacks.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "cyberware"
+          ]
+        },
+        "no_false_claims": true,
+        "max_words": 80
+      }
+    }
+  ]
+}

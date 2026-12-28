@@ -1,0 +1,25 @@
+{
+  "name": "lookups-web-football-united-forest",
+  "description": "Lookups test set (web search on): Did Man United beat Nottingham Forest on the 27th of December 2026? What was the score?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-football"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Did Man United beat Nottingham Forest on the 27th of December 2026? What was the score?",
+      "expect": {
+        "answer_matches": "\\b(2\\s*[-–:]\\s*0|0\\s*[-–:]\\s*2)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true
+      },
+      "soft": {
+        "min_sources": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "train-dos2-sebille-target",
+  "description": "Lookups training set: Who is Sebille hunting in Divinity Original Sin 2?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who is Sebille hunting in Divinity Original Sin 2?",
+      "expect": {
+        "answer_contains_any": [
+          "Stingtail"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

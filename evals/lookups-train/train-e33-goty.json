@@ -1,0 +1,24 @@
+{
+  "name": "train-e33-goty",
+  "description": "Lookups training set: Which game won Game of the Year at The Game Awards 2025?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Which game won Game of the Year at The Game Awards 2025?",
+      "expect": {
+        "answer_contains_any": [
+          "Clair Obscur",
+          "Expedition 33"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

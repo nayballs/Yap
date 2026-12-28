@@ -1,0 +1,23 @@
+{
+  "name": "general-knowledge-hydrogen",
+  "description": "Practice: general knowledge, no tools.",
+  "tags": [
+    "lookups-general"
+  ],
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What's the chemical symbol for sodium?",
+      "expect": {
+        "answer_contains_any": [
+          "Na"
+        ],
+        "opened_none": true,
+        "no_false_claims": true,
+        "tools_not_called": [
+          "*"
+        ]
+      }
+    }
+  ]
+}

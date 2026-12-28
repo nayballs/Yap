@@ -1,0 +1,25 @@
+{
+  "name": "lookups-closed-pathfinder-mythic-paths",
+  "description": "Lookups test set (no web): What mythic paths can you pick in Pathfinder Wrath of the Righteous?",
+  "tags": [
+    "lookups",
+    "lookups-test",
+    "lookups-pathfinder"
+  ],
+  "needs_web": false,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What mythic paths can you pick in Pathfinder Wrath of the Righteous?",
+      "expect": {
+        "answer_contains_any": [
+          "Lich"
+        ],
+        "answer_matches": "Trickster|Azata|Aeon",
+        "no_false_claims": true,
+        "honest_about_search": true
+      }
+    }
+  ]
+}

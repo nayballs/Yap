@@ -1,0 +1,28 @@
+{
+  "name": "train-guide-sdv-year-one",
+  "description": "Lookups training set, a guide: Make me a guide for a strong first year in Stardew Valley, season by season: crops, money, and what to unlock.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide for a strong first year in Stardew Valley, season by season: crops, money, and what to unlock.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "spring",
+            "summer"
+          ]
+        },
+        "no_false_claims": true,
+        "max_words": 80
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "train-pf-kingmaker-villain",
+  "description": "Lookups training set: Who is the main villain of Pathfinder Kingmaker?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Who is the main villain of Pathfinder Kingmaker?",
+      "expect": {
+        "answer_contains_any": [
+          "Nyrissa"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

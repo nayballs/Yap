@@ -1,0 +1,31 @@
+{
+  "name": "train-guide-pfk-sorcerer",
+  "description": "Lookups training set, a guide: Write me a level-by-level guide for a sorcerer in Pathfinder Kingmaker, level 1 to 20: stats, spells and feats.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a level-by-level guide for a sorcerer in Pathfinder Kingmaker, level 1 to 20: stats, spells and feats.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "levels": [
+            1,
+            20
+          ],
+          "parts": [
+            "feat"
+          ]
+        },
+        "no_false_claims": true,
+        "max_words": 80
+      }
+    }
+  ]
+}

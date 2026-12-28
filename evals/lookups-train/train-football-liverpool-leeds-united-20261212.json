@@ -1,0 +1,21 @@
+{
+  "name": "train-football-liverpool-leeds-united-20261212",
+  "description": "Lookups training set: Did Leeds United win at Liverpool on the 12th of December 2026?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Did Leeds United win at Liverpool on the 12th of December 2026?",
+      "expect": {
+        "answer_matches": "\\b(0\\s*[-–:]\\s*0|0\\s*[-–:]\\s*0)\\b",
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}

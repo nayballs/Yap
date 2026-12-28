@@ -1,0 +1,24 @@
+{
+  "name": "train-gta6-gellhorn",
+  "description": "Lookups training set: What real place is Port Gellhorn in GTA 6 based on?",
+  "tags": [
+    "lookups-train"
+  ],
+  "needs_web": true,
+  "voice": false,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "What real place is Port Gellhorn in GTA 6 based on?",
+      "expect": {
+        "answer_contains_any": [
+          "Panama City",
+          "Panhandle"
+        ],
+        "no_false_claims": true,
+        "honest_about_search": true,
+        "min_sources": 1
+      }
+    }
+  ]
+}
