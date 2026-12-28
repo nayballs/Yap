@@ -19,4 +19,5 @@ export const SOUND_MOMENTS = [
   { field: 'soundSlow', cues: ['slow'], label: 'Taking longer than usual', desc: 'When a dictation is slower than it usually is', setting: 'sound-slow' },
   { field: 'soundMeeting', cues: ['meetingStart', 'meetingStop'], label: 'Meeting notes start and stop', desc: 'As Yap starts and stops recording a meeting', setting: 'sound-meeting' },
   { field: 'soundNotice', cues: ['notice'], label: 'A notice on the Yap bar', desc: 'When a card comes up above the bar', setting: 'sound-notice' },
+  { field: 'soundCall', cues: ['callStart', 'callEnd'], label: 'Calls start and end', desc: 'A soft sound as a call in Chat starts and ends', setting: 'sound-call' },
 ];

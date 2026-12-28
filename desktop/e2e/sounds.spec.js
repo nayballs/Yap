@@ -20,7 +20,7 @@ import {
   pressHotkey,
 } from './support/fixtures.js';
 
-const MOMENTS = ['start', 'stop', 'locked', 'cancelled', 'error', 'slow', 'meetingStart', 'meetingStop', 'notice'];
+const MOMENTS = ['start', 'stop', 'locked', 'cancelled', 'error', 'slow', 'meetingStart', 'meetingStop', 'notice', 'callStart', 'callEnd'];
 
 const heard = (yap, clear = false) => yap.invoke('sound_e2e_heard', { clear });
 /** The sounds moments played (not Settings' ▶), oldest first. */

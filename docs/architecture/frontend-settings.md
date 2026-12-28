@@ -394,7 +394,8 @@ on an element that also has a `settings.css` class (`set-note`,
   then a row per moment, its ▶ (that sound in the pack picked) and its
   switch: Dictation starts / stops, Hands-free, Dictation cancelled,
   Something went wrong, Taking longer than usual, Meeting notes start and
-  stop, A notice on the Yap bar (`soundStart` … `soundNotice`). With Sounds
+  stop, A notice on the Yap bar, Calls start and end (`soundStart` …
+  `soundNotice`, `soundCall`). With Sounds
   off the pack, the device and the switches are greyed out (kept as they
   were); ▶ still plays, to listen before switching them on. **While you
   dictate**: "Live

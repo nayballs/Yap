@@ -1,6 +1,7 @@
 //! Yap's sounds, so you can *hear* what it's doing: a dictation starting
 //! and stopping, going hands-free, cancelled, failing or slow, meeting
-//! notes starting and stopping, a card on the Yap bar. Each moment's sound
+//! notes starting and stopping, a card on the Yap bar, a call in Chat
+//! starting and ending. Each moment's sound
 //! comes from the pack chosen in Settings → Dictation → Sounds
 //! (`sound/packs.rs`: Classic, Soft, Crisp, Minimal, made from numbers as
 //! they play), at the sounds' volume, on the output device chosen there
@@ -87,6 +88,7 @@ pub fn moment_on(cfg: &crate::config::YapConfig, cue: Cue) -> bool {
         Cue::Slow => cfg.sound_slow,
         Cue::MeetingStart | Cue::MeetingStop => cfg.sound_meeting,
         Cue::Notice => cfg.sound_notice,
+        Cue::CallStart | Cue::CallEnd => cfg.sound_call,
     }
 }
 
@@ -241,7 +243,9 @@ fn play_here(pack: Pack, cue: Cue, peak: f32, volume: f32, device: Option<&str>,
 fn output(samples: Vec<f32>, device: Option<&str>, limit: Duration, stop: &dyn Fn() -> bool) {
     if let Some(out) = open_output(device) {
         let player = rodio::Player::connect_new(out.mixer());
-        player.append(mono(samples));
+        // On a call, copied to the echo canceller as Yap's voice is, so the
+        // call never hears its own sounds as you talking (a no-op otherwise).
+        player.append(crate::chat::call::echo::Tap::new(mono(samples), 1.0));
         wait_played_or(&player, limit, stop);
     }
 }
@@ -492,8 +496,8 @@ mod tests {
         assert_eq!(buffer.collect::<Vec<f32>>(), samples);
     }
 
-    /// New installs: start, stop, hands-free and cancelled on, the rest
-    /// off, in Classic at full volume; the master switch off plays none,
+    /// New installs: start, stop, hands-free, cancelled and a call's on,
+    /// the rest off, in Classic at full volume; the master switch off plays none,
     /// and so does no volume.
     #[test]
     fn the_moments_on_by_default_and_the_switches() {
@@ -501,7 +505,7 @@ mod tests {
         let s = Settings::of(&cfg);
         assert_eq!(s.pack, packs::CLASSIC);
         let on: Vec<Cue> = Cue::ALL.into_iter().filter(|c| s.wants(*c).is_some()).collect();
-        assert_eq!(on, [Cue::Start, Cue::Stop, Cue::Locked, Cue::Cancelled]);
+        assert_eq!(on, [Cue::Start, Cue::Stop, Cue::Locked, Cue::Cancelled, Cue::CallStart, Cue::CallEnd]);
         assert_eq!(s.wants(Cue::Start), Some((packs::CLASSIC, MAX_GAIN)));
 
         cfg.sound_meeting = true;
