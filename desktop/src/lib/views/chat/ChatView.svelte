@@ -703,7 +703,8 @@
       // tools (its sections landing), or deleted.
       listen('yap-note-changed', (e) => doc.onNoteChanged(e.payload)),
       listen('yap-note-deleted', (e) => doc.onNoteDeleted(e.payload)),
-      listen('yap-chat-dictation', (e) => chat.onChatDictation(e.payload)),
+      // (A thread's reply box beside the chat takes it while its mic is on: ThreadsTab.)
+      listen('yap-chat-dictation', (e) => (chatThreads.dictation ? chatThreads.dictation(e.payload) : chat.onChatDictation(e.payload))),
       // The quote over the box, taken by a question asked out loud (or
       // given back: no answer came).
       listen('yap-chat-quote', (e) => chat.onQuote(e.payload)),

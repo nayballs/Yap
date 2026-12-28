@@ -961,6 +961,13 @@ Start) are its **threads**: phase 2 of the "Threads for Code chats" plan.
   markers left out), its checklist card, its working line, its branch chip and
   **Reply in thread** (`chat_send` to the thread's conversation, exactly as typed in
   it: a turn of its own, reported back to no one), its model and effort under it.
+- **Like the Claude app's** (follow-up): a filter beside Search threads (one group
+  only), expand in the panel's tab row, the model muted on rows, and a thread's pull
+  request (`code_chat_pull_requests` for its conversation: `#N` with GitHub's PR
+  icon) in place of its branch once there is one. The reply box has the mic
+  (`chat_dictate`) and ■ while the thread works and nothing is typed (`agent_stop`
+  on its live agents). With the box focused or its mic on, `yap-chat-dictation`
+  goes to it (`chatThreads.dictation`, ChatView) instead of Chat's own box.
 - **The title bar's Threads button** (`stores/chatThreads.svelte.js`, ControlPanel)
   shows on a Code chat that isn't itself a thread; its dot counts threads waiting on
   the person (ChatView counts them on every `yap-code-links` and `yap-agent`). A

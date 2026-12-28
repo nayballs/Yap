@@ -41,9 +41,15 @@
   let showAllTodos = $state(false);
   let bodyEl = $state(null);
   let boxEl = $state(null);
+  /** Search threads' filter: one group only (its state), or all. */
+  let only = $state(null);
+  let filterOpen = $state(false);
+  /** Each thread's pull request once it has one (`gh`, agents/prs.rs), by id: `{ number, state }`. */
+  let prs = $state({});
+  let stopping = $state(false);
 
   const open = $derived(doc.thread != null ? (threads.find((t) => t.id === doc.thread) ?? null) : null);
-  const groups = $derived(threadGroups(threads, query));
+  const groups = $derived(threadGroups(threads, query).filter((g) => only == null || g.state === only));
   const shown = $derived(threadMessages(conv?.messages));
   const todos = $derived(open?.todos ?? []);
   /** What the open thread's Claude waits on the person for: a step to allow, a plan, a question (its decision card). */
@@ -70,6 +76,24 @@
       /* keep the last */
     }
     loaded = true;
+    loadPrs();
+  }
+
+  // A thread on its own branch: its pull request, once there is one (the
+  // Claude app's #N chip), else its branch. Asked again at most each minute.
+  const prAsked = new Map();
+  function loadPrs() {
+    const at = Date.now();
+    for (const t of threads) {
+      if (!t.branch || at - (prAsked.get(t.id) ?? 0) < 60_000) continue;
+      prAsked.set(t.id, at);
+      invoke('code_chat_pull_requests', { conversation: t.id })
+        .then((r) => {
+          const pr = r?.status === 'ok' && r.branch === t.branch ? r.list?.[0] : null;
+          prs = { ...prs, [t.id]: pr ? { number: pr.number, state: pr.state, title: pr.title } : null };
+        })
+        .catch(() => {});
+    }
   }
 
   async function loadThread() {
@@ -151,6 +175,53 @@
     }
   }
 
+  /** ■ while the thread works and nothing is typed: its turn stopped. */
+  async function stop() {
+    const id = doc.thread;
+    if (id == null || stopping) return;
+    stopping = true;
+    failed = '';
+    try {
+      const live = ((await invoke('agent_list')) || []).filter((a) => a.conversation === id && ['queued', 'running', 'asking'].includes(a.status));
+      await Promise.all(live.map((a) => invoke('agent_stop', { id: a.id })));
+    } catch (e) {
+      failed = String(e?.message || e || 'It couldn’t be stopped.');
+    } finally {
+      stopping = false;
+      again();
+    }
+  }
+
+  /** Words dictated into this box (ChatView hands it `yap-chat-dictation` while it's ours): at its end, sent if asked. */
+  let micOn = $state(false);
+  function intoBox(p) {
+    const text = (p?.text || '').trim();
+    if (text) reply = reply.trim() ? `${reply.trimEnd()} ${text}` : text;
+    micOn = false;
+    if (p?.send && reply.trim()) send();
+    else tick().then(() => boxEl?.focus());
+  }
+  /** The box focused: a dictation (the hotkey here, or its mic) is a reply in this thread, as Chat's own box does. */
+  function boxFocus(on) {
+    if (on) {
+      chatThreads.dictation = intoBox;
+      invoke('chat_input_focus', { focused: true }).catch(() => {});
+    } else if (!micOn && chatThreads.dictation === intoBox) {
+      chatThreads.dictation = null;
+      invoke('chat_input_focus', { focused: false }).catch(() => {});
+    }
+  }
+  /** The mic: a dictation into this box (chat_dictate: again stops it). */
+  function dictate() {
+    micOn = !micOn;
+    chatThreads.dictation = intoBox;
+    boxEl?.focus();
+    invoke('chat_dictate').catch(() => (micOn = false));
+  }
+  onMount(() => () => {
+    if (chatThreads.dictation === intoBox) chatThreads.dictation = null;
+  });
+
   function onKey(e) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -170,9 +241,16 @@
   }
 
   const fold = (state) => (folded = { ...folded, [state]: !folded[state] });
-  const stateWord = (t) => (t.state === 'waiting' ? 'Waiting on you' : t.state === 'working' ? 'Working' : t.state === 'done' ? 'Resolved' : t.failed ? 'Stopped with a problem' : 'Idle');
+  const FILTERS = [[null, 'All threads'], ['waiting', 'Waiting on you'], ['working', 'Working'], ['idle', 'Idle'], ['done', 'Resolved']];
   const todoState = (s) => (s === 'completed' ? 'done' : s === 'in_progress' ? 'now' : 'todo');
 </script>
+
+{#snippet branchChip(t, cls)}
+  {@const pr = prs[t.id]}
+  <span class={cls} class:pr={!!pr} data-pr-state={pr?.state} title={pr ? `Pull request #${pr.number}: ${pr.title}` : `Its own branch: ${t.branch}`} data-testid="chat-thread-pr">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{#if pr}<circle cx="6" cy="6" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><path d="M6 8v8M18 16V9a2 2 0 0 0-2-2h-4M14 5l-2 2 2 2" />{:else}<circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10a6 6 0 0 1-6 6H6" />{/if}</svg>{pr ? `#${pr.number}` : t.branch}
+  </span>
+{/snippet}
 
 {#snippet ring(state, failedOne = false)}
   <span class="ring" data-state={state} class:failed={failedOne} aria-hidden="true">
@@ -191,11 +269,18 @@
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input type="search" placeholder="Search threads" aria-label="Search threads" bind:value={query} data-testid="chat-threads-search" />
-      {#if !narrow}
-        <button type="button" class="tbtn" onclick={() => (doc.expanded = !doc.expanded)} aria-label={doc.expanded ? 'Back beside the chat' : 'Expand to full width'} title={doc.expanded ? 'Back beside the chat' : 'Expand to full width'}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
+      <div class="menuwrap">
+        <button type="button" class="tbtn" class:on={only != null} onclick={() => (filterOpen = !filterOpen)} aria-label="Filter threads" title="Filter threads" aria-haspopup="menu" aria-expanded={filterOpen} data-testid="chat-threads-filter">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
         </button>
-      {/if}
+        {#if filterOpen}
+          <div class="menu" role="menu">
+            {#each FILTERS as [s, label] (label)}
+              <button type="button" role="menuitemradio" aria-checked={only === s} onclick={() => { only = s; filterOpen = false; }} data-state={s ?? 'all'}>{label}</button>
+            {/each}
+          </div>
+        {/if}
+      </div>
     </div>
     <div class="list">
       {#each groups as g (g.state)}
@@ -218,9 +303,7 @@
                   <span class="rmeta">
                     <span class="model" data-testid="chat-thread-model">{threadModel(t)}</span>
                     {#if t.branch}
-                      <span class="branch" title={`Its own branch: ${t.branch}`}>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10a6 6 0 0 1-6 6H6" /></svg>{t.branch}
-                      </span>
+                      {@render branchChip(t, 'branch')}
                     {/if}
                   </span>
                 </span>
@@ -236,7 +319,7 @@
               <span class="ic b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg></span>
               <span class="ic c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10a6 6 0 0 1-6 6H6" /></svg></span>
             </span>
-            <p>{query ? 'No threads match.' : 'No threads yet. Ask for some work and it will show up here.'}</p>
+            <p>{query || only != null ? 'No threads match.' : 'No threads yet. Ask for some work and it will show up here.'}</p>
           </div>
         {/if}
       {/each}
@@ -304,18 +387,26 @@
     </div>
     <div class="compose">
       {#if open?.branch}
-        <span class="chip" title="Its own branch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10a6 6 0 0 1-6 6H6" /></svg>{open.branch}</span>
+        {@render branchChip(open, 'chip')}
       {/if}
       {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
       <div class="box">
-        <textarea bind:this={boxEl} rows="1" placeholder="Reply in thread" aria-label="Reply in thread" bind:value={reply} onkeydown={onKey} data-testid="chat-thread-reply"></textarea>
-        <button type="button" class="send" disabled={!reply.trim() || sending} onclick={send} aria-label="Send" data-testid="chat-thread-send">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+        <textarea bind:this={boxEl} rows="1" placeholder="Reply in thread" aria-label="Reply in thread" bind:value={reply} onkeydown={onKey} onfocus={() => boxFocus(true)} onblur={() => boxFocus(false)} data-testid="chat-thread-reply"></textarea>
+        <button type="button" class="mic" class:on={micOn} onclick={dictate} aria-label="Dictate your reply" title="Dictate your reply" data-testid="chat-thread-mic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
         </button>
+        {#if open?.state === 'working' && !reply.trim()}
+          <button type="button" class="send" disabled={stopping} onclick={stop} aria-label="Stop" title="Stop the thread" data-testid="chat-thread-stop">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+          </button>
+        {:else}
+          <button type="button" class="send" disabled={!reply.trim() || sending} onclick={send} aria-label="Send" data-testid="chat-thread-send">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+          </button>
+        {/if}
       </div>
       <div class="under">
         <span class="umodel" data-testid="chat-thread-chip"><b>{threadModel(open)}</b>{#if open?.effort}<span class="ueffort">{open.effort.charAt(0).toUpperCase() + open.effort.slice(1)}</span>{/if}</span>
-        {#if open}<span class="ustate">{stateWord(open)}</span>{/if}
       </div>
     </div>
   {/if}
@@ -509,6 +600,10 @@
     gap: 10px;
     color: var(--yap-paper-muted);
     font-size: 11.5px;
+  }
+  .rmeta .model {
+    font-size: 11px;
+    opacity: 0.8;
   }
   .branch,
   .chip {
@@ -760,6 +855,36 @@
     background: var(--yap-paper-ink);
     color: var(--yap-paper);
     cursor: pointer;
+  }
+  .mic {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--yap-paper-muted);
+    cursor: pointer;
+  }
+  .mic:hover,
+  .mic.on {
+    color: var(--yap-paper-ink);
+    background: var(--yap-paper-s2, var(--yap-paper-rule));
+  }
+  .mic svg {
+    width: 16px;
+    height: 16px;
+  }
+  .branch.pr,
+  .chip.pr {
+    color: var(--yap-code);
+  }
+  .tbtn.on {
+    color: var(--yap-paper-ink);
   }
   .send:disabled {
     opacity: 0.35;
