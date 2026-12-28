@@ -33,7 +33,7 @@
   import { screenPixels } from './chatShots.svelte.js';
   import { tooLongLine } from './chatBudget.js';
   import { agents } from '../../stores/agents.svelte.js';
-  import { voiceCall, initVoiceCall, callHere, callPlaceholder, startCall, endCall, muteCall } from '../../stores/voiceCall.svelte.js';
+  import { voiceCall, initVoiceCall, callHere, onCall, callPlaceholder, startCall, endCall, muteCall } from '../../stores/voiceCall.svelte.js';
   import { workingDirectly } from '../../core/agents.js';
   import SkillMenu from '../../components/SkillMenu.svelte';
   import { tick, untrack } from 'svelte';
@@ -825,7 +825,16 @@
   use:keepClear
   data-model-picker-above
 >
-  {#if inCall && voiceCall.said}
+  {#if onCall() && !inCall}
+    <!-- The call goes on in its own chat while you look at another (a side chat opened from its card,
+         28 Dec 2026: nothing here said so): back to it, or end it. -->
+    <div class="callaway" data-testid="call-away" role="status">
+      <span class="calldots speaking" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>On a call in another chat</span>
+      <button type="button" class="callawaybtn" data-testid="call-away-back" onclick={() => voiceCall.conversationId != null && chat.selectConversation(voiceCall.conversationId)}>Back to the call</button>
+      <button type="button" class="callawaybtn" data-testid="call-away-end" onclick={endCall}>End call</button>
+    </div>
+  {:else if inCall && voiceCall.said}
     <!-- What Claude just said on a Code chat's call (chat/call/code.rs). -->
     <div class="callsaid" data-testid="call-said" aria-live="polite">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4" /><path d="M8 7v10" /><path d="M12 4v16" /><path d="M16 7v10" /><path d="M20 10v4" /></svg>
@@ -1981,6 +1990,26 @@
     gap: 7px;
     font-size: 12px;
     color: var(--yap-fg);
+  }
+  .callaway {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--yap-fg);
+  }
+  .callawaybtn {
+    border: 1px solid var(--yap-hairline);
+    background: transparent;
+    color: var(--yap-fg);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font: inherit;
+    cursor: pointer;
+  }
+  .callawaybtn:hover {
+    background: var(--yap-s2);
   }
   .callmore {
     color: var(--yap-muted);
