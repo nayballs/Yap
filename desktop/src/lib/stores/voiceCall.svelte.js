@@ -6,7 +6,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
-export const voiceCall = $state({ phase: 'off', callId: 0, conversationId: null, code: false, muted: false, starting: false, enabled: true, said: '' });
+export const voiceCall = $state({ phase: 'off', callId: 0, conversationId: null, code: false, muted: false, starting: false, enabled: true, said: '', hearing: '' });
 
 let saidTimer = null;
 
@@ -19,6 +19,7 @@ function apply(ev) {
   voiceCall.conversationId = ev.conversationId ?? null;
   voiceCall.code = !!ev.code;
   voiceCall.muted = !!ev.muted;
+  if (voiceCall.phase === 'off') voiceCall.hearing = '';
 }
 
 export function initVoiceCall() {
@@ -29,6 +30,11 @@ export function initVoiceCall() {
     .then((c) => (voiceCall.enabled = c?.callButton !== false))
     .catch(() => {});
   listen('yap-call', (e) => apply(e.payload)).catch(() => {});
+  // Your words as you say them (chat/call.rs `PARTIAL`), over the box until they're asked; "" clears.
+  listen('yap-call-partial', (e) => {
+    if (e.payload?.callId && voiceCall.callId && e.payload.callId !== voiceCall.callId) return;
+    voiceCall.hearing = String(e.payload?.text || '');
+  }).catch(() => {});
   // Claude's line on a Code chat's call (chat/call/code.rs), shown over the box for a while.
   listen('yap-call-said', (e) => {
     // A line kept in the thread is shown there only, as the Claude app's (never twice); only a line that isn't
