@@ -13,7 +13,8 @@ export const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '
 
 /** The kinds of step, by their key. */
 // (`note` last: any step may carry one, and is still its own kind.)
-export const KINDS = ['ask', 'answer', 'wait', 'shot', 'set', 'expect', 'fake', 'lab', 'call', 'note'];
+// (`call` before `expect`: a call step carries its own `expect`.)
+export const KINDS = ['ask', 'answer', 'wait', 'shot', 'set', 'call', 'expect', 'fake', 'lab', 'note'];
 
 /** The lab's own commands a `lab` step may send (16 Nov 2026): each a turn of the lab's own, or a routine's. */
 export const LAB_STEPS = ['routine', 'meeting', 'age', 'archive', 'summary', 'kept', 'click', 'type'];

@@ -260,7 +260,8 @@ export function readCall({ samples = [], partials = [], phases = [], sent = [], 
   const gaps = partials.map((p) => p.t).filter((t) => t >= speechStart && t <= speechEnd + 0.5);
   const partialGaps = gaps.slice(1).map((t, i) => t - gaps[i]);
   // Sent before the voice was done: cut off mid-turn (a message going while words were still to come).
-  const cutOff = sent.filter((m) => m.t < speechEnd - 0.05).map((m) => ({ t: round(m.t), text: m.text, wordsStillToCome: speech.filter((s) => s.from > m.t).map((s) => s.words ?? '').join(' ').trim() || null }));
+  // (Only with speech still to start after it: a message landing as the last words end isn't cut off.)
+  const cutOff = sent.filter((m) => speech.some((sp) => sp.from > m.t + 0.05)).map((m) => ({ t: round(m.t), text: m.text, wordsStillToCome: speech.filter((s) => s.from > m.t).map((s) => s.words ?? '').join(' ').trim() || null }));
   // The chat on screen: the call's chat left (the box isn't the call's while the call's on).
   const callConv = [...phases].reverse().find((p) => p.conversationId != null)?.conversationId ?? null;
   const phaseAt = (t) => [...phases].reverse().find((p) => p.t <= t)?.phase ?? 'off';

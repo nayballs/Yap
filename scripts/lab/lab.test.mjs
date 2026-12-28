@@ -99,6 +99,10 @@ describe('a call driven by a voice (call.mjs)', () => {
     assert.ok(failed.includes('the call sent 1 message(s)'), failed.join(' | '));
     assert.ok(failed.includes('not cut off in a pause'));
     assert.equal(got.cutOff[0].wordsStillToCome, 'piece of work');
+    // The last message, landing as the voice ends, isn't cut off.
+    assert.equal(got.cutOff.length, 1);
+    // A call step carries its own expect: it's a call step, not an expect.
+    assert.equal(kindOf({ call: 'say', text: 'hi', expect: { turns: 1 } }), 'call');
   });
 
   test('choppy words: standing still a second, then jumping; the last word lost', () => {

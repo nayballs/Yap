@@ -4,7 +4,7 @@
   "needs": { "engines": true },
   "steps": [
     { "note": "Start with: npm run -s lab -- build --engines, then start --engines --fake (free: the fake AI answers; the speech engine, Silero and Smart Turn are real)." },
-    { "fake": [{ "content": "Sure, I'll look at that." }, { "content": "Got it." }, { "content": "Okay." }, { "content": "Will do." }, { "content": "Paris." }] },
+    { "fake": [{ "content": "Sure, I'll look at that." }, { "content": "Got it." }, { "content": "Okay." }, { "content": "Will do." }, { "content": "Right." }, { "content": "Sure." }, { "content": "Okay." }, { "content": "Noted." }, { "content": "Got it." }, { "content": "Will do." }, { "content": "Paris." }, { "content": "Paris." }, { "content": "Paris." }] },
     { "call": "start", "chat": "new" },
     {
       "call": "say",
