@@ -265,7 +265,7 @@ test('a new chat: the mark and the greeting, the box right under it in the middl
   expect(middle, 'the box about the middle').toBeGreaterThan(0.38);
   expect(middle).toBeLessThan(0.52);
 
-  // Two rows: the words, then + on the left and the mic on the right; the Claude app's proportions — its box
+  // Two rows: the words, then + on the left and the mic, then Talk to Yap (a Call), on the right; the Claude app's proportions — its box
   // 3.7 times as wide as "How can I help you today?" in the box's own type, and 0.16 as tall as wide.
   const words = await rect(box(main));
   const plus = await rect(main.getByRole('button', { name: 'Chat options' }));
@@ -273,7 +273,10 @@ test('a new chat: the mark and the greeting, the box right under it in the middl
   expect(plus.top).toBeGreaterThanOrEqual(words.bottom - 1);
   expect(mic.top).toBeGreaterThanOrEqual(words.bottom - 1);
   expect(plus.left - bar.left).toBeLessThan(20);
-  expect(bar.right - mic.right).toBeLessThan(20);
+  const talk = await rect(main.getByRole('button', { name: 'Talk to Yap' }));
+  expect(talk.left, 'the call button right of the mic').toBeGreaterThanOrEqual(mic.right - 1);
+  expect(Math.abs(talk.top - mic.top), 'the same row').toBeLessThanOrEqual(2);
+  expect(bar.right - talk.right).toBeLessThan(20);
   const said = await box(main).evaluate((el) => {
     const ctx = document.createElement('canvas').getContext('2d');
     const s = getComputedStyle(el);
