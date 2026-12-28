@@ -8,10 +8,9 @@
   // - **Groups**, each with its count, folding: Needs you (a card waits on
   //   the person), Running, Finished (its head says Collapse / Expand),
   //   Queued. A row is one turn of the Code chat's agent (and of any other
-  //   agent it has): **its model's character** (Yap's crew,
-  //   CrewAvatar.svelte: Haiku, Sonnet, Opus or Fable, holding its Mode's
-  //   prop — walking while it works, looking up with an amber "!" when it
-  //   needs you, sitting with a ✓ done, grey stopped, a red badge failed),
+  //   agent it has): **its mark** (AgentMark.svelte, 28 Dec 2026: Yap's
+  //   pixel crew taken out, as the maintainer asked): ✻ while it works, an
+  //   amber "!" when it needs you, ✓ done, ■ stopped, a red ✕ failed),
   //   its title (whole on a hover), Mode · model · effort, "3/7 · the to-do
   //   in progress" (else the line it's on), ctx % · tokens · ≈ $ · time, and
   //   a thin bar: its to-dos done, else its context's fill in grey.
@@ -27,9 +26,9 @@
   //   the row's character, its work in full, its clock, Stop while it works and
   //   its report; Enter too. ▸ (and Space, → ←) still opens it here in place.
   //   The rows look as they did: nothing restyled.
-  // - **The crew moves only on screen**: paused while the window is hidden
+  // - **Its marks move only on screen**: paused while the window is hidden
   //   or minimised (stores/windowShown.svelte.js) or the panel is out of
-  //   view; still under reduced motion (crew.css).
+  //   view; still under reduced motion.
   // - **Needs you only while something truly waits, live** (2026-11-08):
   //   a permission prompt still waiting, a plan's go-ahead on the latest
   //   turn with nothing newer begun, an ask-first card — each row with its
@@ -89,17 +88,17 @@
     dayKey,
     compactOf,
     liveSecs,
+    markLabel,
   } from '../../core/agentPanel.js';
   import { modeLabel, modelLabel, costLine, isLive } from '../../core/agents.js';
   import { effortLabel } from '../../core/effort.js';
-  import { characterFor, crewLabel } from '../../core/crew.js';
   import { overflowTip } from '../../ui/overflowTip.js';
   import { openContextMenu, menuKey, menuOpenFor, askConfirm } from '../../ui/contextMenu.svelte.js';
   import { toast } from '../../ui/toast.svelte.js';
   import { windowShown, followWindowShown } from '../../stores/windowShown.svelte.js';
   import { answerApproval, goAheadWithPlan, rowAction } from '../../stores/agents.svelte.js';
   import { panelMemory } from './agentPanelMemory.svelte.js';
-  import CrewAvatar from './CrewAvatar.svelte';
+  import AgentMark from './AgentMark.svelte';
 
   /**
    * `agent`: the tab's agent as it is now; `agents`: the Code chat's agents,
@@ -152,7 +151,7 @@
   const isFolded = (g) => !!panelMemory.folded[groupKey(g)];
   const setFolded = (g, v) => (panelMemory.folded = { ...panelMemory.folded, [groupKey(g)]: v });
 
-  // The crew moves only while it can be seen: the window on screen, the panel in view.
+  // Its working marks and sweeps move only while they can be seen: the window on screen, the panel in view.
   let inView = $state(true);
   const paused = $derived(!(windowShown.shown && inView));
   onMount(() => {
@@ -185,8 +184,6 @@
   const toggle = (key) => (panelMemory.open = { ...panelMemory.open, [key]: !panelMemory.open[key] });
   /** A helper's entry, opened to its steps ("<row>|<helper>": kept with the rows opened). */
   const helperKey = (r, h) => `${r.key}|${h.key}`;
-  /** A row's character, from its model: Haiku, Sonnet, Opus or Fable (Sonnet when it says none). */
-  const crewOf = (r) => characterFor('claude-plan', r.model);
 
   /** ↑ ↓ (and Home, End) between the rows' heads. */
   function nav(e) {
@@ -294,7 +291,7 @@
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 </script>
 
-<div class="apanel" bind:this={rootEl} data-testid="chat-agent-panel" data-crew-paused={paused}>
+<div class="apanel" bind:this={rootEl} data-testid="chat-agent-panel" data-paused={paused}>
   <header class="phead">
     <p class="pmeta" data-testid="chat-agent-panel-meta">
       <span class="mode tone-{modeTone(agent?.mode)}">{modeLabel(agent?.mode)}</span>
@@ -445,14 +442,7 @@
       onkeydown={(e) => headKey(e, r)}
       use:overflowTip={{ text: r.title }}
     >
-      <CrewAvatar
-        character={crewOf(r)}
-        prop={r.modeTone}
-        pose={r.pose}
-        size={variant === 'compact' ? 0.5 : 1}
-        label={crewLabel(crewOf(r), r.pose, r.modeWord)}
-        testid="chat-agent-row-avatar"
-      />
+      <AgentMark pose={r.pose} size={variant === 'compact' ? 0.75 : 1} label={markLabel(r.pose, r.modeWord)} testid="chat-agent-row-avatar" />
       <span class="rmain">
         <span class="rtop">
           <span class="ctitle rtitle" data-testid="chat-agent-row-title">{r.title}</span>
@@ -1058,8 +1048,8 @@
   .rhead:hover {
     background: var(--yap-paper-s1);
   }
-  /* The row's character (CrewAvatar.svelte, crew.css): level with the title. */
-  .rhead > :global(.crew) {
+  /* The row's mark (AgentMark.svelte): level with the title. */
+  .rhead > :global(.amark) {
     margin-top: 1px;
   }
   .rmain {
@@ -1190,7 +1180,7 @@
   .rbar.thin .fill {
     border-radius: 1px;
   }
-  /* No list to count: a sweep, while it works (still when the crew is still). */
+  /* No list to count: a sweep, while it works (still while it can't be seen). */
   .rbar.sweep {
     position: relative;
   }
@@ -1208,7 +1198,7 @@
       transform: translateX(340%);
     }
   }
-  .apanel[data-crew-paused='true'] .rbar.sweep .fill {
+  .apanel[data-paused='true'] .rbar.sweep .fill {
     animation-play-state: paused;
   }
   :global(:root[data-motion='reduced']) .rbar.sweep .fill {
@@ -1221,12 +1211,8 @@
     gap: 8px;
     padding: 6px 4px 7px;
   }
-  .row.v-compact .rhead > :global(.crew) {
+  .row.v-compact .rhead > :global(.amark) {
     margin-top: 0;
-  }
-  /* (Its ✓ is at the row's end, not on the little character.) */
-  .row.v-compact .rhead > :global(.crew .badge) {
-    display: none;
   }
   .row.v-compact .rmain {
     gap: 1px;

@@ -176,10 +176,10 @@ test('a Code chat on the ChatGPT plan works through Yap\'s own harness: it reads
   expect((await yap.invoke('bar_status')).who).toEqual(['ChatGPT']);
   await expect(yap.overlay.getByTestId('bar-agents')).toHaveText('ChatGPT is working');
   await shot(yap.overlay, '01-bar-chatgpt-is-working');
-  // The thread's working line: ChatGPT's own character, named.
+  // The thread's working line: its ✻, ChatGPT named.
   const lead = thread(main).getByTestId('chat-lead').first();
   await expect(lead).toHaveAttribute('aria-label', 'ChatGPT is working');
-  await expect(lead).toHaveAttribute('data-character', 'gpt');
+  await expect(lead).toHaveText('✻');
   await shot(main, '02-harness-at-work');
   release();
 

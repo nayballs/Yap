@@ -1019,13 +1019,13 @@ test('the chat’s own Claude is no agent: “Thinking”, no tab, “Claude is 
   // Its first line is the chat thinking, as Chat's own turn says it — not "Starting Claude Code" on every message.
   await expect(thread(main).getByTestId('chat-agent-work').locator('[data-busy="true"] .wtext')).toHaveText('Thinking', { timeout: 20_000 });
   expect((await yap.invoke('agent_get', { id: agent.id })).log.some((e) => e.step === 'Starting Claude Code')).toBe(false);
-  // **The lead** on its line (14 Nov 2026): its crew character in a captain's cap, conducting — never an agent's walk — and
-  // how long it's worked, as Claude Code's own working line ("3m 44s · 9.4k tokens").
+  // **The lead** on its line (14 Nov 2026; since 28 Dec 2026 Claude's ✻, as the Threads panel's working line) and how
+  // long it's worked, as Claude Code's own working line ("3m 44s · 9.4k tokens").
   const lead = thread(main).getByTestId('chat-lead').first();
   await expect(lead).toBeVisible();
-  await expect(lead).toHaveAttribute('data-prop', 'lead');
   await expect(lead).toHaveAttribute('data-pose', 'working');
-  await expect(lead.locator('.c-cap')).toHaveCount(1);
+  await expect(lead).toHaveText('✻');
+  await expect(lead).toHaveAttribute('aria-label', 'Claude is working');
   await expect(thread(main).getByTestId('chat-lead-clock').first()).toHaveText(/^\d+s/);
   await shot(main, '61-the-lead-at-work');
   // No tab of its own, nothing in "Agents working"; the bar: "Claude is working", never "1 agent working".
@@ -1060,11 +1060,11 @@ test('the chat’s own Claude is no agent: “Thinking”, no tab, “Claude is 
   await shot(main, '61-a-helper-is-the-panels-row');
 
   // **A click on its row opens the helper's own view** (15 Nov 2026, as the Claude app opens a background task):
-  // its row's character, "Helper", how long it took, its steps (an edit opening to its diff), and what it came
+  // its row's mark, "Helper", how long it took, its steps (an edit opening to its diff), and what it came
   // back with.
   const rowFace = rows.first().getByTestId('chat-agent-row-avatar');
   const looks = {};
-  for (const a of ['data-character', 'data-prop', 'data-pose']) looks[a] = (await rowFace.getAttribute(a)) ?? '';
+  for (const a of ['data-pose', 'aria-label']) looks[a] = (await rowFace.getAttribute(a)) ?? '';
   await rows.first().locator('> button.rhead').click();
   const view = taskView(main);
   await expect(view).toHaveAttribute('data-kind', 'helper');

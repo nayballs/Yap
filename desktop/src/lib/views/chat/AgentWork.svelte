@@ -12,8 +12,8 @@
   // - While it works, the last line is the step it's on, with a spinner —
   //   in the thread, **the lead** instead (14 Nov 2026, the maintainer: the
   //   chat's own Claude "like the leader… clearly different from the agent
-  //   animations"): its crew character in a captain's cap, conducting
-  //   (CrewAvatar's `lead`), and how long it's worked ("3m 44s"; its tokens
+  //   animations"); since 28 Dec 2026 (the pixel crew taken out) Claude's
+  //   ✻, as the Threads panel's working line, and how long it's worked ("3m 44s"; its tokens
   //   aren't here: the context ring under the message box has them — the
   //   maintainer, 14 Nov 2026). Writing, or
   //   between steps, the lead stays on a line of its own at the foot.
@@ -93,8 +93,7 @@
   import { fileLinks, CODE_FILES } from '../../ui/fileLinks.js';
   import { agentLogs, watchAgentLog, watchSaying } from '../../stores/agentLogs.svelte.js';
   import StepPictures from './StepPictures.svelte';
-  import CrewAvatar from './CrewAvatar.svelte';
-  import { characterFor } from '../../core/crew.js';
+  import AgentMark from './AgentMark.svelte';
   import { workerName } from '../../core/working.js';
   import { workClock } from '../../core/agents.js';
   import { turnSecs } from '../../core/agentPanel.js';
@@ -164,7 +163,7 @@
   const items = $derived(!part ? [] : events != null ? workOf(events, '', onStep, { thinking }) : note?.startedTs || live ? workOf(part.events, final, onStep, { thinking }) : []);
   /** The first thought here whose words weren't sent: it says why, the rest their time alone. */
   const firstUnsent = $derived(items.findIndex((it) => it.kind === 'thought' && !it.text));
-  /** **The lead**: in the thread it's the chat's own Claude at work (an agent's row in the Agent panel has its own walking crew). */
+  /** **The lead**: in the thread it's the chat's own Claude at work (an agent's row in the Agent panel has its own mark). */
   const lead = $derived(events == null);
   let now = $state(Date.now() / 1000);
   $effect(() => {
@@ -181,8 +180,7 @@
   const clock = $derived(lead && working && note ? workClock(turnSecs(note, now)) : '');
   /** Its step line is up now (the last item a stretch of steps): the lead's on it; else on a line of its own. */
   const stepUp = $derived(onStep && items.length > 0 && items[items.length - 1].kind === 'work');
-  // (Yap's own harness: its model's character and name — "ChatGPT is working", core/working.js.)
-  const leadName = $derived(characterFor(agent?.engine === 'yap' ? agent?.provider : 'claude-plan', agent?.model));
+  // (Yap's own harness: its model's name — "ChatGPT is working", core/working.js.)
   const leadLabel = $derived(`${workerName(agent)} is working`);
   /** The stretches the person opened or folded (by their first call: a stretch keeps it as more come, and whichever view shows it); Verbose opens them all. */
   let opened = $state({});
@@ -252,7 +250,7 @@
         <div class="wgroup" data-testid="chat-agent-work-steps" data-open={open ? 'true' : 'false'} data-busy={busy ? 'true' : 'false'}>
           <div class="wrow">
             <button type="button" class="wline" aria-expanded={open} onclick={() => toggle(key)} title={open ? 'Hide the steps' : 'Show the steps'}>
-              {#if busy && lead}<CrewAvatar character={leadName} prop="lead" pose="working" size={0.75} label={leadLabel} testid="chat-lead" />{:else if busy}<span class="spin" aria-hidden="true"></span>{/if}
+              {#if busy && lead}<AgentMark pose="working" size={0.85} label={leadLabel} testid="chat-lead" />{:else if busy}<span class="spin" aria-hidden="true"></span>{/if}
               <span class="wtext">
                 {#each summary as p, k (k)}{k ? ', ' : ''}{p.text}{#if p.added}<span class="plus">+{p.added}</span>{/if}{#if p.removed}<span class="minus">−{p.removed}</span>{/if}{/each}
               </span>
@@ -275,7 +273,7 @@
            Under its words — being written, or just written and now thinking — it's where the answer's row will be,
            at its height (`underwords`). -->
       <div class="wlead" class:underwords={!!saying || items.at(-1)?.kind === 'said'} data-testid="chat-lead-line">
-        <CrewAvatar character={leadName} prop="lead" pose="working" size={0.75} label={leadLabel} testid="chat-lead" />
+        <AgentMark pose="working" size={0.85} label={leadLabel} testid="chat-lead" />
         <span class="wtext">{saying ? 'Writing' : line || 'Thinking'}</span>
         {#if clock}<span class="wclock" data-testid="chat-lead-clock">{clock}</span>{/if}
       </div>
@@ -469,10 +467,10 @@
     text-align: left;
     cursor: pointer;
   }
-  /* The lead, taller than a line of words: drawn whole, laid out as the words' line, so a step's end moves nothing. */
-  .wline :global(.crew.size-line),
-  .wlead :global(.crew.size-line) {
-    margin: -4px 0;
+  /* The lead's ✻, laid out as the words' line, so a step's end moves nothing. */
+  .wline :global(.amark),
+  .wlead :global(.amark) {
+    margin: -2px 0;
   }
   .wline:hover {
     color: var(--yap-fg-80);

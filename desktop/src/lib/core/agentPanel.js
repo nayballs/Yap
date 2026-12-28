@@ -129,9 +129,9 @@ export function modeTone(mode) {
 }
 
 /**
- * **The row's character's pose** (views/chat/crew/: Yap's crew): working
- * (walks, its Mode's prop moving), needs (stops, looks up, an amber "!"),
- * done (sits, ✓), stopped (grey, still), failed (a red badge), queued (faint).
+ * **Where a row stands, as its mark draws it** (views/chat/AgentMark.svelte):
+ * working (✻), needs (an amber "!"), done (✓), stopped (■), failed (a red ✕),
+ * queued (○).
  */
 export function poseOf(status, started = true) {
   if (status === 'running') return 'working';
@@ -141,6 +141,15 @@ export function poseOf(status, started = true) {
   if (status === 'queued' && started) return 'working';
   if (status === 'queued') return 'queued';
   return 'stopped';
+}
+
+const POSE_WORDS = { working: 'Working', needs: 'Needs you', done: 'Done', stopped: 'Stopped', failed: "Didn't finish", queued: 'Queued', unused: 'Plan not used' };
+
+/** **A row's mark's label**: "Working, Auto mode". */
+export function markLabel(pose, modeWord) {
+  const parts = [POSE_WORDS[pose] ?? POSE_WORDS.working];
+  if (modeWord) parts.push(`${modeWord} mode`);
+  return parts.join(', ');
 }
 
 /** Turn `turn` is its agent's latest (an agent from before turns: its one). */
