@@ -450,8 +450,9 @@ fn run_recording(app: &AppHandle, target: capture::Target, how: How) -> Result<S
     let t0 = std::time::Instant::now();
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let kind = how.kind;
-    // What the person says while recording, on the frames' clock (never Claude's recording).
-    let narration = if how.claude.is_none() { voice::start(app, t0, sound_in) } else { None };
+    // What the person says while recording, on the frames' clock (never Claude's recording, and
+    // never during a call in that chat: the call sends what's said already, and it'd show twice).
+    let narration = if how.claude.is_none() && !crate::chat::call::on_in(how.conversation) { voice::start(app, t0, sound_in) } else { None };
     let listening = narration.as_ref().is_some_and(|n| n.listening);
     *phase() = Phase::Recording(Box::new(Active {
         id: id.clone(),
