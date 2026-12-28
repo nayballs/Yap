@@ -7786,7 +7786,21 @@ A soft sound as it starts and ends (`sound::Cue::CallStart` / `CallEnd`,
   agrees, its full stop is hidden, what still matches stays, the new letters
   type in over about the gap between partials, and the line slides left on a
   transform (none for reduced motion). The message sent is always the final
-  transcription. The speech model is warmed
+  transcription. **Through a pause** (28 Dec 2026, from a recording: the box
+  cleared on every pause, then the old words jumped back and retyped): a
+  turn's words, once asked, stay in the box (`PENDING`, sent `settled`: shown
+  whole) until Claude answers (`call::answered`, from `code::heard` or before
+  the Voice Assistant's answer); the next turn's live words follow them; a
+  word changed only in its capital or punctuation is fixed in place
+  (`callWords.inPlace`); the held-back last word shows after 0.7 s with no
+  newer partial. "Carried on" counts only while you're in a turn (`IN_TURN`):
+  a cough while Claude thinks no longer holds its answer back. **Another chat
+  on screen** while the call goes on (a side chat opened from its card): "On a
+  call in another chat", Back to the call, End call (`call-away`). **The voice
+  knows the chat** (`code::chat_so_far`): Haiku reads the chat's newest
+  messages (what was typed, said and attached, the session's answers, its own
+  lines), not only the call; its prompt says the session sees recordings and
+  screenshots. The speech model is warmed
   on a second of silence as the call starts. Talking over Yap
   (`turn::Event::BargeIn`) stops the answer and the voice. Events:
   `yap-call` (`{phase, callId, conversationId, code, muted, ended?}`; phase

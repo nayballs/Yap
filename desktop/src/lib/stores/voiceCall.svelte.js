@@ -17,9 +17,11 @@ let heardRaw = '';
 let hearTarget = '';
 let hearFrame = 0;
 let hearAt = 0;
+let pauseTimer = null;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function clearHearing() {
+  clearTimeout(pauseTimer);
   heardRaw = '';
   hearTarget = '';
   if (hearFrame) cancelAnimationFrame(hearFrame);
@@ -34,10 +36,8 @@ function hearTick(now) {
   if (voiceCall.hearing !== hearTarget) hearFrame = requestAnimationFrame(hearTick);
 }
 
-function heard(text) {
-  if (!text) return clearHearing();
-  hearTarget = steadyWords(heardRaw, text) || hearTarget;
-  heardRaw = text;
+function aim(target) {
+  hearTarget = target;
   if (reducedMotion() || typeof requestAnimationFrame !== 'function') {
     voiceCall.hearing = hearTarget;
     return;
@@ -46,6 +46,21 @@ function heard(text) {
     hearAt = 0;
     hearFrame = requestAnimationFrame(hearTick);
   }
+}
+
+// `settled`: the words as finally heard (a turn that ended, waiting for Claude or for the rest), shown whole.
+// Otherwise a partial: its last word shows once the next agrees, or once you pause (no newer partial soon).
+function heard(text, settled) {
+  clearTimeout(pauseTimer);
+  if (!text) return clearHearing();
+  if (settled) {
+    heardRaw = text;
+    return aim(text.trim());
+  }
+  const steady = steadyWords(heardRaw, text) || hearTarget;
+  heardRaw = text;
+  pauseTimer = setTimeout(() => aim(text.trim().replace(/\.+$/, '')), 700);
+  aim(steady);
 }
 
 let started = false;
@@ -71,7 +86,7 @@ export function initVoiceCall() {
   // Your words as you say them (chat/call.rs `PARTIAL`), over the box until they're asked; "" clears.
   listen('yap-call-partial', (e) => {
     if (e.payload?.callId && voiceCall.callId && e.payload.callId !== voiceCall.callId) return;
-    heard(String(e.payload?.text || ''));
+    heard(String(e.payload?.text || ''), !!e.payload?.settled);
   }).catch(() => {});
   // Claude's line on a Code chat's call (chat/call/code.rs), shown over the box for a while.
   listen('yap-call-said', (e) => {

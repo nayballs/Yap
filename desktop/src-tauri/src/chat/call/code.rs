@@ -41,6 +41,8 @@ const HISTORY: usize = 12;
 const TIMEOUT: Duration = Duration::from_secs(8);
 /// How much of the session's last answer Haiku reads.
 const ANSWER_CHARS: usize = 1500;
+/// About how much of the chat Haiku reads (`chat_so_far`).
+const SO_FAR_CHARS: usize = 5000;
 
 struct Talk {
     call: u64,
@@ -127,6 +129,7 @@ pub fn system_prompt(workspace: &str) -> String {
          - Answer what they just said. A greeting or \"can you hear me?\" gets a short, friendly reply and \
          nothing more. Give the session's status only when they ask for it, or when it changed since you last \
          told them (the call so far is above): never repeat a status or an offer you already made.\n\
+         - The session sees everything in the chat: screenshots, screen recordings, files, and its own          answers (the chat so far is below). Never say you or it can't see their screen or a video: if they          point at one, say what the session found if it's below, else send it on.\n\
          - Never claim the session did something the status doesn't show. Steps that need their OK are \
          approved on screen, never by voice: if they say yes to one, tell them to click it."
     )
@@ -148,6 +151,43 @@ pub fn status_text(state: &str, last_answer: Option<&str>, waiting: Option<&str>
         s.push_str(&format!("\n\nIts latest answer (the end of it):\n{tail}"));
     }
     s
+}
+
+/// What Haiku reads of the chat (newest last, about `SO_FAR_CHARS`): what they typed or said and
+/// what they attached, the session's answers (their ends), this call's own lines, so the voice
+/// knows what the session has seen and found (28 Dec 2026: it said it couldn't see a recording
+/// the session had just gone through). Pure.
+pub fn chat_so_far(messages: &[crate::chat::chats::ChatMessage]) -> String {
+    let tail = |t: &str, n: usize| -> String {
+        let t = t.trim();
+        if t.chars().count() <= n {
+            return t.to_string();
+        }
+        let s: String = t.chars().rev().take(n).collect::<Vec<_>>().into_iter().rev().collect();
+        format!("…{s}")
+    };
+    let mut lines: Vec<String> = Vec::new();
+    let mut used = 0;
+    for m in messages.iter().rev().filter(|m| m.role == "user" || m.role == "assistant") {
+        let line = match (m.role.as_str(), m.voice) {
+            ("user", _) => {
+                let mut l = format!("Them: {}", tail(&m.text, 400));
+                if !m.images.is_empty() {
+                    l.push_str(&format!(" [attached {} picture(s) or recording frame(s): the session sees them]", m.images.len()));
+                }
+                l
+            }
+            (_, true) => format!("You (on this call): {}", tail(&m.text, 300)),
+            _ => format!("The session: {}", tail(&m.text, 1200)),
+        };
+        used += line.len();
+        if used > SO_FAR_CHARS && !lines.is_empty() {
+            break;
+        }
+        lines.push(line);
+    }
+    lines.reverse();
+    lines.join("\n")
 }
 
 /// Haiku's reply out of its words (JSON, maybe in a fence or with words
@@ -174,9 +214,10 @@ pub async fn heard(app: &AppHandle, call: u64, conversation: Option<u64>, questi
     let conversation = conversation.or_else(|| conversation_now(call));
     let workspace = crate::agents::code_chat::folder_of(conversation).map(|f| f.name).unwrap_or_else(|| "this folder".into());
     let state = conversation.map(crate::agents::runner::queue_state).unwrap_or("idle");
-    let last = conversation
-        .and_then(crate::chat::chats::get)
-        .and_then(|c| c.messages.iter().rev().find(|m| m.role == "assistant").map(|m| m.text.clone()));
+    let chat = conversation.and_then(crate::chat::chats::get);
+    // The session's own latest answer: never a line of this call's (kept in the chat too, `voice`).
+    let last = chat.as_ref().and_then(|c| c.messages.iter().rev().find(|m| m.role == "assistant" && !m.voice).map(|m| m.text.clone()));
+    let so_far = chat.as_ref().map(|c| chat_so_far(&c.messages)).unwrap_or_default();
     let waiting = pending_for(conversation).map(|p| p.summary);
     let history: Vec<(bool, String)> = lock().as_ref().filter(|t| t.call == call).map(|t| t.lines.iter().cloned().collect()).unwrap_or_default();
     let mut messages = vec![serde_json::json!({"role": "system", "content": system_prompt(&workspace)})];
@@ -189,7 +230,8 @@ pub async fn heard(app: &AppHandle, call: u64, conversation: Option<u64>, questi
     messages.push(serde_json::json!({
         "role": "user",
         "content": format!(
-            "Status:\n{}\n\nThe call so far:\n{}\nThey just said: {}",
+            "The chat so far (newest last):\n{}\n\nStatus:\n{}\n\nThe call so far:\n{}\nThey just said: {}",
+            if so_far.is_empty() { "(nothing yet)".to_string() } else { so_far },
             status_text(state, last.as_deref(), waiting.as_deref()),
             if transcript.is_empty() { "(nothing yet)\n".to_string() } else { transcript },
             question
@@ -214,6 +256,7 @@ pub async fn heard(app: &AppHandle, call: u64, conversation: Option<u64>, questi
     if super::carried_on(app, call, gen, question) {
         return true;
     }
+    super::answered(app, call);
     tracing::info!(ms = started.elapsed().as_millis() as u64, send = reply.send, len = reply.say.len(), "Call: Claude answered");
     if let Some(t) = lock().as_mut().filter(|t| t.call == call) {
         t.lines.push_back((true, question.to_string()));
@@ -313,6 +356,33 @@ fn lower_first(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_voice_reads_what_the_session_saw_and_said_not_only_its_own_lines() {
+        let msg = |role: &str, text: &str, voice: bool, images: usize| crate::chat::chats::ChatMessage {
+            role: role.into(),
+            text: text.into(),
+            voice,
+            images: (0..images).map(|i| crate::chat::chats::ChatImage { id: format!("img{i}"), ..Default::default() }).collect(),
+            ..Default::default()
+        };
+        let chat = vec![
+            msg("user", "Here's a recording of the box jumping.", false, 2),
+            msg("assistant", "The box clears on every pause, then retypes.", false, 0),
+            msg("user", "Can you see it?", true, 0),
+            msg("assistant", "Yes, the session went through it.", true, 0),
+        ];
+        let s = chat_so_far(&chat);
+        assert!(s.contains("[attached 2 picture(s)"), "{s}");
+        assert!(s.contains("The session: The box clears on every pause"), "{s}");
+        assert!(s.contains("You (on this call): Yes"), "{s}");
+        assert!(s.find("recording").unwrap() < s.find("Can you see it").unwrap(), "newest last: {s}");
+        // A long chat keeps its newest messages.
+        let long: Vec<_> = (0..40).map(|i| msg("assistant", &format!("answer {i} {}", "x".repeat(800)), false, 0)).collect();
+        let s = chat_so_far(&long);
+        assert!(s.contains("answer 39") && !s.contains("answer 0 "), "newest kept");
+        assert!(s.len() < SO_FAR_CHARS + 1300);
+    }
 
     #[test]
     fn haikus_json_is_read_with_or_without_a_fence() {

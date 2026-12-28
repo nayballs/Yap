@@ -20,7 +20,7 @@ import {
   closeSettings,
 } from './support/fixtures.js';
 import { startFakeLlm } from './support/fake-llm.js';
-import { steadyWords, typeToward } from '../src/lib/core/callWords.js';
+import { steadyWords, typeToward, inPlace } from '../src/lib/core/callWords.js';
 
 const TEST_KEY = 'e2e-fake-key';
 
@@ -121,6 +121,15 @@ test('a call in Chat: start, the box says Listening…, mute, a question answere
   await expect(box(main)).toHaveValue('typed on a call');
   await box(main).fill('');
 
+  // Another chat while the call goes on (a side chat opened from its card): it says so, and goes back.
+  await main.getByRole('button', { name: 'New chat' }).click();
+  await expect(main.getByTestId('call-away')).toContainText('On a call in another chat');
+  await shot(main, '05-call-elsewhere');
+  await main.getByTestId('call-away-back').click();
+  await expect(main.getByTestId('call-away')).toHaveCount(0);
+  await expect(thread(main)).toContainText('It starts at ten, in the big room.');
+  await expect(composer).toHaveAttribute('data-callphase', 'listening');
+
   await main.getByRole('button', { name: 'End call' }).click();
   await expect(main.getByRole('button', { name: 'Talk to Yap' })).toBeVisible();
   await expect(main.locator('[data-callphase]')).toHaveCount(0);
@@ -171,6 +180,9 @@ base('live words type in letter by letter, keep what matches and drop what chang
   // About the gap between partials (0.4 s), never a jump.
   expect(frames).toBeGreaterThan(15);
   expect(frames).toBeLessThan(40);
-  expect(typeToward('chart box as', 'chat box as like', 16)).toBe('chat');
+  // A word that really changed is typed again from there; a comma or a capital is fixed in place.
+  expect(typeToward('chart box as', 'chat box as like', 16)).toBe('c');
+  expect(inPlace('In Yap though, we', 'In Yap, though we have')).toBe('In Yap, though we');
+  expect(inPlace('hello wor', 'hello world again')).toBe('hello wor');
   expect(typeToward('anything', '', 16)).toBe('');
 });
