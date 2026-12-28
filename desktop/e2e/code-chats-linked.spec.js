@@ -251,7 +251,10 @@ test("a Code chat's Claude starts a side chat: a thread beside it, working from 
   // One of its threads: its result is one line that opens the thread; its report under "Report".
   await expect(reply.getByTestId('chat-linked-block')).toHaveAttribute('data-block', 'thread');
   await expect(reply.getByTestId('chat-linked-thread')).toHaveText('Run the garden tests');
+  // (Its answer in a line under it until the report is opened.)
+  await expect(reply.getByTestId('chat-linked-gist')).toHaveText(SIDE_DONE);
   await reply.getByTestId('chat-linked-more').click();
+  await expect(reply.getByTestId('chat-linked-gist')).toHaveCount(0);
   await expect(reply).toContainText(SIDE_DONE);
   // (Never the person's bubble.)
   await expect(thread(main).locator('.cbubble.user')).toHaveText([`${LEAD}Start a side chat to run the tests.`]);
@@ -476,7 +479,7 @@ test("a Code chat's threads: in the Threads panel by where each stands, one open
   await threadRow(main, child).click();
   await expect(main.getByTestId('chat-thread-title')).toHaveText('Run the garden tests');
   await expect(main.getByTestId('chat-thread-bubble').first()).toContainText(SIDE.brief);
-  await expect(main.getByTestId('chat-threads')).toContainText('Brief from');
+  await expect(main.getByTestId('chat-threads')).toContainText('From the workspace chat');
   await expect(main.getByTestId('chat-thread-said').first()).toContainText(SIDE_DONE);
   await expect(main.getByTestId('chat-thread-chip')).not.toBeEmpty();
   // Idle: ↑ (■ only while it works), the mic beside it; a dictation with the box focused lands in it, not in Chat's box.
@@ -571,6 +574,9 @@ test('core/codeChats.js: side chats nest under their starter, their words read b
   // Its steps in their own words, never a file read.
   expect(stepKind({ step: 'Reading chat 1740' })).toBe('chats');
   expect(stepKind({ step: 'Reading notes.md' })).toBe('read');
+  // (A chat Yap knows by its title: named so.)
+  expect(stepKind({ step: 'Messaging · Add thirstiest bed feature' })).toBe('chats');
+  expect(workSummary({ steps: [{ step: 'Reading · Run the garden tests' }, { step: 'Messaging · Run the garden tests' }], edits: [] }).map((p) => p.text)).toEqual(['Read a chat', 'messaged a chat']);
   expect(workSummary({ steps: [{ step: 'Looking at your Code chats' }, { step: 'Reading chat 2' }, { step: 'Reading chat 3' }, { step: 'Messaging chat 2' }], edits: [] }).map((p) => p.text)).toEqual([
     'Looked at your Code chats',
     'read 2 chats',

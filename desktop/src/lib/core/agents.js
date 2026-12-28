@@ -594,10 +594,10 @@ const BROWSER_DONE = [
  * a file": "looked at your Code chats, read a chat, messaged a chat". */
 const CHATS_DONE = [
   [/^Looking at your Code chats$/, 'looked at your Code chats', 'looked at your Code chats {n} times'],
-  [/^Reading (chat \d+|another chat)$/, 'read a chat', 'read {n} chats'],
+  [/^Reading (chat \d+|another chat|· .+)$/, 'read a chat', 'read {n} chats'],
   [/^Starting a side chat\b/, 'started a side chat', 'started {n} side chats'],
   [/^Suggesting a side chat\b/, 'suggested a side chat', 'suggested {n} side chats'],
-  [/^Messaging (chat \d+|another chat)$/, 'messaged a chat', 'messaged {n} chats'],
+  [/^Messaging (chat \d+|another chat|· .+)$/, 'messaged a chat', 'messaged {n} chats'],
 ];
 
 export function workSummary(group, busy = false) {
