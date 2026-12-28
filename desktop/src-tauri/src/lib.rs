@@ -1198,6 +1198,12 @@ pub fn run() {
             #[cfg(debug_assertions)]
             chat::call::e2e_call_said,
             #[cfg(debug_assertions)]
+            chat::call::replay::e2e_call_play,
+            #[cfg(debug_assertions)]
+            chat::call::replay::e2e_call_play_stop,
+            #[cfg(debug_assertions)]
+            chat::call::replay::e2e_call_playing,
+            #[cfg(debug_assertions)]
             apps::e2e_opened_apps,
             // Robot mode only (realtest.rs): the real-app tests.
             #[cfg(debug_assertions)]

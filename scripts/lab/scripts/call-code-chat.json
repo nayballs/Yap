@@ -1,0 +1,26 @@
+{
+  "name": "call-code-chat",
+  "about": "A Call in a Code chat (28 Dec 2026): Claude's voice knows what the chat's Claude found, and starting a side chat by voice never moves the view off the call.",
+  "needs": { "engines": true, "yapCode": true, "live": true },
+  "steps": [
+    { "note": "Start with: npm run -s lab -- build --engines, then start --engines --yap-code on (the person's Claude plan: ask first)." },
+    { "ask": "Read src/convert.js and tell me in one short line the names of the two functions in it.", "chat": "code:lab-sandbox", "timeout": 300 },
+    { "expect": { "status": "answered", "answerContains": "cupsToMl" } },
+    { "call": "start", "chat": "same" },
+    {
+      "call": "say",
+      "text": "What were the two functions you just found in that file",
+      "expect": { "saidContains": "cups" },
+      "timeout": 120,
+      "note": "The call's voice knows what the chat found (28 Dec 2026: the voice said it couldn't see what the chat's Claude had just seen)."
+    },
+    {
+      "call": "say",
+      "text": "Start a side chat to add a one line comment at the top of convert.js [0.6s] and tell me when it's done",
+      "timeout": 180,
+      "note": "A side chat started by voice: the call's chat stays on screen (28 Dec 2026: Yap snapped to the new chat while the call went on unseen)."
+    },
+    { "shot": "after-side-chat", "window": "main" },
+    { "call": "end" }
+  ]
+}

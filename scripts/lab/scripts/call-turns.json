@@ -1,0 +1,46 @@
+{
+  "name": "call-turns",
+  "about": "A Call heard through the real listening path (28 Dec 2026): Windows' own voice with pauses where people pause, played into the call; checks it never cuts you off in a pause, the live words flow without wiping, jumping or being retyped, no word is lost, and the chat stays on screen.",
+  "needs": { "engines": true },
+  "steps": [
+    { "note": "Start with: npm run -s lab -- build --engines, then start --engines --fake (free: the fake AI answers; the speech engine, Silero and Smart Turn are real)." },
+    { "fake": [{ "content": "Sure, I'll look at that." }, { "content": "Got it." }, { "content": "Okay." }, { "content": "Will do." }, { "content": "Paris." }] },
+    { "call": "start", "chat": "new" },
+    {
+      "call": "say",
+      "text": "Can you look at the failing test in the parser and also [1.2s] make the error message say which line it was on",
+      "note": "A pause after 'and also': unfinished, so one message (28 Dec 2026: 'Your sentence cut off after also')."
+    },
+    {
+      "call": "say",
+      "text": "Can you get a task in the thread to do a long [1.4s] piece of work that checks every test",
+      "note": "A pause mid-phrase after 'a long' (28 Dec 2026: 'It sounds like you got cut off after a long')."
+    },
+    {
+      "call": "say",
+      "text": "So the thing I really need is the box that keeps [1.0s] flickering",
+      "expect": { "lastWordShown": true },
+      "note": "The last word after a pause: in the message and shown in the box before it goes (28 Dec 2026: the last word, fixed, never showed)."
+    },
+    {
+      "call": "say",
+      "text": "Okay so here is the whole thing [0.5s] when I talk for a while the words in the box should come in steadily [0.6s] one after another [0.4s] they should never wipe themselves [0.5s] or jump back to listening [0.6s] or get typed again from the start [0.5s] and the line should slide along as it fills up",
+      "expect": { "rewrites": 2 },
+      "note": "A long turn with breaths in it: the live words flow (no stall over 1.2 s, no wipe, no more than 4 words at once, at most 2 taken back)."
+    },
+    {
+      "call": "say",
+      "text": "I want to change how the summary looks. [1.8s] Put the action items first and the decisions after them",
+      "soft": true,
+      "note": "A thinking pause after a whole sentence: a person carrying on should still be one message (Smart Turn may call the first sentence finished: soft)."
+    },
+    {
+      "call": "say",
+      "text": "What is the capital of France",
+      "expect": { "saidContains": "Paris" },
+      "soft": true,
+      "note": "A plain question answered out loud."
+    },
+    { "call": "end" }
+  ]
+}

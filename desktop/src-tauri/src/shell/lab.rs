@@ -33,7 +33,8 @@
 //!   their inputs, their results, its turn's end — never the deltas;
 //! - `event`: the app-wide events a spoken question and an agent go by
 //!   (`yap-assistant-turn`, `yap-assistant-stream`, `yap-chat-answering`,
-//!   `yap-claude-approve`, `yap-agent`, `yap-alert`…).
+//!   `yap-claude-approve`, `yap-agent`, `yap-alert`…), and a Call's
+//!   (`yap-call`, `yap-call-partial`, `yap-call-said`: `lab call`).
 //!
 //! Long strings are cut (their length kept) and pictures' base64 replaced
 //! by their size. The record holds the lab's own questions and the pages
@@ -139,6 +140,11 @@ mod imp {
         // A Code chat's own session: the pages it opened, a card before an action that buys.
         "yap-agent-shown",
         "yap-alert",
+        // A Call (chat/call.rs): its phase, the live words over the box, Claude's line on a Code chat's call —
+        // the lab's `call` timeline (its own voice's words, in its own folder).
+        "yap-call",
+        "yap-call-partial",
+        "yap-call-said",
     ];
     /// The stream events whose words aren't kept (the answer is in
     /// chats.json): only how long they were.

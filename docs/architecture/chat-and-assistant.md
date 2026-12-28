@@ -7814,6 +7814,15 @@ A soft sound as it starts and ends (`sound::Cue::CallStart` / `CallEnd`,
 - **`call/models.rs`** — the two files (1.8 MB, 8.7 MB), pinned by commit,
   size and SHA-256, into `models/call/` on the first call (never in a test
   run); the call works on loudness meanwhile and switches when they land.
+- **`call/replay.rs`** (debug only, 28 Dec 2026) — Yap Lab's `call say` /
+  `call play` (`docs/lab.md`): `e2e_call_play {path, speed?}` decodes a voice
+  file (Upload's decoder) and feeds it to the call's thread 30 ms at a time,
+  at the pace it was spoken, where the mic's audio goes, so the echo
+  canceller, the ear, the turn detector, the live words and the speech engine
+  run as on a real call (test mode's made-up mic is left out meanwhile);
+  warms the speech model first, as a real start does. `e2e_call_play_stop`,
+  `e2e_call_playing`. The lab's record keeps `yap-call`, `yap-call-partial`
+  and `yap-call-said` (`shell/lab.rs`) for the call's timeline.
 - **`call/echo.rs`** — **echo cancellation** on speakers: every sound Yap
   plays goes through `Tap` (`voice/tts/playback.rs`, and Yap's sounds in
   `dictation/sound.rs` `output`), which keeps a 16 kHz

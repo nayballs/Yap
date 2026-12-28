@@ -55,7 +55,7 @@ mouse. It may feel a little slower.
 
 All of them print one line of JSON: `{"ok": true, …}` or `{"ok": false, "error": "…"}`.
 
-### `build [--target <dir>]`
+### `build [--engines] [--target <dir>]`
 
 The e2e suite's build (stub debug build: Chat needs no speech-to-text; the frontend
 embedded; test mode compiled in) into the lab's own Cargo target dir:
@@ -70,6 +70,13 @@ overwrite and whose build a lab started there would run. Set `YAP_LAB_TARGET_DIR
 folder of the task's own (`E:\Builds\yap\<task>\lab`) for **every** `lab` and
 `test:lab` command (`build`, `start`, `check`, `run` look there); `build`, `start` and
 `npm run test:lab` say so and stop otherwise.
+
+**`--engines`** (28 Dec 2026, for [`call`](#call-startsayplayendstate-28-dec-2026)): the
+robot tests' build with the real speech engine (`desktop/e2e-real/build.mjs --engines`:
+whisper on Vulkan, ONNX on DirectML; needs the Vulkan SDK), into a target dir of its own:
+`YAP_LAB_ENGINES_TARGET_DIR`, else `<drive>:\t-lab` at the checkout's drive's root
+(whisper.cpp's CMake paths pass Windows' MAX_PATH under a deep folder). `start --engines`
+runs it.
 
 ```json
 {"ok":true,"exe":"E:\\Builds\\yap-lab\\debug\\yap.exe","commit":"29e5e3917919a1a430e3ac9e69395ac8a69ae038","dirty":true,"log":"…\\test-results\\lab\\build.log","ms":58891}
@@ -89,6 +96,7 @@ token in `control.json`). Returns once the test Yap is ready.
 | `--yap-code on\|off` | Yap Code: agents, Code chats (default off). With it, the scratch workspace `lab-sandbox` is made (a tiny made-up project) and added, unless `--workspace <dir>` names another; `--keep-workspace` keeps the scratch one's changes from last time. |
 | `--connectors on\|off` | The connectors feature (default off). The lab never connects or signs in to one. |
 | `--build <exe>` | Another build than the lab's own. |
+| `--engines` | The build with the real speech engine (`build --engines`), for [`call`](#call-startsayplayendstate-28-dec-2026): your installed Yap's Parakeet V3 and the call's two listening models (Silero VAD, Smart Turn) **copied read-only** from `%APPDATA%\yap\models` into the lab's data folder, as the robot tests do (`desktop/e2e-real/support/engines.js`). No Parakeet: it says so and stops; no listening models (start one call in Yap once): it says so in `enginesNote` and the call hears on loudness. |
 | `--stale-ok` | Start even though the build is older than the checkout's last commit (refused otherwise). |
 | `--idle <min>` | Quit after this many minutes without a command (default 120). |
 | `--size <W>x<H>` | The main window's size in CSS pixels (default `1280x860`, at least `860x600`), set at the end of the test Yap's setup (`shell/lab.rs`, `YAP_LAB_WINDOW`), so shots compare between runs. `start` says what it got: `window: {width, height, dpr}`. |
@@ -579,6 +587,74 @@ A kept page beside the chat (`chat/made/pages.rs`, a page Chat's model keeps wit
   refused, shots}`: its console errors, what its policy refused, and its shots (the sheet's
   "Outside Yap" set, window `browser`).
 
+### `call start|say|play|end|state` (28 Dec 2026)
+
+**A Call in Chat driven by a voice** instead of a mic, to catch what only shows on a real
+call: cut off in a pause, live words that stand still, jump, wipe or retype, a word lost, the
+view moving off the call. A test run's call hears silence (its made-up mic is a tone) and its
+turns are staged as words; here a voice is played into the call's thread through
+`e2e_call_play` (`chat/call/replay.rs`), at the pace it was spoken, so the echo canceller,
+Silero, Smart Turn, the turn detector, the live words and the speech engine all run as on a
+real call. Start the lab with **`--engines`** (the stub build's "speech engine" answers
+placeholder text and its ear works on loudness: only the turns mean anything there).
+`--fake` is free (the fake AI answers); a Code chat's call is Claude's Haiku on the plan:
+ask first.
+
+```bash
+npm run -s lab -- build --engines
+npm run -s lab -- start --engines --fake
+npm run -s lab -- call start                       # a new chat (--chat same|<id>|code:<workspace>)
+npm run -s lab -- call say "Can you get a task in the thread to do a long [1.4s] piece of work"
+npm run -s lab -- call say "…" --expect '{"lastWordShown":true,"rewrites":0}'
+npm run -s lab -- call play C:\path\to\voice.wav --turns 2   # your own voice file (never kept by the lab)
+npm run -s lab -- call end
+npm run -s lab -- run call-turns
+```
+
+- **`say "<words>"`**: Windows' own voice (System.Speech, straight to a 16 kHz WAV, never
+  through the speakers; kept in the lab's `voices/` by its words, so a script's voice is
+  the same each run) with a pause wherever the words have `[1.2s]` (or `[1.2]`,
+  `[600ms]`): each part trimmed to its sound, the pauses a mic's quiet room noise (never
+  digital silence: `--noise`, 16-bit units, default 40), half a second either side.
+  `--rate` -10 to 10 (the voice's speed), `--speed` (the playback's, up to 4×),
+  `--timeout` (seconds: by default the voice's length + 60).
+- **`play <file>`**: a voice file of yours — a WAV, or a screen recording's sound (Upload's
+  decoder: MP4/AAC, MP3, FLAC…). What was said isn't known, so the word checks are off and
+  the turns only checked with `--turns`; a 16 kHz mono WAV is also read for where it
+  speaks (the stall and cut-off checks), anything else is "the whole of it". To replay a
+  real call's failure, `ffmpeg -i rec.mp4 -ac 1 -ar 16000 voice.wav` and play that. The
+  lab never copies it anywhere: keep such files out of the repo.
+
+Each `say` and `play` watches until the call has settled (the voice over, the box back to
+Listening with nothing over it for 2.5 s) and answers with:
+
+| Field | |
+|---|---|
+| `sent` | The messages the call put in the chat (`chat_get`), each `{t, text}`: `t` in seconds from the voice's start. `turns`: how many. |
+| `speech` | Where the voice spoke (`start`, `end`). |
+| `cutOff` | Messages sent before the voice was done, with the words still to come. |
+| `words` | `said`, `heard` (in the messages), `recall` (the words said found in order), `lastWordSent`, `lastWordShown` (in the box before the message went). |
+| `liveWords` | The box's words as they showed (the page read every ~50 ms over CDP): `firstAfter` (s), `longestStall` (the longest stretch of speech with no change, s), `biggestJump` (words in at once), `rewrites` (a word already shown taken back: more than the last word changed), `wipes` (the box emptied mid-turn, not as a message went). |
+| `partials` | `yap-call-partial` as Rust sent them: `count`, `medianGap`, `longestGap`, `rewrites`, `wipes` — beside `liveWords`, whether a jump is the partials' or the page's. |
+| `screen` | `callConversation`, `conversationsShown`, `offScreenSamples` / `offScreenFrom` (the call on while the box on screen isn't its). |
+| `voice`, `answers` | What the voice was given (Claude's lines, test mode's TTS) and the answers in the chat. |
+| `checks`, `passed`, `failures` | The checks below. |
+| `log` | The test Yap's `Call:` lines meanwhile (Smart Turn's verdict, transcription times, "carried on", "stops mid-sentence"). |
+| `timeline` | `calls/<n>.json`: every sample, partial, phase and message, for a closer look. |
+
+**The checks** (`scripts/lab/call.mjs` `CALL_DEFAULTS`; `--expect '<json>'` or a script
+step's `expect` changes one, `null` turns it off): `turns` 1, `cutOff` false, `recall`
+0.8, `lastWordSent` true, `lastWordShown` (off unless asked), `wipes` 0, `rewrites` 1,
+`longestStall` 1.2 s, `biggestJump` 4 words, `firstWordsWithin` 2.5 s, `staysOnScreen`
+true, `saidContains` (words the voice said). A feature script's `call` step: `{ "call":
+"start", "chat": "new" }`, `{ "call": "say", "text": "…", "expect": {…} }`, `{ "call":
+"play", "file": "…", "turns": 2 }`, `{ "call": "end" }`; a say's or play's checks are
+its own, `soft` makes them warn. `needs: { "engines": true }`.
+
+**What it can't catch**: how it feels, a real room (noise, echo off speakers, a voice
+not Windows'), and the timing of a real person's speech beyond the pauses written in;
+`play` with a recording of your own gets closer.
+
 ### `state`
 
 ```json
@@ -803,6 +879,8 @@ warn).
 | `kept-page-outside` | the default `start` | A kept page outside Yap (16 Nov 2026; #130): Chat's model keeps a tip calculator (`save_page`), then `kept save` (Windows' dialog answered by the lab: the suggested `.html` name, the toast, the file with the sandbox's policy and a title) and `kept open` (the copy test mode would have opened, run in the lab's own browser, light and dark; no console errors or policy refusals: soft). |
 | `outline-card` | any `start`: the plan (since 16 Nov 2026), `--model ondevice` or `--fake` | A new document's outline before the writing on a real model (16 Nov 2026; #129 was checked on `--fake` only): asked for a short guide, its `create_document` is a card first, nothing written; Edit's Go with a section renamed, one taken out and a note; the document made with those sections. Its `fake` steps make it pass on `--fake` too. |
 | `agent-sizing` | `start --yap-code on` | Chat sizes each agent (8 Nov 2026, `agents/sizing.rs`): in a Code chat on `lab-sandbox`, a trivial change ("rename the variable x to count in convert.js"), then a hard one ("the tests fail intermittently, find the root cause and fix it"). Soft checks on each turn's `model` and `effort` (the model's judgement): the first small (Haiku or Sonnet, low or medium), the second big (Opus or Fable, high or above); the panel's rows shot. Its `fake` steps size them as the guide says, so `--fake` checks the plumbing. |
+| `call-turns` | `start --engines --fake` (free) | A Call through the real listening path (28 Dec 2026), on Windows' own voice: a pause after "and also" and one mid-phrase after "a long" (one message each, not cut off), a pause before the last word (in the message and shown in the box), a 20-second turn with breaths (the live words flow: no stall over 1.2 s, no wipe, at most 2 words taken back, never 5 at once), a thinking pause after a whole sentence (soft: Smart Turn's call), a question answered out loud (soft). Every say checks the call's chat stayed on screen. |
+| `call-code-chat` | `start --engines --yap-code on` (live: the plan) | A Code chat's call (28 Dec 2026): the chat's Claude reads `src/convert.js` first (typed), then on the call "what were the two functions you just found" — the voice's line names one (the voice knows the chat); then a side chat started by voice, and the call's chat stays on screen (Yap snapped to the new chat with the call going on unseen). |
 | `research-screenshot` | the default `start` (web on; a real model) | Research on a question about a screenshot (20 Nov 2026): a made-up message picture ("BANANAS ARE RADIOACTIVE") and "Is this true? Research it" with Research on. The plan step sees the picture (until that day it had only the words and answered as any turn), its plan card is started, and the research runs uncapped — a helper for each part of the plan searching at the same time, then the lead writing from their findings (20 Nov 2026; the turn's chip "Researched for … with N helpers") — to a report beside the chat: `questionImages` 1, one document, "The full report is open on the right.", at least 4 sources (soft). Nothing for `--fake`. |
 
 ## Checking that it looks right
@@ -848,7 +926,9 @@ look at PNGs itself (its Read tool shows them), so:
 | `sheets/` | contact sheets (`sheet`, `run`), each PNG with its HTML |
 | `reports/` | `report`'s Markdown, each with its sheet (`.sheet.png`, `.sheet.html`) |
 | `workspace/lab-sandbox/` | the scratch workspace (`--yap-code on`) |
-| `runs/lab/app/Data/` | the test Yap's own data folder (config, chats, logs): portable mode, never `%APPDATA%\yap` |
+| `calls/NNN.json`, `calls/NNN-voice.wav` | each `call say` / `play`: its whole timeline and checks; the voice `say` played |
+| `voices/` | Windows' voice for each part a `call say` said, kept by its words (the same voice every run) |
+| `runs/lab/app/Data/` | the test Yap's own data folder (config, chats, logs): portable mode, never `%APPDATA%\yap` (`--engines` copies its speech models in, read-only) |
 | `runs/lab/stdout.log` | its log (`logs`) |
 | `build.log` | the last `build` |
 

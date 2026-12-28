@@ -19,6 +19,114 @@ import { REPO, buildFresh, inWorktree, labConfig, minutesFrom, onOff, parseArgs,
 import { coloursIn, drawPng, inWord, meanLuma, pngSize, readPng, stitch } from './png.mjs';
 import { checkTurn, kindOf, probePasses, resultObject, screenChecks, sessionCallsOf, valueHolds } from './script.mjs';
 import { pageCuts, PAGE_MAX } from './sheet.mjs';
+import { CALL_DEFAULTS, checkCall, joinVoice, parseSpoken, readCall, readWav, readWords, saidWords, spansOfSound, wavOf, wordsOf } from './call.mjs';
+
+describe('a call driven by a voice (call.mjs)', () => {
+  test('words with pauses: the pauses in seconds, the words in order', () => {
+    assert.deepEqual(parseSpoken('Can you get a task in the thread to do a long [1.4s] piece of work [600ms]'), [{ say: 'Can you get a task in the thread to do a long' }, { pause: 1.4 }, { say: 'piece of work' }, { pause: 0.6 }]);
+    assert.deepEqual(parseSpoken('[0.5] hello'), [{ pause: 0.5 }, { say: 'hello' }]);
+    assert.throws(() => parseSpoken('[2s]'), /Say some words/);
+    assert.throws(() => parseSpoken('hi [45s]'), /0.05 to 30/);
+    assert.deepEqual(saidWords(parseSpoken("It's the box, [1s] really!")), ['its', 'the', 'box', 'really']);
+    assert.deepEqual(wordsOf('Chat box… as  LIKE a chart.'), ['chat', 'box', 'as', 'like', 'a', 'chart']);
+  });
+
+  test('the voice joined: each part trimmed to its sound, pauses as room noise, where each speaks', () => {
+    // A made-up "voice": 0.2 s of quiet, then 1 s of sound, then 0.2 s quiet (as Windows' voice pads its WAVs).
+    const fake = () => Int16Array.from({ length: 22_400 }, (_, i) => (i >= 3200 && i < 19_200 ? 8000 : 0));
+    const v = joinVoice(parseSpoken('one two [1.5s] three'), fake, { lead: 0.5, tail: 0.5, noise: 40 });
+    assert.equal(v.speech.length, 2);
+    assert.ok(Math.abs(v.speech[0].from - 0.5) < 0.01 && Math.abs(v.speech[0].to - 1.5) < 0.01, JSON.stringify(v.speech));
+    assert.ok(Math.abs(v.speech[1].from - 3.0) < 0.01, JSON.stringify(v.speech));
+    assert.ok(Math.abs(v.seconds - 4.5) < 0.01);
+    // The pause is a mic's quiet, never digital silence, and never loud enough to be heard as speech.
+    const pause = v.samples.subarray(Math.round(1.6 * 16_000), Math.round(2.9 * 16_000));
+    assert.ok(pause.some((x) => x !== 0) && pause.every((x) => Math.abs(x) <= 40));
+    // As a WAV and back; its sound found again.
+    const back = readWav(wavOf(v.samples));
+    assert.equal(back.length, v.samples.length);
+    const spans = spansOfSound(back);
+    assert.equal(spans.length, 2);
+    assert.ok(Math.abs(spans[1].from - 3.0) < 0.05);
+    assert.throws(() => readWav(Buffer.from('nope')), /Not a WAV/);
+  });
+
+  test('live words read: a word taken back is a rewrite, an empty box mid-turn a wipe, a message going is neither', () => {
+    const r = readWords(
+      [
+        { t: 1.0, text: 'Can you' },
+        { t: 1.1, text: 'Can you get' },
+        { t: 1.2, text: 'Can you got' }, // the last word corrected: fine
+        { t: 1.3, text: 'Kenya got a task' }, // words already shown taken back
+        { t: 2.0, text: '' }, // wiped mid-turn
+        { t: 2.5, text: 'Can you get a task in the thread to do' }, // 10 words at once
+        { t: 4.0, text: '' }, // the message went
+      ],
+      { until: 5, sentAt: [4.1] }
+    );
+    assert.equal(r.rewrites.length, 1);
+    assert.equal(r.rewrites[0].takenBack, 3);
+    assert.deepEqual(r.wipes.map((w) => w.t), [2]);
+    assert.equal(r.biggestJump, 10);
+  });
+
+  // The bugs of 28 Dec 2026, as a timeline would show them.
+  const speech = [{ from: 0.5, to: 3.0, words: 'Can you get a task in the thread to do a long' }, { from: 4.4, to: 5.6, words: 'piece of work' }];
+  const said = wordsOf('Can you get a task in the thread to do a long piece of work');
+  const steady = () => {
+    const words = said.slice();
+    const samples = [];
+    for (let t = 0; t <= 8; t += 0.05) {
+      const n = t < 1 ? 0 : Math.min(words.length, Math.floor((t - 1) * 2.2) + 1);
+      samples.push({ t, hearing: t >= 6.3 ? '' : words.slice(0, n).join(' '), phase: 'hearing', onCall: true, conv: 3, users: t >= 6.3 ? 1 : 0 });
+    }
+    return samples;
+  };
+  const phases = [{ t: 0, phase: 'listening', conversationId: 3 }];
+
+  test('a steady call passes every check', () => {
+    const got = readCall({ samples: steady(), partials: [], phases, sent: [{ t: 6.3, text: 'Can you get a task in the thread to do a long piece of work?' }], speech, said });
+    const failed = checkCall(null, got).filter((c) => !c.pass);
+    assert.deepEqual(failed, []);
+    assert.equal(got.words.recall, 1);
+    assert.ok(got.liveWords.longestStall <= 1.2);
+  });
+
+  test('cut off in a pause: two messages, the first before the voice was done', () => {
+    const sent = [{ t: 3.9, text: 'Can you get a task in the thread to do a long' }, { t: 6.4, text: 'piece of work' }];
+    const got = readCall({ samples: steady(), phases, sent, speech, said });
+    const failed = checkCall(null, got).filter((c) => !c.pass).map((c) => c.check);
+    assert.ok(failed.includes('the call sent 1 message(s)'), failed.join(' | '));
+    assert.ok(failed.includes('not cut off in a pause'));
+    assert.equal(got.cutOff[0].wordsStillToCome, 'piece of work');
+  });
+
+  test('choppy words: standing still a second, then jumping; the last word lost', () => {
+    const samples = steady().map((s) => ({ ...s, hearing: s.t >= 6.3 ? '' : said.slice(0, s.t < 1.5 ? 0 : s.t < 3.6 ? 3 : 11).join(' ') }));
+    const got = readCall({ samples, phases, sent: [{ t: 6.3, text: 'Can you get a task in the thread to do a long piece of' }], speech, said });
+    const failed = checkCall(null, got).filter((c) => !c.pass).map((c) => c.check);
+    assert.ok(failed.some((c) => /stood still/.test(c)), failed.join(' | '));
+    assert.ok(failed.some((c) => /words in at once/.test(c)));
+    assert.ok(failed.includes('the last word said is in the message'));
+  });
+
+  test('the view moving off the call: another chat on screen while the call goes on', () => {
+    const samples = steady().map((s) => (s.t > 5 ? { ...s, conv: 4, onCall: false } : s));
+    const got = readCall({ samples, phases, sent: [{ t: 6.3, text: said.join(' ') }], speech, said });
+    const miss = checkCall(null, got).find((c) => c.check === 'the call’s chat stayed on screen');
+    assert.equal(miss.pass, false);
+    assert.match(miss.detail, /another chat showed from 5\.0/);
+  });
+
+  test('checks turned off or changed by the script; a recording has no word checks', () => {
+    const got = readCall({ samples: steady(), phases, sent: [{ t: 6.3, text: said.join(' ') }], speech, said: null });
+    const names = checkCall({ turns: null, longestStall: null }, got).map((c) => c.check);
+    assert.ok(!names.some((c) => /message\(s\)|stood still|words said/.test(c)), names.join(' | '));
+    assert.equal(CALL_DEFAULTS.turns, 1);
+    assert.equal(checkCall(null, null)[0].pass, false);
+    assert.equal(checkCall({ saidContains: 'Paris' }, { ...got, voice: ['Paris.'] }).find((c) => /Paris/.test(c.check)).pass, true);
+  });
+});
 
 describe('a tall sheet in pages', () => {
   test('cut between shots where one fits, each under a page', () => {

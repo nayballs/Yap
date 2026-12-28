@@ -3,11 +3,12 @@
 // read back (docs/lab.md). Every command prints one line of JSON on stdout
 // and exits (0: ok).
 //
-//   build                                  the test Yap from this checkout
+//   build [--engines]                      the test Yap from this checkout (--engines: the real speech engine, for call)
 //   start [--model …] [--effort …] [--web on|off] [--yap-code on|off]
 //         [--connectors on|off] [--workspace <dir>] [--build <exe>]
 //         [--stale-ok] [--fake [--live-web]] [--idle <min>]
 //         [--size 1280x860] [--no-shots] [--theme light|dark]
+//         [--engines]              the build with the real speech engine: calls hear a voice (call say)
 //         [--real-screen on|off]   computer use on the person's real screen (`set --computer real`; hands off)
 //   check                                  is Claude Code here and signed in?
 //   ask "<text>" [--spoken [--away]] [--chat new|same|<id>|code:<workspace>]
@@ -38,6 +39,8 @@
 //   archive [--days 7|30|90] [--undo]      auto-archive's run now, its notice and Undo
 //   summary [--chat <id>|same]             a Code chat's summary: its branch's pull requests (set --gh on)
 //   kept save [--name <file>] | kept open  a kept page's Save as… / Open in browser, no dialog, not your browser
+//   call start [--chat new|same|<id>|code:<ws>] | call say "<words [1.2s] more>" [--expect '<json>']
+//   call play <file> [--turns N] | call end | call state   a Call driven by a voice (start --engines)
 //   report <prompt> [--timeout 540] [--cards deny|allow] [--no-wait]
 //   sheet [--turns 1-3] [--out <png>]      a contact sheet of the run's shots
 //   run <script.json|.mjs> [--no-shots] [--theme light|dark]
@@ -48,7 +51,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { APP, REPO, buildFresh, exeIn, headCommit, labDir, localServer, onOff, parseArgs, parseModel, parseSize, stampIn, targetDir } from './options.mjs';
+import { APP, REPO, buildFresh, enginesTargetDir, exeIn, headCommit, labDir, localServer, onOff, parseArgs, parseModel, parseSize, stampIn, targetDir } from './options.mjs';
 import { loadScript, runScript, scriptFile } from './script.mjs';
 import { makeSheet, runShots } from './sheet.mjs';
 import { themesOf } from './shots.mjs';
@@ -99,18 +102,22 @@ function send(cmd, args, control = readControl()) {
 // ---------------------------------------------------------------- build
 
 function build(args) {
-  const target = args.target ? path.resolve(args.target) : targetDir();
+  const engines = !!args.engines;
+  const target = args.target ? path.resolve(args.target) : engines ? enginesTargetDir() : targetDir();
   fs.mkdirSync(LAB, { recursive: true });
   const logFile = path.join(LAB, 'build.log');
   const logFd = fs.openSync(logFile, 'w');
   const started = Date.now();
   const head = headCommit();
-  // The e2e suite's build (stub, debug, frontend embedded), into the lab's target dir.
-  const r = spawnSync(process.execPath, [path.join(APP, 'e2e', 'build.mjs')], {
-    cwd: REPO,
-    stdio: ['ignore', logFd, logFd],
-    env: { ...process.env, YAP_E2E_TARGET_DIR: target },
-  });
+  // The e2e suite's build (stub, debug, frontend embedded), into the lab's target dir; `--engines`: the robot
+  // tests' build with the real speech engine (`lab call`), into its own.
+  const r = engines
+    ? spawnSync(process.execPath, [path.join(APP, 'e2e-real', 'build.mjs'), '--engines'], { cwd: REPO, stdio: ['ignore', logFd, logFd], env: { ...process.env, YAP_REAL_ENGINES_TARGET_DIR: target } })
+    : spawnSync(process.execPath, [path.join(APP, 'e2e', 'build.mjs')], {
+        cwd: REPO,
+        stdio: ['ignore', logFd, logFd],
+        env: { ...process.env, YAP_E2E_TARGET_DIR: target },
+      });
   fs.closeSync(logFd);
   const ms = Date.now() - started;
   if (r.status !== 0) {
@@ -120,7 +127,7 @@ function build(args) {
   const dirty = spawnSync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: REPO, encoding: 'utf8' }).stdout.trim().length > 0;
   const stamp = { commit: head.commit, commitTime: head.time, builtAt: Math.floor(Date.now() / 1000), dirty };
   fs.writeFileSync(stampIn(target), JSON.stringify(stamp, null, 2));
-  return { ok: true, exe: exeIn(target), commit: head.commit, dirty, log: logFile, ms };
+  return { ok: true, exe: exeIn(target), engines, commit: head.commit, dirty, log: logFile, ms };
 }
 
 // ---------------------------------------------------------------- start
@@ -140,9 +147,11 @@ async function start(args, { check = false } = {}) {
   const size = parseSize(args.size);
   if (args.theme !== undefined) themesOf(args.theme);
   // The build: the lab's own (fresh), or the one named.
-  const target = targetDir();
+  // `--engines` (28 Dec 2026): the build with the real speech engine, for `call`.
+  const engines = !!args.engines;
+  const target = engines ? enginesTargetDir() : targetDir();
   const exe = args.build ? path.resolve(args.build) : exeIn(target);
-  if (!fs.existsSync(exe)) return { ok: false, error: `No test Yap at ${exe}: npm run lab -- build` };
+  if (!fs.existsSync(exe)) return { ok: false, error: `No test Yap at ${exe}: npm run lab -- build${engines ? ' --engines' : ''}` };
   let stamp = null;
   const stampFile = args.build ? path.join(path.dirname(path.dirname(exe)), 'lab-build.json') : stampIn(target);
   try {
@@ -175,6 +184,7 @@ async function start(args, { check = false } = {}) {
     liveWeb: fake && !!args['live-web'],
     fakeClaudeScript: args['fake-claude-script'] ? path.resolve(args['fake-claude-script']) : null,
     exe,
+    engines,
     build: stamp,
     idle: Number(args.idle ?? (check ? 5 : 120)),
     // Screenshots after every question (and while a card waits): on unless
@@ -275,9 +285,10 @@ async function main() {
     case 'archive':
     case 'summary':
     case 'kept':
+    case 'call':
       return send(command, args);
     default:
-      return { ok: false, error: `Commands: build, start, check, ask, side, wait, answer, cancel, shot, probe, click, spoken, copied, teach, type, pick, set, state, agents, logs, report, sheet, run, fake, routine, meeting, age, archive, summary, kept, stop (docs/lab.md)` };
+      return { ok: false, error: `Commands: build, start, check, ask, side, wait, answer, cancel, shot, probe, click, spoken, copied, teach, type, pick, set, state, agents, logs, report, sheet, run, fake, routine, meeting, age, archive, summary, kept, call, stop (docs/lab.md)` };
   }
 }
 

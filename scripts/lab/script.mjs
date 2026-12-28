@@ -13,7 +13,7 @@ export const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '
 
 /** The kinds of step, by their key. */
 // (`note` last: any step may carry one, and is still its own kind.)
-export const KINDS = ['ask', 'answer', 'wait', 'shot', 'set', 'expect', 'fake', 'lab', 'note'];
+export const KINDS = ['ask', 'answer', 'wait', 'shot', 'set', 'expect', 'fake', 'lab', 'call', 'note'];
 
 /** The lab's own commands a `lab` step may send (16 Nov 2026): each a turn of the lab's own, or a routine's. */
 export const LAB_STEPS = ['routine', 'meeting', 'age', 'archive', 'summary', 'kept', 'click', 'type'];
@@ -287,7 +287,7 @@ export function probePasses(want, got) {
 // ---------------------------------------------------------------- the runner
 
 /** The steps that the rest depend on: when one fails, the script stops. */
-const STOPS = new Set(['ask', 'answer', 'wait', 'set', 'fake', 'lab']);
+const STOPS = new Set(['ask', 'answer', 'wait', 'set', 'fake', 'lab', 'call']);
 
 /**
  * A turn's tool calls whole (its transcript), else as `ask` summed them up —
@@ -332,7 +332,7 @@ export async function runScript(script, { send, state, options = {} }) {
   const out = { name: script.name, steps: [], failures: [], warnings: [], turns: [] };
   const lab = state.lab ?? {};
   const needs = script.needs ?? {};
-  const missing = [needs.yapCode && !lab.yapCode ? '--yap-code on' : '', needs.web && !lab.web ? '--web on' : '', needs.connectors && !lab.connectors ? '--connectors on' : ''].filter(Boolean);
+  const missing = [needs.yapCode && !lab.yapCode ? '--yap-code on' : '', needs.web && !lab.web ? '--web on' : '', needs.connectors && !lab.connectors ? '--connectors on' : '', needs.engines && !lab.engines ? '--engines (after build --engines)' : ''].filter(Boolean);
   // A model of Yap's own tool loop (`--fake`, or an API model): what only the tool loop runs, never a plan chat (Claude Code's own).
   if (needs.toolLoop && lab.model?.kind === 'plan') {
     out.failures.push({ step: 0, error: 'This script needs a model of Yap’s own tool loop: start --fake (or --model anthropic:…)' });
@@ -428,6 +428,37 @@ export async function runScript(script, { send, state, options = {} }) {
           if (!out.turns.includes(r.turn)) out.turns.push(r.turn);
           Object.assign(rec, { turn: r.turn, status: r.status });
         } else rec.result = r;
+      } else if (kind === 'call') {
+        // A Call driven by a voice (28 Dec 2026, `call.mjs`): `start` (with `chat`), `say` (`text`: words with
+        // `[1.2s]` pauses), `play` (`file`), `end`. A say's or play's own checks (`expect`, over the defaults) are
+        // this step's: a soft step's misses warn.
+        const sub = String(step.call);
+        if (!['start', 'say', 'play', 'end'].includes(sub)) throw new Error(`A call step is start, say, play or end, not ${sub}`);
+        const r = must(
+          await send('call', {
+            _: [sub],
+            ...(step.chat ? { chat: step.chat } : {}),
+            ...(step.text ? { text: step.text } : {}),
+            ...(step.file ? { file: step.file } : {}),
+            ...(step.turns !== undefined ? { turns: step.turns } : {}),
+            ...(step.expect ? { expect: JSON.stringify(step.expect) } : {}),
+            ...(step.timeout ? { timeout: step.timeout } : {}),
+            ...(step.speed ? { speed: step.speed } : {}),
+            ...(step.rate !== undefined ? { rate: step.rate } : {}),
+          })
+        );
+        rec.call = sub;
+        if (r.checks) {
+          Object.assign(rec, { checks: r.checks, sent: r.sent, liveWords: r.liveWords, partials: r.partials, timeline: r.timeline });
+          const missed = r.checks.filter((x) => !x.pass);
+          rec.ok = !missed.length || soft;
+          if (missed.length && rec.ok) rec.warned = true;
+          for (const c of missed) {
+            const item = { step: n, check: c.check, detail: c.detail, ...(step.note ? { note: step.note } : {}) };
+            if (soft) out.warnings.push({ ...item, soft: true });
+            else out.failures.push(item);
+          }
+        } else rec.result = r.call ?? r;
       } else if (kind === 'shot') {
         const r = await send('shot', { window: step.window ?? 'thread', name: step.shot || 'shot', ...((step.theme ?? options.theme) ? { theme: step.theme ?? options.theme } : { theme: 'both' }), ...(step.selector ? { selector: step.selector } : {}) });
         if (!r.ok) {
