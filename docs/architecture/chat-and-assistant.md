@@ -7774,7 +7774,7 @@ A soft sound as it starts and ends (`sound::Cue::CallStart` / `CallEnd`,
   this chat (`assistant::answer` continues the call's conversation;
   `call::adopt` records a new chat's id), always spoken. **Not cut off**
   (28 Dec 2026): words that stop mid-sentence (`turn::sounds_unfinished`:
-  "…and also", "…to do a long") wait 1.8 s for the rest; starting to talk
+  "…and also", "…to do a long") wait 1 s more for the rest (1.8 s until the breath below); starting to talk
   again (`TURN_GEN`) before a turn's answer is said or sent holds its words
   (`HELD`), and the next turn's go after them as one message (Haiku's
   half-answer dropped); a cough after that asks what was held. **Your words
@@ -7795,7 +7795,13 @@ A soft sound as it starts and ends (`sound::Cue::CallStart` / `CallEnd`,
   never wiped and retyped (`callWords.inPlace`; the recording showed "In YAP
   though" becoming "Yap though" retype the whole line); the held-back last word shows after 0.7 s with no
   newer partial. "Carried on" counts only while you're in a turn (`IN_TURN`):
-  a cough while Claude thinks no longer holds its answer back. **Another chat
+  a cough while Claude thinks no longer holds its answer back. **A breath
+  before the answer** (`REPLY_AFTER`, 1.2 s from the turn's end, `call::let_them_finish`
+  before `carried_on` in `code::heard` and `said`): Smart Turn was sure about
+  pauses for breath (p 0.95+ in a Yap Lab run on 28 Dec 2026: "to do a long
+  [1.4 s] piece of work" went as two messages, a 20 s turn as three), so
+  nothing is said or kept until then, and carrying on joins the message.
+  Haiku usually takes about that long anyway. The turn keeps 750 ms from before it starts (`turn::PREROLL`; at 300 ms a talk-over lost its first word). **Another chat
   on screen** while the call goes on (a side chat opened from its card): "On a
   call in another chat", Back to the call, End call (`call-away`). **The voice
   knows the chat** (`code::chat_so_far`): Haiku reads the chat's newest

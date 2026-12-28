@@ -119,8 +119,13 @@ static IN_TURN: AtomicBool = AtomicBool::new(false);
 static PARTIAL_BUSY: AtomicBool = AtomicBool::new(false);
 /// Your words as you say them, over the box (`{callId, text}`; "" clears).
 pub const PARTIAL: &str = "yap-call-partial";
+/// The least time from a turn's end to its answer being said or kept: a pause for breath
+/// that Smart Turn was sure about (p 0.95+, a Yap Lab run, 28 Dec 2026) still lets you
+/// carry on, and the rest joins the message. Haiku's answer usually takes about this long
+/// anyway, so it costs a finished sentence little.
+const REPLY_AFTER: u64 = 1200;
 /// How long words that stop mid-sentence wait for the rest.
-const HOLD_UNFINISHED: Duration = Duration::from_millis(1800);
+const HOLD_UNFINISHED: Duration = Duration::from_millis(1000);
 /// The words heard so far shown again after this much more of a turn.
 const PARTIAL_EVERY: usize = 6_400;
 static TURN_HEARD: AtomicU64 = AtomicU64::new(0);
@@ -519,10 +524,27 @@ pub(crate) fn answered(app: &AppHandle, id: u64) {
 }
 
 /// `held` then `more`, as one message. Pure.
+/// The full stop the transcriber put at the breath goes ("…that keeps. Flickering" was
+/// "…that keeps flickering"), and the next word's capital with it (never "I", "I'm").
 pub fn joined(held: Option<&str>, more: &str) -> String {
+    let more = more.trim();
     match held.map(str::trim).filter(|h| !h.is_empty()) {
-        Some(h) => format!("{h} {}", more.trim()),
-        None => more.trim().to_string(),
+        Some(h) if h.ends_with('.') && !h.ends_with("..") && !more.is_empty() => {
+            let first = more.split(char::is_whitespace).next().unwrap_or("");
+            let keep_capital = first == "I" || first.starts_with("I'") || first.starts_with("I’");
+            let more = if keep_capital { more.to_string() } else { lower_first(more) };
+            format!("{} {more}", h.trim_end_matches('.'))
+        }
+        Some(h) => format!("{h} {more}"),
+        None => more.to_string(),
+    }
+}
+
+fn lower_first(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_lowercase().chain(c).collect(),
+        None => String::new(),
     }
 }
 
@@ -540,8 +562,24 @@ pub(crate) fn carried_on(app: &AppHandle, id: u64, gen: u64, question: &str) -> 
     *pending() = None;
     *held() = Some(question.to_string());
     tracing::info!(id, "Call: you carried on; the words wait for the rest");
-    show_settled(app, id, question);
+    // Nothing shown now: the box has these words and the new ones after them already (a fourth
+    // Yap Lab run: showing these alone took the new words back, then typed them again).
+    let _ = app;
     true
+}
+
+/// **Waits until `REPLY_AFTER` has passed since the turn ended**, so a pause for breath
+/// can still be carried on from (then `carried_on` holds the words). Returns at once once it has.
+pub(crate) async fn let_them_finish() {
+    let ended = TURN_ENDED.load(Ordering::SeqCst);
+    if let Some(left) = left_to_wait(ended, now_ms()) {
+        tokio::time::sleep(Duration::from_millis(left)).await;
+    }
+}
+
+/// How long is left of `REPLY_AFTER` since a turn ended at `ended` (`0`: unknown). Pure.
+pub fn left_to_wait(ended: u64, now: u64) -> Option<u64> {
+    (ended > 0).then(|| REPLY_AFTER.saturating_sub(now.saturating_sub(ended))).filter(|l| *l > 0)
 }
 
 /// Words held for the rest, asked as they are (what followed wasn't speech).
@@ -632,6 +670,7 @@ async fn said(app: &AppHandle, id: u64, conversation: Option<u64>, code: bool, q
         THINKING.store(false, Ordering::SeqCst);
         return;
     }
+    let_them_finish().await;
     if carried_on(app, id, gen, &question) {
         THINKING.store(false, Ordering::SeqCst);
         return;
@@ -715,9 +754,20 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_waits_a_breath_after_the_turn_ends_and_no_more() {
+        assert_eq!(left_to_wait(10_000, 10_300), Some(REPLY_AFTER - 300));
+        // Haiku took longer than that: no wait at all.
+        assert_eq!(left_to_wait(10_000, 10_000 + REPLY_AFTER + 1), None);
+        assert_eq!(left_to_wait(0, 5_000), None);
+    }
+
+    #[test]
     fn words_held_for_the_rest_go_first() {
         assert_eq!(joined(Some("Can you get a task in the thread to do a long"), " piece of work"), "Can you get a task in the thread to do a long piece of work");
         assert_eq!(joined(None, " hello "), "hello");
+        assert_eq!(joined(Some("the box that keeps."), "Flickering"), "the box that keeps flickering");
+        assert_eq!(joined(Some("and then."), "I think so"), "and then I think so");
+        assert_eq!(joined(Some("Is it?"), "Yes"), "Is it? Yes");
         assert_eq!(joined(Some("  "), "hello"), "hello");
     }
 
