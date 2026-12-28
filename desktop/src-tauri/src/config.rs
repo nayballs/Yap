@@ -984,6 +984,11 @@ pub struct YapConfig {
     /// lost (`assistant::card_on_bar`). On by default.
     #[serde(default = "default_true")]
     pub assistant_answer_card: bool,
+    /// "Call button in Chat" (Settings → Voice Assistant, `chat/call.rs`):
+    /// the five-bar Talk to Yap button beside the mic in Chat's message box
+    /// (Talk to Claude in a Code chat). On by default.
+    #[serde(default = "default_true")]
+    pub call_button: bool,
     /// "Let the Voice Assistant see the window in front when you ask about
     /// it" (Settings → Voice Assistant; `chat/assistant/screen.rs`): a
     /// spoken question about the screen ("what's this error?") takes a
@@ -1835,6 +1840,7 @@ impl Default for YapConfig {
             speak_when: default_speak_when(),
             talk_back_hands_free: true,
             assistant_answer_card: true,
+            call_button: true,
             assistant_screen: true,
             assistant_screen_cloud: false,
             assistant_screen_asked: false,

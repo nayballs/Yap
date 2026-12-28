@@ -33,6 +33,7 @@
   import { screenPixels } from './chatShots.svelte.js';
   import { tooLongLine } from './chatBudget.js';
   import { agents } from '../../stores/agents.svelte.js';
+  import { voiceCall, initVoiceCall, callHere, callPlaceholder, startCall, endCall, muteCall } from '../../stores/voiceCall.svelte.js';
   import { workingDirectly } from '../../core/agents.js';
   import SkillMenu from '../../components/SkillMenu.svelte';
   import { tick, untrack } from 'svelte';
@@ -89,6 +90,26 @@
   // stops its work (Esc in the empty box too: ChatView). With something
   // typed it's Send as ever — the message goes to it at once, as a note.
   const working = $derived(workingDirectly(agents.list, chat.activeId));
+
+  // **A Call** (chat/call.rs, 28 Dec 2026, the Claude app's): the five-bar button beside the mic starts one in this
+  // chat; it lives in the box — its words say "Listening…" or "Yap is speaking…" ("Claude…" in a Code chat), a glow
+  // behind it (blue listening, warm speaking), End call where the button was, the mic mutes. Typing still works.
+  initVoiceCall();
+  const inCall = $derived(callHere(chat.activeId));
+  const callOther = $derived(voiceCall.phase !== 'off' && !inCall);
+  const talkTitle = $derived(code?.current ? 'Talk to Claude' : 'Talk to Yap');
+  async function callStart() {
+    try {
+      await startCall(chat.activeId ?? null, !!code?.current);
+      chat.inputEl?.focus();
+    } catch (e) {
+      const why = String(e);
+      toast.error(/microphone/i.test(why) ? why : `The call couldn't start. ${why}`);
+    }
+  }
+  function callMute() {
+    muteCall(!voiceCall.muted).catch((e) => toast.error(String(e)));
+  }
   // **Ctrl+Enter queues it for later** (chatState `send({ later })`; the Claude app's box says so while it works):
   // said in the empty box while Claude works, or while an answer is written.
   // The files the words mention (`@path`, a Code chat's @: agents/mention.rs): a chip each over the box.
@@ -782,10 +803,23 @@
   class:code-chat={!!code?.current}
   class:code-room={!!code?.enabled}
   class:plain
+  class:oncall={inCall}
+  class:callwork={inCall && !!working}
+  data-callphase={inCall ? voiceCall.phase : undefined}
   style:--thread-gutter="{chat.threadGutter}px"
   use:keepClear
   data-model-picker-above
 >
+  {#if inCall && voiceCall.said}
+    <!-- What Claude just said on a Code chat's call (chat/call/code.rs). -->
+    <div class="callsaid" data-testid="call-said" aria-live="polite">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4" /><path d="M8 7v10" /><path d="M12 4v16" /><path d="M16 7v10" /><path d="M20 10v4" /></svg>
+      <span>{voiceCall.said}</span>
+    </div>
+  {:else if inCall && working}
+    <!-- Claude talks while its session works (the Claude app's line over the box). -->
+    <div class="callworking" data-testid="call-working" aria-live="polite"><span class="calldots speaking" aria-hidden="true"><i></i><i></i><i></i></span>Working <span class="callmore">you can ask for more</span></div>
+  {/if}
   {#if chat.dragging}
     <!-- Files dragged over Chat: a drop puts the pictures in the box. -->
     <div class="dropnote" data-testid="chat-drop-note" aria-live="polite">Drop files or pictures to ask about them</div>
@@ -1064,7 +1098,9 @@
       rows="1"
       bind:this={chat.inputEl}
       bind:value={chat.input}
-      placeholder={chat.quote
+      placeholder={inCall
+        ? callPlaceholder(voiceCall.phase, voiceCall.code)
+        : chat.quote
         ? chat.quote.mode === 'change'
           ? 'How should it change?'
           : 'Ask about this passage…'
@@ -1111,9 +1147,26 @@
          in, so you can type ahead. -->
     <!-- Think it through (chat/think.rs): this question only. -->
     <ThinkButton {chat} />
-    <button class="micbtn" title={micTitle} aria-label="Dictate your message" onclick={micChat}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1" /><path d="M12 18v4" /></svg>
-    </button>
+    {#if inCall}
+      <!-- On a call the mic mutes it (nothing is heard) and unmutes it. -->
+      <button class="micbtn" class:callmuted={voiceCall.muted} data-testid="call-mute" title={voiceCall.muted ? 'Unmute' : 'Mute'} aria-label={voiceCall.muted ? 'Unmute' : 'Mute'} aria-pressed={voiceCall.muted} onclick={callMute}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1" /><path d="M12 18v4" />{#if voiceCall.muted}<path d="M3 3l18 18" />{/if}</svg>
+      </button>
+      <button class="endcall" data-testid="call-end" onclick={endCall} aria-label="End call" title="End call">
+        <span class="calldots" class:speaking={voiceCall.phase === 'speaking'} aria-hidden="true"><i></i><i></i><i></i></span>
+        End call
+      </button>
+    {:else}
+      <button class="micbtn" title={micTitle} aria-label="Dictate your message" onclick={micChat}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1" /><path d="M12 18v4" /></svg>
+      </button>
+      {#if voiceCall.enabled && !callOther}
+        <!-- The call button: five bars, the tallest in the middle (Claude's Talk to Claude). -->
+        <button class="micbtn callbtn" data-testid="call-start" disabled={voiceCall.starting} title={talkTitle} aria-label={talkTitle} onclick={callStart}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4" /><path d="M8 7v10" /><path d="M12 4v16" /><path d="M16 7v10" /><path d="M20 10v4" /></svg>
+        </button>
+      {/if}
+    {/if}
     {#if chat.sending || chat.assistantAnswering}
       <!-- ■: stop the answer being written (Esc too), a spoken one's voice and all. -->
       <button class="sendbtn stopbtn" disabled={chat.stopping} onclick={chat.stopAnswer} aria-label="Stop the answer" title="Stop (Esc)">
@@ -1795,6 +1848,133 @@
   .micbtn:hover {
     color: var(--yap-fg);
     background: var(--yap-s3);
+  }
+  /* A Call (chat/call.rs): as the Claude app's, the box keeps its own border and a soft, wide, warm glow rises behind
+     the bottom of the chat (about 150 px up, behind the line over the box and the box): faint while listening,
+     strongest while Yap speaks or works; none while muted. End call where the call button was; the mic muted shows
+     a slash. */
+  .composer.oncall {
+    isolation: isolate;
+  }
+  .composer.oncall::before {
+    content: '';
+    position: absolute;
+    left: -20%;
+    right: -20%;
+    bottom: -24px;
+    height: 220px;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(ellipse 50% 70% at 50% 100%, var(--yap-call-glow) 0%, transparent 72%);
+    opacity: 0.35;
+    transition: opacity 0.5s ease;
+  }
+  .composer.oncall[data-callphase='speaking']::before,
+  .composer.oncall[data-callphase='thinking']::before,
+  .composer.oncall.callwork::before {
+    opacity: 1;
+  }
+  .composer.oncall[data-callphase='muted']::before {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .composer.oncall::before {
+      transition: none;
+    }
+  }
+  .micbtn.callmuted {
+    color: var(--yap-fg);
+    background: var(--yap-s3);
+  }
+  .endcall {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px 0 9px;
+    border: none;
+    border-radius: 9px;
+    background: var(--yap-s3);
+    color: var(--yap-fg);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .endcall:hover {
+    filter: brightness(1.1);
+  }
+  .endcall:focus-visible {
+    outline: 2px solid var(--yap-primary-line);
+    outline-offset: 1px;
+  }
+  .calldots {
+    display: inline-flex;
+    gap: 2.5px;
+    align-items: center;
+  }
+  .calldots i {
+    width: 3.5px;
+    height: 3.5px;
+    border-radius: 50%;
+    background: var(--yap-call-dot);
+    animation: calldot 1.2s ease-in-out infinite;
+  }
+  .calldots.speaking i {
+    background: var(--yap-call-dot-speak);
+  }
+  .calldots i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .calldots i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  @keyframes calldot {
+    0%,
+    80%,
+    100% {
+      opacity: 0.35;
+      transform: translateY(0);
+    }
+    40% {
+      opacity: 1;
+      transform: translateY(-1.5px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .calldots i {
+      animation: none;
+      opacity: 0.8;
+    }
+  }
+  .callworking {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--yap-fg);
+  }
+  .callmore {
+    color: var(--yap-muted);
+  }
+  .callsaid {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 7px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--yap-fg);
+  }
+  .callsaid svg {
+    width: 13px;
+    height: 13px;
+    flex: 0 0 auto;
+    margin-top: 2px;
+    color: var(--yap-muted);
   }
   .micbtn:focus-visible,
   .sendbtn:focus-visible {

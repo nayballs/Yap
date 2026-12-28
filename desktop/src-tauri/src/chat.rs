@@ -7,6 +7,7 @@ pub mod assistant;
 pub mod attachments;
 pub mod auto_archive;
 pub mod budget;
+pub mod call;
 pub mod cards;
 pub mod chats;
 pub mod commands;

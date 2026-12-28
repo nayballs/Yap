@@ -508,6 +508,10 @@ pub fn open(_screens: Vec<Screen>, _opts: Options, _done: Box<dyn FnOnce(Outcome
 }
 #[cfg(all(not(windows), debug_assertions))]
 pub fn close() {}
+#[cfg(all(not(windows), debug_assertions))]
+pub fn post_input(_screen: usize, _input: Vec<(u32, usize, isize)>) -> Result<(), String> {
+    Err("The snip overlay is Windows only".into())
+}
 #[cfg(not(windows))]
 pub fn close_because(_why: &'static str) {}
 #[cfg(not(windows))]

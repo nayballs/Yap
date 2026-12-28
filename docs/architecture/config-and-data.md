@@ -293,7 +293,7 @@
   hannah and `canopylabs/orpheus-v1-english`); config v2 moved a saved
   Windows voice from tts_voice to tts_windows_voice and "windows" (never a
   choice before) to "kokoro"), the Voice Assistant's assistant_hotkey (""
-  = unbound, the default) + assistant_answer_card (true) +
+  = unbound, the default) + assistant_answer_card (true) + call_button (true: the Call button in Chat, chat-and-assistant.md#calls) +
   assistant_screen ("Let the Voice Assistant see the window in front when
   you ask about it", true) + assistant_screen_cloud ("With cloud models
   too", false) + assistant_screen_asked (the one ask about the cloud shown,

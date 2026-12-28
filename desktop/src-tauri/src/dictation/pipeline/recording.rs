@@ -1259,6 +1259,8 @@ impl crate::dictation::mic::Sink for Shared {
         } else {
             samples
         };
+        // A Call in Chat listens to everything the mic hears.
+        crate::chat::call::audio(samples);
         if test_feed_on() {
             return;
         }

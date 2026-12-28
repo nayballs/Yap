@@ -128,6 +128,7 @@ One line per module: what it is, and at most the one or two facts to know before
 - `chat/tools.rs` (+ `tools/`) / `note_text.rs` — the tool loop; after outside content (web, screen, a connector) apps, the clipboard and memory stay locked.
 - `chat/tools/agents.rs` / `tools/connectors.rs` — Yap Code's tools (never after web content); connectors' tools, every call through `consent::decide`.
 - `chat/assistant.rs` (+ `assistant/`) — the Voice Assistant, off during meetings; every card that asks first, said and answered out loud.
+- `chat/call.rs` (+ `call/`) — Calls in Chat's box: hands-free turns (Silero + Smart Turn), echo cancellation (`sonora`, every sound through `echo::Tap`), talk over to interrupt; a Code chat's call talks through Haiku, approvals on screen.
 - `chat/mode.rs` — Ask or Bypass permissions for plain chats; in Bypass nothing asks, and one question a turn only when stuck.
 - `chat/pages.rs` (+ `pages/`) — the browser beside the chat: its own WebView2, no Yap IPC, public http(s) only (a Code chat's own files and running dev server excepted); `dev.rs` and `preview.rs` are a Claude Code session's only.
 - `chat/see_screen.rs` / `think.rs` — `look_at_screen` (never in a meeting); Think it through, on the on-device model.

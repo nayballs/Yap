@@ -7748,3 +7748,78 @@ chip, [yap-code.md](./yap-code.md)); a plain chat now has its own.
   once, the click that buys going ahead with no card and the page at its
   payment step, a new chat in Bypass too, Ask permissions again with no
   warning; light and dark).
+
+## Calls (28 Dec 2026, the Claude app's)
+
+A **Call** is a hands-free conversation in a chat, the way the Claude app's
+"Talk to Claude" works: no call screen, the call lives in the message box.
+The five-bar button beside Chat's mic ("Talk to Yap"; "Talk to Claude" in a
+Code chat) starts one in the chat on screen; Settings → Voice Assistant →
+**Call button in Chat** (`call_button`, on by default) hides it, and
+`call_start` refuses. Never in a meeting (it ends a call that's on).
+
+- **`chat/call.rs`** — one call at a time (`CALL`): `start(app,
+  conversation, code)` holds the dictation mic open (`Holds.call`,
+  `pipeline.set_call`), and the pipeline's `Sink` hands every 16 kHz block to
+  `call::audio` (dropped while muted or dictating). A `yap-call` thread runs
+  the echo canceller, the ear and the turn detector; a finished turn is
+  transcribed like a phone question (`PhoneEar::question`: dictionary, plus
+  cleanup in a Code chat) and goes to `said`: a Code chat's talking layer
+  first, else `assistant::heard`, the Voice Assistant's own path, kept in
+  this chat (`assistant::answer` continues the call's conversation;
+  `call::adopt` records a new chat's id), always spoken. Talking over Yap
+  (`turn::Event::BargeIn`) stops the answer and the voice. Events:
+  `yap-call` (`{phase, callId, conversationId, code, muted, ended?}`; phase
+  `off`/`listening`/`hearing`/`thinking`/`speaking`/`muted`, from the pure
+  `phase_of`), `yap-call-said` (a Code chat's spoken line). Commands
+  `call_start {conversationId?, code?}`, `call_end`, `call_mute {on}`,
+  `call_state`; debug-only `e2e_call_said {text}` (a finished turn's
+  transcript).
+- **`call/turn.rs`** — the pure turn detector on 30 ms frames: 3 speechy
+  frames start a turn (10, over a 0.7 bar, while Yap speaks: a barge-in);
+  Smart Turn is asked after 210 ms of quiet, again at 600 ms and 1.2 s
+  (finished at ≥ 0.5), and 2.4 s of quiet ends a turn anyway (1.5 s with no
+  Smart Turn); a turn under 300 ms of speech is dropped; 90 s at most.
+  `EnergyGate` is the loudness fallback.
+- **`call/ear.rs`** — Silero VAD v4 (the vendored transcribe-rs's
+  `vad-silero`) per frame and **Smart Turn v3.2** (pipecat's, CPU ONNX on
+  `ort`, `input_features` [1,80,800] → a probability) on the turn so far;
+  engines builds only, once their models are downloaded, else loudness and
+  no Smart Turn. Its ignored tests run the real files against
+  onnxruntime-in-Python's answer.
+- **`call/mel.rs`** — Whisper's log-mel features (8 s, zero-padded at the
+  front, normalised), unit-tested against `transformers`' extractor.
+- **`call/models.rs`** — the two files (1.8 MB, 8.7 MB), pinned by commit,
+  size and SHA-256, into `models/call/` on the first call (never in a test
+  run); the call works on loudness meanwhile and switches when they land.
+- **`call/echo.rs`** — **echo cancellation** on speakers: every sound Yap
+  plays goes through `Tap` (`voice/tts/playback.rs`), which keeps a 16 kHz
+  copy as the far end while a call is on; `Canceller` is `sonora` (WebRTC
+  AEC3 in Rust: echo canceller, moderate noise suppression, high-pass) on
+  10 ms chunks. A unit test takes ≥ 15 dB of a delayed, filtered echo out.
+- **`call/code.rs`** — a Code chat's call: **Claude's Haiku**
+  (`claude-haiku-5-5`, on the Anthropic key, else the Claude plan's
+  Commands scope) does the talking. Each turn it gets the session's state,
+  its last answer and any approval waiting, and answers JSON `{say, send}`:
+  `say` is spoken (and shown over the box; when nothing goes to the
+  session, your words and that line are also kept in the chat, `voice` on
+  both, the answer drawn with the sound-wave mark, `yap-call-said`'s
+  `keptIn` reloading the open chat), `send` passes the request to the
+  session (`assistant::heard`, the direct path into the Code chat). A
+  permission prompt for this chat (`claude_live::pending`) is said once,
+  "Claude needs your OK on screen to …": **approvals stay on screen**, never
+  by voice. No endpoint, a failure or 8 s → the request goes straight to the
+  session as before.
+
+**The box** (`stores/voiceCall.svelte.js`, `Composer.svelte`): the
+placeholder says the phase ("Listening…", "Yap is speaking…" / "Claude is
+speaking…", "Thinking…", "Muted. Click the mic to talk again"); the box
+keeps its border, and a soft, wide, warm glow (`--yap-call-glow`, a radial
+gradient on the composer's `::before`) rises behind the bottom of the chat:
+faint while listening, full while Yap speaks, thinks or the session works,
+none muted; the mic
+mutes and unmutes; **End call** (a grey pill with three animated dots) where
+the call button was; a Code chat's spoken line over the box with the
+five-bar glyph, or "Working  you can ask for more" while its session works.
+Typing and attaching still work. One call at a time: another chat's box
+shows no call button while one is on. e2e `voice-call.spec.js`.

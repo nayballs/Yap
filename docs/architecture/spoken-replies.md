@@ -147,10 +147,11 @@ Reading answers aloud: Kokoro and Windows' voices on this PC, ElevenLabs on the 
   speaking, unloads), `voice_replies_set {on}` (Chat's toggle: saved in one step, `settings::change_config`, applied like
   Settings, then `yap-voice-replies {on}` for Settings' copy). A
   `tts-idle` thread unloads Kokoro after the speech model's unload time (10
-  min when that's "never"). ⚠ **No echo cancellation**: Yap's voice from
-  speakers can reach the mic; the barge-in stops it before a dictation and
-  drops the pre-roll, but a mic hearing the speakers (no headset) during an
-  answer is a later job. Test mode: stand-in Windows voices, Kokoro as
+  min when that's "never"). Echo cancellation only on a Call
+  (2026-12-28: `chat/call/echo.rs`, every sound played goes through its
+  `Tap`, [chat-and-assistant.md](./chat-and-assistant.md#calls-28-dec-2026-the-claude-apps));
+  outside one the barge-in stops the voice before a dictation and drops
+  the pre-roll. Test mode: stand-in Windows voices, Kokoro as
   silence once installed from the suite's local server, a simulated clock
   (`SimPlayback`), no device; what would have been said (with its `engine`)
   goes to the debug-only `tts_e2e_spoken {clear?}` (a cloud voice's

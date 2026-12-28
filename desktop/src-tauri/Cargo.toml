@@ -185,6 +185,11 @@ csv = "1"
 # no new crate. Pure Rust.
 cfb = "0.14"
 
+# A Call's echo cancellation (chat/call/echo.rs): WebRTC's AEC3 (the one in
+# Chrome and Meet) ported to pure Rust, BSD-3, by the iroh team. Yap's own
+# voice is the reference, so the mic doesn't hear Yap on speakers.
+sonora = "0.3"
+
 # Multi-engine STT (whisper.cpp + ONNX) via transcribe-rs. Optional so the
 # default build ships the STUB and `cargo check` stays fast.
 transcribe-rs = { version = "0.3", optional = true, default-features = false }
@@ -290,6 +295,9 @@ engines = [
     "dep:transcribe-rs",
     "dep:ort",
     "transcribe-rs/onnx",
+    # Silero VAD for a Call's turns (chat/call/ear.rs): no new crate, the
+    # vendored transcribe-rs's own on the same ort.
+    "transcribe-rs/vad-silero",
     "transcribe-rs/whisper-cpp",
     "transcribe-rs/whisper-vulkan",
     "transcribe-rs/ort-directml",

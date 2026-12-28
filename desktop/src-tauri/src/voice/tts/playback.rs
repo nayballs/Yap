@@ -162,11 +162,13 @@ impl Playback for RodioPlayback {
     fn append(&self, pcm: Pcm) {
         let Some(audio) = buffer(pcm) else { return };
         self.duck.hold();
-        self.player.append(audio);
+        // On a call, Yap's voice is the echo canceller's reference.
+        self.player.append(crate::chat::call::echo::Tap::new(audio, gain(volume())));
     }
     fn append_tagged(&self, pcm: Pcm, tag: Tag) {
         let ns_per_sample = 1e9 / (f64::from(pcm.sample_rate.max(1)) * f64::from(pcm.channels.max(1)));
         let Some(audio) = buffer(pcm) else { return };
+        let audio = crate::chat::call::echo::Tap::new(audio, gain(volume()));
         self.duck.hold();
         self.player.append(Tagged {
             inner: audio,
