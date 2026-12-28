@@ -279,7 +279,10 @@ talk while they record … Claude currently has to guess which moment they mean"
   that opens, as meeting notes' "You" (`mics::candidates`), a stream of its own
   (WASAPI shares it with a dictation's) — "Record what I say while recording"
   (`recording_voice`, on; Settings → Privacy & data → Screen recordings). 🎙 on the
-  bar's line while it listens (`RecordingLine::voice`). Never Claude's recording.
+  bar's line while it listens (`RecordingLine::voice`). Never Claude's recording,
+  and never during a Call in the recording's chat (`chat::call::on_in`, 28 Dec
+  2026): the call already sends what's said as its message, and it showed twice.
+  A recording made outside a call keeps its transcript.
 - **Stretches of speech** (`Segmenter`, pure, unit-tested): 30 ms frames against a
   noise floor that follows the room (3× it, at least 0.012), a stretch ending after
   700 ms of quiet or at 15 s, 200 ms of quiet kept before it, under 250 ms of speech

@@ -128,6 +128,18 @@ pub fn on() -> bool {
     lock().is_some()
 }
 
+/// A call is on in this chat (`None`, either side: the new chat on screen),
+/// so a screen recording there leaves its voice to the call
+/// (`recording::voice::start`): what's said goes in once, as the call's message.
+pub fn on_in(conversation: Option<u64>) -> bool {
+    lock().as_ref().is_some_and(|l| same_chat(l.conversation, conversation))
+}
+
+/// Whether a call's chat and another are the same one (`None`: the new chat on screen). Pure.
+pub fn same_chat(call: Option<u64>, other: Option<u64>) -> bool {
+    call.is_none() || other.is_none() || call == other
+}
+
 /// The chat the call is in (`None`: none yet, or no call). The Voice
 /// Assistant asks here first (`assistant::answer`).
 pub fn conversation() -> Option<u64> {
@@ -631,6 +643,14 @@ mod tests {
         assert_eq!(phase_of(false, true, false, true), Phase::Speaking);
         assert_eq!(phase_of(false, false, false, true), Phase::Thinking);
         assert_eq!(phase_of(false, false, false, false), Phase::Listening);
+    }
+
+    #[test]
+    fn a_recording_leaves_its_voice_to_a_call_in_the_same_chat_only() {
+        assert!(same_chat(Some(3), Some(3)));
+        assert!(same_chat(None, Some(3)));
+        assert!(same_chat(Some(3), None));
+        assert!(!same_chat(Some(3), Some(4)));
     }
 
     #[test]
