@@ -975,6 +975,9 @@ Start) are its **threads**: phase 2 of the "Threads for Code chats" plan.
   (`start_agent`) is one of its threads (`agents-code-chats.spec.js`).
 - **Under a thread's box**, beside its model and effort, a small ring: how full its
   session is (its latest turn's `usage`, `ctxPercent`), "N% of context used".
+- **The panel's tab row** shows while Threads does, even as its only tab (Threads,
+  then any other tab, expand at its right), as the Claude app's panel opens. The
+  empty state sits in the middle, its three icons badged (✓, the web, a camera).
 - **Workspace memory** at the foot of the threads list: the workspace's memory files
   (`workspace_memory.rs` `code_memory_list`, in the index's order), each opened to
   read and edit (`code_memory_read`, `code_memory_save`: its index line kept, the
