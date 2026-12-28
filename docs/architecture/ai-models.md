@@ -2046,6 +2046,29 @@ person's own sign-in.
   (`as_api`): effort (as `--effort`; no Fast mode through Claude Code),
   images, context sizes, the strong models, Latest. `model_catalog.rs` lists
   them: the CLI has no list of its own.
+- **Newer models, from Claude Code itself** (28 Dec 2026,
+  `claude_plan/newest.rs`): Opus 5.6 came out after the build, so the plan
+  didn't offer it though the person's Claude Code (which updates itself)
+  already ran it. Claude Code's aliases `opus`, `fable`, `sonnet`, `haiku`
+  are always each family's newest, and a run's first line (`system`/`init`)
+  names the full id. Yap asks one short run per family, **offline**: a
+  stand-in key (`yap-offline`, never the sign-in), `ANTHROPIC_BASE_URL` at
+  a closed port on this PC, `CLAUDE_CODE_MAX_RETRIES=0`, none of the
+  person's settings, hooks, plugins, MCP servers or tools
+  (`--setting-sources ""`, `--strict-mcp-config`, `--tools ""`), no
+  transcript (`--no-session-persistence`); the run is ended once that line
+  is read (Claude Code prints it before any request, about 0.2 s in). An
+  answer counts only as a full id of that family newer than Yap's (an alias
+  Claude Code doesn't know comes back as typed). Asked only for someone on
+  the plan (`uses_plan`): at start, when the plan's status reads ready, and
+  from the catalogue's hourly loop, at most once a day or when Claude
+  Code's version changes. Kept in `claude_plan_models.json`; `catalog()`
+  lays each in after its family (the older one stays, for a choice saved
+  on it; Latest shows the newest, and it's marked New from `firstSeen`:
+  ppModels.js `seen`). Settings → Yap Code's default model and ceiling
+  list each family's newest the same way. Effort: a Claude newer than
+  `effort.rs`'s table takes its family's newest's levels and default
+  (`newer_than_known`), never Fast mode.
 - **Every scope** (7 Nov 2026; until then the Chat scope only): Chat & Voice
   Assistant (Chat, the Notes view's Ask, the Voice Assistant and the
   background calls on the Chat model), Dictation Cleanup (also a question

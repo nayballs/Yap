@@ -46,6 +46,7 @@
 //! How it works: docs/architecture/ai-models.md, "Your Claude plan".
 
 pub mod map;
+pub mod newest;
 pub mod oneshot;
 pub mod sessions;
 pub mod sign_in;
@@ -262,8 +263,8 @@ pub fn on_a_key(s: &cli::Status) -> bool {
 /// One of the plan's models, for the page.
 #[derive(Debug, Clone, Serialize)]
 pub struct Model {
-    pub id: &'static str,
-    pub name: &'static str,
+    pub id: String,
+    pub name: String,
 }
 
 /// What Settings' card and Chat's picker show.
@@ -289,7 +290,7 @@ impl Status {
             code,
             usage_url: USAGE_URL,
             install_url: INSTALL_URL,
-            models: MODELS.iter().map(|(id, name)| Model { id, name }).collect(),
+            models: catalog().into_iter().map(|(id, name)| Model { id, name }).collect(),
         }
     }
 }
@@ -304,12 +305,26 @@ pub fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
     sessions::start_sweeping();
     spare::start_sweeping();
-    let cfg = crate::config::load();
-    let on_plan = cfg.pp_api_keys.get(PROVIDER).is_some_and(|k| k == PLAN_KEY)
+    if uses_plan(&crate::config::load()) {
+        std::thread::spawn(|| {
+            sync(&cli::status());
+            newest::check_soon();
+        });
+    }
+}
+
+/// Is the person on the plan: its marker set, Chat on it, or any scope.
+/// Pure.
+pub fn uses_plan(cfg: &crate::config::YapConfig) -> bool {
+    cfg.pp_api_keys.get(PROVIDER).is_some_and(|k| k == PLAN_KEY)
         || cfg.llm_scopes.get("chat").is_some_and(|s| s.provider == PROVIDER)
-        || Scope::ALL.iter().any(|s| on_plan(&cfg, *s));
-    if on_plan {
-        std::thread::spawn(|| sync(&cli::status()));
+        || Scope::ALL.iter().any(|s| on_plan(cfg, *s))
+}
+
+/// The plan's list changed ([`newest`]): every window's pickers told.
+fn list_changed() {
+    if let Some(app) = APP.get() {
+        crate::ai::model_catalog::broadcast(app);
     }
 }
 
@@ -355,6 +370,10 @@ pub async fn claude_plan_status(refresh: Option<bool>) -> Status {
     let status = Status::of(code);
     let code = status.code.clone();
     let _ = tauri::async_runtime::spawn_blocking(move || sync(&code)).await;
+    if status.ready {
+        // Ready (just signed in, or Settings' card): its newest models, when due.
+        newest::check_soon();
+    }
     status
 }
 
@@ -367,15 +386,59 @@ pub async fn claude_plan_sign_in() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(sign_in::start).await.unwrap_or_else(|_| Err("Couldn't open the sign-in.".into()))
 }
 
-/// The plan's curated models, as the model catalogue lists a provider's
-/// (`model_catalog.rs`: the CLI has no list of its own).
+/// The plan's models, as the model catalogue lists a provider's
+/// (`model_catalog.rs`: the CLI has no list of its own): Yap's own
+/// ([`MODELS`]) with each family's newest that Claude Code named
+/// ([`newest`]).
 pub fn catalog() -> Vec<(String, String)> {
-    MODELS.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect()
+    catalog_with(&newest::known())
+}
+
+/// [`MODELS`] with `learned` (full ids) laid in: one newer than every model
+/// of its family Yap lists goes in after that family's (the older one
+/// stays, for a choice saved on it: the pickers keep each family's newest
+/// up front); one of a family Yap doesn't list, at the end; an older or
+/// known one, nowhere. Pure.
+pub fn catalog_with(learned: &[String]) -> Vec<(String, String)> {
+    let mut list: Vec<(String, String)> = MODELS.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect();
+    for id in learned {
+        let Some((family, version)) = newest::family_of(id) else { continue };
+        if list.iter().any(|(x, _)| x == id) {
+            continue;
+        }
+        let same: Vec<usize> = (0..list.len()).filter(|i| newest::family_version(&list[*i].0, family).is_some()).collect();
+        if same.iter().any(|i| newest::family_version(&list[*i].0, family).is_some_and(|v| v >= version)) {
+            continue;
+        }
+        let at = same.last().map_or(list.len(), |i| i + 1);
+        list.insert(at, (id.clone(), newest::name_of(id)));
+    }
+    list
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_newer_model_claude_code_named_joins_the_plans_list() {
+        let ids = |l: Vec<(String, String)>| l.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        assert_eq!(ids(catalog_with(&[])), MODELS.iter().map(|(id, _)| id.to_string()).collect::<Vec<_>>());
+        let learned = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-1"].map(String::from);
+        let list = catalog_with(&learned);
+        // After its family's, the older one kept (a choice saved on it); known or older ones not twice.
+        assert_eq!(
+            ids(list.clone()),
+            ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-opus-5-6", "claude-fable-5-2"]
+        );
+        assert!(list.iter().any(|(id, name)| id == "claude-opus-5-6" && name == "Claude Opus 5.6"));
+        // Full ids only, as every model rule wants.
+        assert!(list.iter().all(|(id, _)| id.starts_with("claude-") && id.matches('-').count() >= 3));
+        // What Claude Code named is read from Yap's store.
+        newest::set_known_for_test(&["claude-opus-5-6"]);
+        assert!(catalog().iter().any(|(id, _)| id == "claude-opus-5-6"));
+        newest::set_known_for_test(&[]);
+    }
 
     #[test]
     fn the_plans_models_are_anthropics_for_every_model_rule() {

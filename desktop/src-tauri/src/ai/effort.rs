@@ -113,23 +113,25 @@ fn claude_alias(model: &str) -> String {
     crate::ai::model_catalog::snapshot_base(&m).unwrap_or(m)
 }
 
+/// The Claudes that take every level.
+const FIVE: [&str; 13] = [
+    "claude-fable-5-2",
+    "claude-mythos-5-2",
+    "claude-fable-5-1",
+    "claude-mythos-5-1",
+    "claude-fable-5",
+    "claude-mythos-5",
+    "claude-opus-5-5",
+    "claude-opus-5",
+    "claude-sonnet-5-5",
+    "claude-sonnet-5",
+    "claude-haiku-5-5",
+    "claude-opus-4-8",
+    "claude-opus-4-7",
+];
+
 /// Anthropic's table: the levels and the default. Pure.
 fn claude(alias: &str) -> Option<(&'static [Level], Level)> {
-    const FIVE: [&str; 13] = [
-        "claude-fable-5-2",
-        "claude-mythos-5-2",
-        "claude-fable-5-1",
-        "claude-mythos-5-1",
-        "claude-fable-5",
-        "claude-mythos-5",
-        "claude-opus-5-5",
-        "claude-opus-5",
-        "claude-sonnet-5-5",
-        "claude-sonnet-5",
-        "claude-haiku-5-5",
-        "claude-opus-4-8",
-        "claude-opus-4-7",
-    ];
     let default = if matches!(alias, "claude-opus-5-5" | "claude-haiku-5-5") { Medium } else { High };
     if FIVE.contains(&alias) {
         return Some((ALL, default));
@@ -137,8 +139,20 @@ fn claude(alias: &str) -> Option<(&'static [Level], Level)> {
     match alias {
         "claude-mythos-preview" | "claude-opus-4-6" | "claude-sonnet-4-6" => Some((NO_XHIGH, High)),
         "claude-opus-4-5" => Some((TO_HIGH, High)),
-        _ => None,
+        _ => newer_than_known(alias),
     }
+}
+
+/// **A Claude newer than the table** (28 Dec 2026: Claude Code ran Opus 5.6
+/// before Yap knew of it, `claude_plan::newest`): one of a family's newer
+/// than every one of it here takes that newest's levels and default, as
+/// each Claude has its predecessor's so far. Fast mode never (twice the
+/// price, and a 400 where a model doesn't take it). Pure.
+fn newer_than_known(alias: &str) -> Option<(&'static [Level], Level)> {
+    use crate::ai::claude_plan::newest::{family_of, family_version};
+    let (family, version) = family_of(alias)?;
+    let (known, newest) = FIVE.iter().filter_map(|k| family_version(k, family).map(|v| (v, *k))).max()?;
+    (version > known).then(|| claude(newest)).flatten()
 }
 
 /// Does this Claude think adaptively (every Claude with an effort but Opus
@@ -500,6 +514,20 @@ mod tests {
         // No effort: no Effort item.
         assert!(caps("anthropic", "claude-haiku-4-5").is_none());
         assert!(caps("anthropic", "claude-sonnet-4-5-20250929").is_none());
+        assert!(caps("anthropic", "claude-opus-4-1").is_none());
+    }
+
+    #[test]
+    fn a_claude_newer_than_the_table_takes_its_predecessors_levels() {
+        // Opus 5.6, run by the plan's Claude Code before Yap knew of it.
+        let plan = crate::ai::claude_plan::PROVIDER;
+        let opus = caps(plan, "claude-opus-5-6").unwrap();
+        assert_eq!((ids(&opus).len(), opus.default, opus.fast), (5, Some(Medium), false));
+        let sonnet = caps("anthropic", "claude-sonnet-6").unwrap();
+        assert_eq!((sonnet.levels.len(), sonnet.default, sonnet.fast), (5, Some(High), false), "never Fast mode on a guess");
+        assert!(!caps("anthropic", "claude-opus-5-6").unwrap().fast);
+        // An older one Yap doesn't list stays without.
+        assert!(caps("anthropic", "claude-haiku-4-6").is_none());
         assert!(caps("anthropic", "claude-opus-4-1").is_none());
     }
 

@@ -47,6 +47,8 @@
   import { sharedKey } from '../core/providers.js';
   import { EFFORT_LABELS } from '../core/effort.js';
   import { agents, initAgents, refreshAgents } from '../stores/agents.svelte.js';
+  import { catalog, loadCatalog } from '../stores/modelCatalog.svelte.js';
+  import { newestOfFamily } from '../core/latestModels.js';
   import { statusWord, statusTone, costLine, MODE_LABELS, modelLabel, BYPASS_WARNING } from '../core/agents.js';
   import { FEATURE_NAME, CODE_NAME, WORKSPACES, samePath, AGENT_NOTICES_LABEL, AGENT_NOTICES_DESC } from '../core/codeChats.js';
 
@@ -56,15 +58,26 @@
   const WARNING = BYPASS_WARNING;
 
   // What an agent runs on by default: the plan's models (ai/claude_plan.rs
-  // `MODELS`), the most capable first.
-  const MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+  // `MODELS`), the most capable first, each family's newest in the plan's
+  // list as Yap has it now: one Claude Code named since this build (Opus
+  // 5.6, ai/claude_plan/newest.rs) takes its family's place.
+  const BUILT_IN = [
+    ['fable', 'claude-fable-5-2'],
+    ['opus', 'claude-opus-5-5'],
+    ['sonnet', 'claude-sonnet-5-5'],
+    ['haiku', 'claude-haiku-5-5'],
+  ];
+  const MODELS = $derived.by(() => {
+    const rows = (catalog.providers['claude-plan']?.models ?? []).map((m) => ({ key: m.id, model: m.id }));
+    return BUILT_IN.map(([family, id]) => newestOfFamily('claude-plan', family, [{ key: id, model: id }, ...rows])?.model ?? id);
+  });
   const modelOptions = $derived(
     [...MODELS, ...(cfg.agentsModel && !MODELS.includes(cfg.agentsModel) ? [cfg.agentsModel] : [])].map((m) => ({ value: m, label: modelLabel(m) }))
   );
   const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'].map((e) => ({ value: e, label: EFFORT_LABELS[e] }));
   // "Most Chat may choose": No limit, or a model (then the most effort beside it).
   // (The top model as a ceiling is no limit at all, so it isn't listed.)
-  const CEILINGS = [{ value: '', label: 'No limit' }, ...MODELS.slice(1).map((m) => ({ value: m, label: modelLabel(m) }))];
+  const CEILINGS = $derived([{ value: '', label: 'No limit' }, ...MODELS.slice(1).map((m) => ({ value: m, label: modelLabel(m) }))]);
   const MODES = ['auto', 'manual', 'acceptEdits', 'plan', BYPASS].map((m) => ({ value: m, label: MODE_LABELS[m] + (m === 'auto' ? ' (Recommended)' : '') }));
   const CAPS = [
     { value: '', label: 'No limit' },
@@ -164,6 +177,7 @@
   onMount(() => {
     initAgents();
     refreshAgents();
+    loadCatalog();
     loadFolders();
     loadMode();
     loadOpenWith();
