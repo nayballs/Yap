@@ -1613,9 +1613,10 @@ quote for a question asked out loud.
 - **Spoken replies**: ElevenLabs isn't yet tried with a real key; Kokoro's
   Japanese and Mandarin voices aren't offered (no pronunciation step for
   them); a slow PC's speed isn't checked before Kokoro is chosen (the
-  research's first-use real-time-factor check); Yap doesn't listen again by
-  itself after an answer, and has no echo cancellation (a mic that hears the
-  speakers during an answer is a later job).
+  research's first-use real-time-factor check); a Call (2026-12-28) listens
+  hands-free with echo cancellation, tested on synthetic audio only: turn
+  ends, talking over Yap on speakers and Bluetooth headsets are untried on a
+  real mic; approving by voice isn't built.
 - **Notes**: no "add existing note" picker for a folder; the summary's Edit
   box is still its markdown (My thoughts, the notepad's and the quick note's
   are pages you can format since 2026-10-31); a task's "Said at" is the line

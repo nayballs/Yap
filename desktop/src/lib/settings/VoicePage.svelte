@@ -105,6 +105,15 @@
     label="Clean up what you say in Chat"
     desc="Fillers and false starts taken out of spoken questions, your words kept. Uses your dictation cleanup's model."
   />
+  <!-- A Call in Chat (chat/call.rs): the five-bar button beside the mic. -->
+  <Row setting="call-button">
+    <Toggle
+      bind:checked={cfg.callButton}
+      label="Call button in Chat"
+      desc="Talk with Yap hands-free: it listens, answers out loud, and you can talk over it. In a Code chat, Claude talks and passes your requests to the session"
+      hint="Works on speakers: Yap takes its own voice out of what the mic hears. Approvals stay on screen."
+    />
+  </Row>
   <Row setting="answer-card">
     <Toggle
       bind:checked={cfg.assistantAnswerCard}

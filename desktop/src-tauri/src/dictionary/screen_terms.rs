@@ -1879,7 +1879,7 @@ mod tests {
             return;
         };
         let runs: usize = std::env::var("YAP_SCREEN_RUNS").ok().and_then(|r| r.parse().ok()).unwrap_or(3);
-        if let Some(timeout) = std::env::var("YAP_SCREEN_PROBE").ok().and_then(|t| t.parse().ok()) {
+        if let Some(timeout) = std::env::var("YAP_SCREEN_PROBE").ok().and_then(|t| t.parse::<u32>().ok()) {
             #[cfg(windows)]
             for run in 0..runs {
                 println!("probe {run} (calls time out after {timeout} ms):");

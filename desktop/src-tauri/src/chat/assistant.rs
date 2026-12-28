@@ -1462,6 +1462,11 @@ async fn answer(app: AppHandle, asker: Asker, since: u64, question: String, abou
     let viewing = view();
     let open_exists = matches!(viewing, Viewing::Conversation(id) if crate::chat::chats::get(id).is_some());
     let chosen = choose_conversation(viewing, open_exists, crate::chat::chats::latest(), now_secs());
+    // On a Call (chat/call.rs): the call's own chat, wherever Chat is now.
+    let chosen = match crate::chat::call::conversation() {
+        Some(id) if matches!(asker, Asker::Shortcut(_)) && crate::chat::chats::get(id).is_some() => Choice::Continue(id),
+        _ => chosen,
+    };
     // A phone keeps its own conversation (Yap Link's drawer, 2026-11-03).
     let choice = match &asker {
         Asker::Phone(p) => {
@@ -1488,7 +1493,8 @@ async fn answer(app: AppHandle, asker: Asker, since: u64, question: String, abou
     // conversation (spoken_ok.rs: a connector's tool, an action on a page,
     // an agent): its answer, and that question's turn goes on — nothing new
     // is asked.
-    if let (Some(now), false) = (asker.shortcut(), about_selection) {
+    // (Never on a Call: its approvals stay on screen, as Claude Code's do.)
+    if let (Some(now), false, false) = (asker.shortcut(), about_selection, crate::chat::call::on()) {
         if spoken_ok_answer(&app, now, continued, &question, &cfg) {
             return;
         }
@@ -1729,6 +1735,8 @@ async fn answer(app: AppHandle, asker: Asker, since: u64, question: String, abou
             let mut st = streamed.lock();
             st.conversation = Some(conv);
             st.question_id = Some(format!("chat:{conv}:{index}"));
+            // A Call started on a new chat stays in the one this made.
+            crate::chat::call::adopt(conv);
             st.message_id = Some(format!("chat:{conv}:{}", index + 1));
         }
         let _ = asked_app.emit(

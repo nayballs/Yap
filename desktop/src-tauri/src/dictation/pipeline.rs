@@ -1087,6 +1087,12 @@ impl Pipeline {
         self.shared.mic.test(on);
     }
 
+    /// A Call in Chat starts or ends (`chat/call.rs`): the mic stays open
+    /// for it, whatever dictations come and go.
+    pub fn set_call(&self, on: bool) {
+        self.shared.mic.call(on);
+    }
+
     /// The mic's state (`mic.rs`): open, live, Bluetooth, how the last open
     /// went — robot mode's `realtest_mic`.
     #[cfg(debug_assertions)]

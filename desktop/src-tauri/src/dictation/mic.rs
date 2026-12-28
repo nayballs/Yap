@@ -100,11 +100,13 @@ pub(crate) struct Holds {
     pub test: bool,
     /// "Keep the microphone ready".
     pub keep_ready: bool,
+    /// A Call in Chat (`chat/call.rs`) is on: it listens the whole time.
+    pub call: bool,
 }
 
 impl Holds {
     pub fn any(self) -> bool {
-        self.dictation || self.test || self.keep_ready
+        self.dictation || self.test || self.keep_ready || self.call
     }
 }
 
@@ -283,6 +285,8 @@ enum Cmd {
     Release { lease: u64, done: Option<Sender<bool>> },
     /// Onboarding's mic test on or off.
     Test(bool),
+    /// A Call in Chat starts or ends (`chat/call.rs`).
+    Call(bool),
     /// Settings: "Keep the microphone ready" and the microphones' order.
     Settings { keep_ready: bool, order: Vec<MicChoice> },
     /// The dead-mic watchdog: stop the stream and open it again.
@@ -387,6 +391,12 @@ impl Mic {
     /// Onboarding's mic test (its level meter) on or off.
     pub fn test(&self, on: bool) {
         self.send(Cmd::Test(on));
+    }
+
+    /// A Call in Chat starts (`on`) or ends: the stream stays open for it,
+    /// whatever dictations come and go meanwhile (`chat/call.rs`).
+    pub fn call(&self, on: bool) {
+        self.send(Cmd::Call(on));
     }
 
     /// "Keep the microphone ready" and the microphones' order (every config
@@ -554,6 +564,24 @@ impl Owner {
                 }
                 if let Some(done) = done {
                     let _ = done.send(closed_bluetooth);
+                }
+            }
+            Cmd::Call(on) => {
+                if on == self.holds.call {
+                    return;
+                }
+                self.holds.call = on;
+                tracing::info!(on, "Microphone: a call");
+                if on {
+                    self.warm_until = None;
+                    if self.stream.is_none() {
+                        self.open(Instant::now());
+                    }
+                } else {
+                    self.warm_until = Some(Instant::now() + Duration::from_millis(warm_ms()));
+                    if self.plan() == Next::Close {
+                        self.close("the call ended");
+                    }
                 }
             }
             Cmd::Test(on) => {
@@ -1045,8 +1073,8 @@ mod platform {
 mod tests {
     use super::*;
 
-    const HOLD: Holds = Holds { dictation: true, test: false, keep_ready: false };
-    const NONE: Holds = Holds { dictation: false, test: false, keep_ready: false };
+    const HOLD: Holds = Holds { dictation: true, test: false, keep_ready: false, call: false };
+    const NONE: Holds = Holds { dictation: false, test: false, keep_ready: false, call: false };
 
     #[test]
     fn a_dictation_opens_it_and_keeps_it_open() {

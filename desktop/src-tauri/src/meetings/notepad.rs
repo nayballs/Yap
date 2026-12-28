@@ -737,6 +737,14 @@ mod platform {
         None
     }
 
+    pub fn call_window_quiet() -> Option<isize> {
+        None
+    }
+
+    pub fn windows_of(_exes: &[String]) -> Vec<super::Candidate> {
+        Vec::new()
+    }
+
     pub fn call_slot() -> Option<(super::Rect, f64)> {
         None
     }

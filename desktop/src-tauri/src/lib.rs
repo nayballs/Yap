@@ -652,6 +652,10 @@ pub fn run() {
             chat::assistant::chat_view_state,
             chat::assistant::assistant_stop,
             chat::assistant::assistant_phase,
+            chat::call::call_start,
+            chat::call::call_end,
+            chat::call::call_mute,
+            chat::call::call_state,
             voice::tts::tts_voices,
             voice::tts::tts_speak,
             voice::tts::tts_preview,
@@ -1182,6 +1186,8 @@ pub fn run() {
             dictation::commands::e2e_dictation,
             #[cfg(debug_assertions)]
             chat::assistant::e2e_assistant_ask,
+            #[cfg(debug_assertions)]
+            chat::call::e2e_call_said,
             #[cfg(debug_assertions)]
             apps::e2e_opened_apps,
             // Robot mode only (realtest.rs): the real-app tests.

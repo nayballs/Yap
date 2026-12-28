@@ -588,6 +588,13 @@ pub fn stop() -> bool {
     speaker().is_some_and(|s| s.stop())
 }
 
+/// Yap's voice is playing now (anything: an answer, a read-aloud), or
+/// stopped a moment ago and maybe still in the room (a Call's barge-in bar,
+/// `chat/call.rs`).
+pub fn speaking() -> bool {
+    speaker().is_some_and(|s| s.state().speaking || s.recently_audible())
+}
+
 /// What's being read aloud now, if anything (its message id).
 pub fn speaking_id() -> Option<String> {
     speaker().map(|s| s.state()).filter(|s| s.speaking).and_then(|s| s.message_id)
