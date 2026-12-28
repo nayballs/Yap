@@ -1,0 +1,26 @@
+{
+  "name": "train-guide2-skyrim-stealth",
+  "description": "Lookups training, guides: Write me a stealth archer guide for Skyrim: race, skills, perks, gear and where to find the best bow.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a stealth archer guide for Skyrim: race, skills, perks, gear and where to find the best bow.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "perk"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

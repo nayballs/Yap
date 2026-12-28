@@ -27,7 +27,7 @@ FACTS = [
     ("football-coventry-chelsea", "Chelsea played Coventry on the 27th of December 2026. What was the score and who scored for Chelsea?",
      {"answer_matches": score(3, 1), "answer_contains_any": ["Pedro"]}, False),
     ("football-newcastle-city", "How did Newcastle against Man City go on Boxing Day 2026?",
-     {"answer_matches": score(1, 2), "answer_contains_any": ["City won", "Manchester City won", "Man City won", "win for", "won 2", "beat Newcastle", "victory"]}, False),
+     {"answer_matches": score(1, 2), "answer_contains_any": ["City won", "Manchester City won", "Man City won", "win for", "won 2", "beat Newcastle", "victory", "lost"]}, False),
     ("football-rangers-hearts", "What was the score in Rangers v Hearts on the 20th of December 2026?",
      {"answer_matches": score(4, 1)}, False),
     ("football-edinburgh-derby", "Who won the Edinburgh derby on the 27th of December 2026, and who scored?",

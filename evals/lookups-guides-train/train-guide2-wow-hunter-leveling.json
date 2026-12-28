@@ -1,0 +1,27 @@
+{
+  "name": "train-guide2-wow-hunter-leveling",
+  "description": "Lookups training, guides: Make me a guide for levelling a Hunter in World of Warcraft Classic: talents, the best zones by level range, pets and gear.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide for levelling a Hunter in World of Warcraft Classic: talents, the best zones by level range, pets and gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "talent",
+            "pet"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

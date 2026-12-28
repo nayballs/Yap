@@ -1,0 +1,27 @@
+{
+  "name": "train-guide2-er-int",
+  "description": "Lookups training, guides: Make me a guide for a pure Intelligence sorcery build in Elden Ring: stats, staffs, sorceries and where to find each.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide for a pure Intelligence sorcery build in Elden Ring: stats, staffs, sorceries and where to find each.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "stat",
+            "sorcer"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

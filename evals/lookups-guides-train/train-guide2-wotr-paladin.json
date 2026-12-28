@@ -1,0 +1,30 @@
+{
+  "name": "train-guide2-wotr-paladin",
+  "description": "Lookups training, guides: Write me a level-by-level guide for a Paladin in Pathfinder Wrath of the Righteous, level 1 to 20: stats, feats and mythic path.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a level-by-level guide for a Paladin in Pathfinder Wrath of the Righteous, level 1 to 20: stats, feats and mythic path.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "levels": [
+            1,
+            20
+          ],
+          "parts": [
+            "mythic"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

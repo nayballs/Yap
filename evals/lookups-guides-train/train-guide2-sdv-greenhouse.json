@@ -1,0 +1,26 @@
+{
+  "name": "train-guide2-sdv-greenhouse",
+  "description": "Lookups training, guides: Make me a guide to fixing the greenhouse in Stardew Valley as fast as possible: the bundles, what to grow and when.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide to fixing the greenhouse in Stardew Valley as fast as possible: the bundles, what to grow and when.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "bundle"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

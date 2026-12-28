@@ -1,0 +1,26 @@
+{
+  "name": "train-guide2-er-strength",
+  "description": "Lookups training, guides: Write me a Strength build guide for Elden Ring: stats, the best colossal weapons and where to get them, talismans.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a Strength build guide for Elden Ring: stats, the best colossal weapons and where to get them, talismans.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "talisman"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "train-guide2-wow-warrior-tank",
+  "description": "Lookups training, guides: Make me a Protection Warrior tank guide for World of Warcraft: talents, stat priority, rotation and gear.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a Protection Warrior tank guide for World of Warcraft: talents, stat priority, rotation and gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "rotation"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "train-guide2-wow-mage-raid",
+  "description": "Lookups training, guides: Write me a guide for a Fire Mage in World of Warcraft: talents, stat priority, rotation and best gear.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a guide for a Fire Mage in World of Warcraft: talents, stat priority, rotation and best gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "rotation",
+            "stat"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

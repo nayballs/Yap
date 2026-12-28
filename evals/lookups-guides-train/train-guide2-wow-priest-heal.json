@@ -1,0 +1,26 @@
+{
+  "name": "train-guide2-wow-priest-heal",
+  "description": "Lookups training, guides: Write a guide for a Holy Priest healer in World of Warcraft: talents, stat priority, healing rotation and gear.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write a guide for a Holy Priest healer in World of Warcraft: talents, stat priority, healing rotation and gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "talent"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

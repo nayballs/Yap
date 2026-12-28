@@ -133,16 +133,30 @@ def main():
         h = out.last_hidden_state[0, len(p) - 1 : len(p) + len(ans) - 1]
         logits = inner.lm_head(h).float()
         loss = torch.nn.functional.cross_entropy(logits, torch.tensor(ans, device="cuda"))
-        (loss / a.accum).backward()
-        run_loss += loss.item()
-        n += 1
+        lv = loss.item()
+        if not math.isfinite(lv) or lv > 10:
+            # A bad example or a numeric blow-up: drop it rather than wreck the run.
+            print(f"skipped example {idx}: loss {lv}", flush=True)
+            del out, h, logits, loss
+        else:
+            (loss / a.accum).backward()
+            run_loss += lv
+            n += 1
+        # Hand memory back after every example: on a card shared with other apps,
+        # a long example's cache left reserved pushes Windows into shared memory.
+        torch.cuda.empty_cache()
         if (i + 1) % a.accum == 0 or i + 1 == len(order):
-            torch.nn.utils.clip_grad_norm_(params, 1.0)
+            gn = torch.nn.utils.clip_grad_norm_(params, 1.0)
+            if not torch.isfinite(gn):
+                print(f"skipped a step: grad norm {gn}", flush=True)
+                opt.zero_grad(set_to_none=True)
+                sched.step()
+                continue
             opt.step()
             sched.step()
             opt.zero_grad(set_to_none=True)
             step = (i + 1 + a.accum - 1) // a.accum
-            print(f"step {step}/{steps} loss {run_loss / n:.4f} lr {sched.get_last_lr()[0]:.2e} "
+            print(f"step {step}/{steps} loss {run_loss / max(n, 1):.4f} lr {sched.get_last_lr()[0]:.2e} "
                   f"{time.time() - t0:.0f}s mem {torch.cuda.max_memory_allocated() / 2**30:.1f}G", flush=True)
             run_loss, n = 0.0, 0
     model.save_pretrained(os.path.join(a.out, "lora"))

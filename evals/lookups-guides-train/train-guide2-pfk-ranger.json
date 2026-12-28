@@ -1,0 +1,27 @@
+{
+  "name": "train-guide2-pfk-ranger",
+  "description": "Lookups training, guides: Write a level 1 to 20 Ranger guide for Pathfinder Kingmaker: stats, feats and favoured enemies.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write a level 1 to 20 Ranger guide for Pathfinder Kingmaker: stats, feats and favoured enemies.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "levels": [
+            1,
+            20
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

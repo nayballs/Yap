@@ -1,0 +1,23 @@
+{
+  "name": "train-guide2-silksong-tools",
+  "description": "Lookups training, guides: Make me a guide to the best tools and crests in Hollow Knight Silksong and where to find them.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide to the best tools and crests in Hollow Knight Silksong and where to find them.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "train-guide2-bg3-paladin",
+  "description": "Lookups training, guides: Write me a level-by-level guide for an Oath of Vengeance Paladin in Baldur's Gate 3, level 1 to 12: ability scores, spells, feats and gear.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a level-by-level guide for an Oath of Vengeance Paladin in Baldur's Gate 3, level 1 to 12: ability scores, spells, feats and gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "levels": [
+            1,
+            12
+          ],
+          "parts": [
+            "gear"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

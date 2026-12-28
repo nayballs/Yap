@@ -1,0 +1,23 @@
+{
+  "name": "train-guide2-gta6-heists",
+  "description": "Lookups training, guides: Make me a guide to the heists in GTA 6: each heist, how to set it up and the best approach.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide to the heists in GTA 6: each heist, how to set it up and the best approach.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

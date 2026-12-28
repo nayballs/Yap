@@ -1,0 +1,26 @@
+{
+  "name": "train-guide2-wow-gold",
+  "description": "Lookups training, guides: Make me a guide to making gold in World of Warcraft: the best methods, professions and farming spots.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide to making gold in World of Warcraft: the best methods, professions and farming spots.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "profession"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

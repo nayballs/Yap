@@ -1,0 +1,23 @@
+{
+  "name": "train-guide2-gta6-weapons",
+  "description": "Lookups training, guides: Make me a guide to the best weapons in GTA 6 and where to get each one.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide to the best weapons in GTA 6 and where to get each one.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

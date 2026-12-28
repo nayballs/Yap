@@ -1,0 +1,30 @@
+{
+  "name": "train-guide2-bg3-gloom-thief",
+  "description": "Lookups training, guides: Make me a guide for a Thief Rogue in Baldur's Gate 3 from level 1 to 12: abilities, feats at each level and the best gear.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a guide for a Thief Rogue in Baldur's Gate 3 from level 1 to 12: abilities, feats at each level and the best gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "levels": [
+            1,
+            12
+          ],
+          "parts": [
+            "feat"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

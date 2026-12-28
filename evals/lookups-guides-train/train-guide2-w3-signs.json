@@ -1,0 +1,26 @@
+{
+  "name": "train-guide2-w3-signs",
+  "description": "Lookups training, guides: Make me a Signs build guide for The Witcher 3: skills, mutations, gear and the best armour set.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a Signs build guide for The Witcher 3: skills, mutations, gear and the best armour set.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "skill"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

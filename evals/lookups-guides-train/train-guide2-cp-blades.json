@@ -1,0 +1,27 @@
+{
+  "name": "train-guide2-cp-blades",
+  "description": "Lookups training, guides: Write me a blades build guide for Cyberpunk 2077: attributes, perks, cyberware and the best katanas.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write me a blades build guide for Cyberpunk 2077: attributes, perks, cyberware and the best katanas.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "perk",
+            "cyberware"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

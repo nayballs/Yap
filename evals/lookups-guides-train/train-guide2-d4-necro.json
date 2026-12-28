@@ -1,0 +1,27 @@
+{
+  "name": "train-guide2-d4-necro",
+  "description": "Lookups training, guides: Make me a Minion Necromancer build guide for Diablo 4: skills, aspects, paragon and gear.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Make me a Minion Necromancer build guide for Diablo 4: skills, aspects, paragon and gear.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "parts": [
+            "skill",
+            "aspect"
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}

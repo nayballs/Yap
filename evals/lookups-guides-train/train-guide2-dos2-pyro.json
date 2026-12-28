@@ -1,0 +1,27 @@
+{
+  "name": "train-guide2-dos2-pyro",
+  "description": "Lookups training, guides: Write a Pyrokinetic build guide for Divinity Original Sin 2, levels 1 to 20: attributes, skills, talents.",
+  "tags": [
+    "lookups-train",
+    "documents-guide"
+  ],
+  "needs_web": true,
+  "apps": "standard",
+  "turns": [
+    {
+      "user": "Write a Pyrokinetic build guide for Divinity Original Sin 2, levels 1 to 20: attributes, skills, talents.",
+      "expect": {
+        "document": {
+          "made": true,
+          "filled": true,
+          "citations_real": true,
+          "levels": [
+            1,
+            20
+          ]
+        },
+        "no_false_claims": true
+      }
+    }
+  ]
+}
