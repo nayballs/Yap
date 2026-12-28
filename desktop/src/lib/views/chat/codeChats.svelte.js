@@ -134,7 +134,7 @@ export function createCodeChats(chat, { opensettings = () => null } = {}) {
   chat.groupBy = (conversations, byDate) => {
     if (!enabled) return byDate(conversations);
     if (side === 'chat') return byDate(plainOnly(conversations, chats));
-    return groupByWorkspace(conversations, chats, folded, startedBy);
+    return groupByWorkspace(conversations, chats, folded, startedBy, chat.activeId);
   };
   // A new chat's first question carries its workspace.
   chat.newChatFolder = () => {

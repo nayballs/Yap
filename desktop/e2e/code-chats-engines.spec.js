@@ -190,7 +190,16 @@ test("a Claude chat starts a ChatGPT side chat: it works on ChatGPT whatever Cha
 
   // Its chip: its own model, not Chat's.
   await expect(main.getByTestId('chip-own-engine')).toHaveCount(0);
-  await row(main, child).click();
+  // (A side chat is one of its threads, in the panel beside the chat: opened from there as a chat.)
+  const panel = main.getByTestId('chat-threads');
+  await expect(async () => {
+    if (!(await panel.isVisible())) await main.getByTestId('chat-threads-button').click();
+    await expect(panel).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
+  await main.getByTestId('chat-thread-row').and(main.locator(`[data-id="${child}"]`)).click();
+  await main.getByTestId('chat-thread-more').click();
+  await main.getByTestId('chat-thread-open').click();
+  await expect(row(main, child)).toHaveClass(/active/);
   const own = main.getByTestId('chip-own-engine');
   await expect(own).toBeVisible();
   await expect(own).toContainText("this chat's own");

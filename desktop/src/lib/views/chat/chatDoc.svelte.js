@@ -118,6 +118,8 @@ export const sheetKey = (src) =>
 export const projectFileKey = (file) => `pfile:${file}`;
 export const RUNS_KEY = 'runs';
 export const SUMMARY_KEY = 'summary';
+/** A Code chat's threads (ThreadsTab: its side chats, 28 Dec 2026). */
+export const THREADS_KEY = 'threads';
 /** A page Yap keeps (chat/made/pages.rs): its tab's key. The chat's Outputs: its tab's. */
 export const keptKey = (id) => `kept:${id}`;
 /** An Agent panel row's own view (AgentTaskTab): by its row's key (`<agent>:<turn>`, a helper's `…:<call>`). */
@@ -143,6 +145,8 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
   let open = $state(false);
   // What shows: 'doc' (the document loaded here, `id`), 'picture' or 'page'.
   let showing = $state('doc');
+  /** The thread the Threads tab shows (null: its list). */
+  let thread = $state(null);
   let picture = $state(null);
   // A live page beside the chat (chat/pages.rs `ShownPage`: its Page tab).
   let page = $state(null);
@@ -250,6 +254,8 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
             ? RUNS_KEY
           : showing === 'summary'
             ? SUMMARY_KEY
+          : showing === 'threads'
+            ? THREADS_KEY
           : showing === 'kept'
             ? kept
               ? keptKey(kept.id)
@@ -612,6 +618,23 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
   }
 
   /**
+   * **The Threads tab** (ThreadsTab.svelte): a Code chat's threads, or one of
+   * them (`id`; null: the list). Shown, or (showing the list, `toggle`) the
+   * panel closed, as the title bar's button does.
+   */
+  function showThreads(id = null, { toggle = false } = {}) {
+    if (toggle && open && showing === 'threads') {
+      close();
+      return;
+    }
+    if (showing === 'doc') flushSave();
+    inRow({ key: THREADS_KEY, kind: 'threads' });
+    if (!toggle || id != null) thread = id;
+    showing = 'threads';
+    open = true;
+  }
+
+  /**
    * Yap is acting on page tab `key` (a turn's `acting` event, chat/pages/act.rs):
    * its tab says "Yap is using this page", with Stop (`stop`: the turn's ■),
    * until the turn ends.
@@ -687,6 +710,7 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
       showing = 'summary';
       open = true;
     }
+    else if (t?.kind === 'threads') showThreads(thread);
     else if (t?.kind === 'kept') showKept({ ...t.kept, n: 0 });
     else if (t?.kind === 'outputs') showOutputs();
     else if (t?.kind === 'task') showTask(t.task);
@@ -806,6 +830,7 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     kept = null;
     task = null;
     changes = null;
+    thread = null;
     if (page || Object.keys(pageNow).length) closePages();
     page = null;
     pageNow = {};
@@ -984,6 +1009,10 @@ export function createDocPanel({ onopennote = () => null, onclosed = null } = {}
     showSheet,
     showProjectFile,
     toggleSummary,
+    showThreads,
+    /** The thread the Threads tab shows (null: the list). */
+    get thread() { return thread; },
+    set thread(v) { thread = v ?? null; },
     showKept,
     showOutputs,
     showTask,

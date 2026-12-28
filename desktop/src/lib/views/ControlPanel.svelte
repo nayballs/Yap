@@ -46,6 +46,7 @@
   import { chatRequest } from '../stores/chatRequest.svelte.js';
   import { chatBrowser } from '../stores/chatBrowser.svelte.js';
   import { chatSummary } from '../stores/chatSummary.svelte.js';
+  import { chatThreads } from '../stores/chatThreads.svelte.js';
   import { chatOutputs } from '../stores/chatOutputs.svelte.js';
   import { menuOrDialogOpen } from '../ui/contextMenu.svelte.js';
   import { noteAccountPicture } from '../core/connections.js';
@@ -456,6 +457,21 @@
           onclick={() => chatOutputs.presses++}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z" /><path d="M3 13l9 5 9-5" /></svg>
+        </button>
+      {/if}
+      {#if activeView === 'chat' && chatThreads.shown}
+        <!-- A Code chat's threads beside it (views/chat/ThreadsTab.svelte), as the Claude app's Projects have them. -->
+        <button
+          class="winbtn browser threadsbtn"
+          class:open={chatThreads.open}
+          aria-label={chatThreads.waiting ? `Threads, ${chatThreads.waiting} waiting on you` : 'Threads'}
+          aria-pressed={chatThreads.open}
+          data-tip="Threads"
+          data-testid="chat-threads-button"
+          onclick={() => chatThreads.presses++}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M7 9h10M7 13h10M7 17h6" /></svg>
+          {#if chatThreads.waiting}<span class="threadsdot" data-testid="chat-threads-waiting" aria-hidden="true"></span>{/if}
         </button>
       {/if}
       {#if activeView === 'chat' && chatSummary.shown}

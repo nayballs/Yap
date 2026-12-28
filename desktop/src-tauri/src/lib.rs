@@ -733,6 +733,8 @@ pub fn run() {
             agents::commands::code_chat_workspace_set,
             agents::commands::code_chats_list,
             agents::commands::code_chat_proposal_start,
+            agents::commands::code_threads_list,
+            agents::commands::code_thread_resolve,
             agents::commands::code_chat_unpin,
             agents::commands::code_chat_proposal_dismiss,
             agents::commands::agent_bypass_confirmed,

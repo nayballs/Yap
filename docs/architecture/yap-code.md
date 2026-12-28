@@ -930,6 +930,42 @@ the app's files.
   stand-in's `_if_text` (one script plays each chat's part by what its turn
   was sent).
 
+### Threads: a Code chat's side chats in a panel beside it (2026-12-28)
+
+After the Claude app's Projects (a project chat, its threads in a panel beside
+it). The chats a Code chat's Claude starts (`linked.rs` `start_chat`, a proposal's
+Start) are its **threads**: phase 2 of the "Threads for Code chats" plan.
+
+- **Not in the list.** `core/codeChats.js` `withoutThreads`: a side chat whose
+  starter is in the same workspace group leaves the conversation list, but for the
+  one shown (Open as a chat), nested under its starter while it shows. One whose
+  starter is gone stays in the list.
+- **The rows** (`agents/threads.rs`, `code_threads_list(conversation)`): its title,
+  its state, its engine and model (its own pinned engine, else Chat's), its latest
+  turn's to-dos (`done`/`total`, the list itself), its row's line (the step in
+  progress while it works, else its last words' first line) and its worktree's
+  branch. The states are derived, never stored, but for Done: `waiting` (its agent
+  asks: a card, or its final words a question: `Agent::asks`), `working` (live, or
+  started and not yet run), `idle` (its turn over; `failed` when it failed or was
+  interrupted) and `done`.
+- **Resolved** is the person's mark: `linked::set_resolved` keeps when in
+  `code_links.json` (`resolved`, a new field an older Yap drops). Anything said in
+  the thread after it (the chat's `updated_ts` past the mark) opens it again.
+  `code_thread_resolve(conversation, done)`.
+- **The panel** (`views/chat/ThreadsTab.svelte`, the panel's `threads` tab:
+  `chatDoc.showThreads(id?)`, `doc.thread` the one open): Search threads, the groups
+  (Waiting on you, Working, Idle, Resolved; each folds), the empty state, and a
+  thread opened: ‹ title and ⋯ (Open as a chat, Mark resolved / Reopen), its
+  conversation (`core/threads.js` `threadMessages`: the person's words and the
+  workspace chat's brief and messages as bubbles, its Claude's as text, report
+  markers left out), its checklist card, its working line, its branch chip and
+  **Reply in thread** (`chat_send` to the thread's conversation, exactly as typed in
+  it: a turn of its own, reported back to no one), its model and effort under it.
+- **The title bar's Threads button** (`stores/chatThreads.svelte.js`, ControlPanel)
+  shows on a Code chat that isn't itself a thread; its dot counts threads waiting on
+  the person (ChatView counts them on every `yap-code-links` and `yap-agent`). A
+  thread the chat just started opens the tab while the panel is closed.
+
 ### Claude and ChatGPT side by side (2026-12-25)
 
 The maintainer, moving Code chats towards the Claude app's Projects design

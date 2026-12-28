@@ -1,0 +1,759 @@
+<script>
+  // **A Code chat's threads** (28 Dec 2026, the Claude app's Projects as the
+  // model: its Threads panel beside the project chat). The chats this chat's
+  // Claude started (agents/linked.rs `start_chat`, agents/threads.rs), never in
+  // the conversation list: here, grouped by where each stands — Waiting on
+  // you, Working, Idle, Resolved — each row its state's ring, title, age, the
+  // step it's on or its last words' first line, its checklist ("5/8") and
+  // branch. Search threads narrows them.
+  //
+  // **One opened** (`doc.thread`): ‹ its title and ⋯ (Open as a chat, Mark
+  // resolved / Reopen), its conversation (the person's and the workspace
+  // chat's words as bubbles, its Claude's as text), its checklist card, the
+  // line it's working on, then **Reply in thread**: the person's words go to
+  // its Claude as their own message (`chat_send` to that conversation, as
+  // typed in it), its model and effort under the box.
+  import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
+  import { onMount, tick, untrack } from 'svelte';
+  import { renderMarkdown } from '../../core/markdown.js';
+  import { streamCall } from '../../core/streaming.js';
+  import { threadGroups, threadMessages, shortAge, checklistCount, threadModel, waitingCount } from '../../core/threads.js';
+  import { chatThreads } from '../../stores/chatThreads.svelte.js';
+
+  /** `doc`: the panel's state; `conversationId`: the workspace chat; `onopen(id)`: show a thread as a chat. */
+  let { doc, narrow = false, conversationId = null, onopen = () => {} } = $props();
+
+  let threads = $state([]);
+  let loaded = $state(false);
+  let query = $state('');
+  let folded = $state({});
+  let now = $state(Date.now() / 1000);
+  /** The open thread's conversation, as `chat_get` gives it. */
+  let conv = $state(null);
+  let reply = $state('');
+  let sending = $state(false);
+  let failed = $state('');
+  let menuOpen = $state(false);
+  let showAllTodos = $state(false);
+  let bodyEl = $state(null);
+  let boxEl = $state(null);
+
+  const open = $derived(doc.thread != null ? (threads.find((t) => t.id === doc.thread) ?? null) : null);
+  const groups = $derived(threadGroups(threads, query));
+  const shown = $derived(threadMessages(conv?.messages));
+  const todos = $derived(open?.todos ?? []);
+  const todosShown = $derived(showAllTodos || todos.length <= 5 ? todos : todos.slice(0, 5));
+
+  async function load() {
+    const id = conversationId;
+    if (id == null) {
+      threads = [];
+      return;
+    }
+    try {
+      const rows = await invoke('code_threads_list', { conversation: id });
+      if (id !== conversationId) return;
+      threads = Array.isArray(rows) ? rows : [];
+    } catch {
+      /* keep the last */
+    }
+    loaded = true;
+  }
+
+  async function loadThread() {
+    const id = doc.thread;
+    if (id == null) {
+      conv = null;
+      return;
+    }
+    try {
+      const c = await invoke('chat_get', { id });
+      if (id !== doc.thread) return;
+      const atEnd = !bodyEl || bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight < 60;
+      conv = c;
+      if (atEnd) tick().then(() => bodyEl && (bodyEl.scrollTop = bodyEl.scrollHeight));
+    } catch {
+      conv = null;
+    }
+  }
+
+  // Each change heard reads them again (a moment later: several come together).
+  let soon = null;
+  function again() {
+    clearTimeout(soon);
+    soon = setTimeout(() => {
+      load();
+      loadThread();
+    }, 250);
+  }
+
+  $effect(() => {
+    void conversationId;
+    untrack(() => {
+      loaded = false;
+      load();
+    });
+  });
+  $effect(() => {
+    void doc.thread;
+    untrack(() => {
+      conv = null;
+      menuOpen = false;
+      failed = '';
+      showAllTodos = false;
+      loadThread();
+    });
+  });
+  // The title bar's dot: how many wait on the person.
+  $effect(() => {
+    chatThreads.waiting = waitingCount(threads);
+  });
+
+  onMount(() => {
+    const t = setInterval(() => (now = Date.now() / 1000), 30_000);
+    const uns = [listen('yap-code-links', again), listen('yap-agent', again), listen('yap-code-chat', again)];
+    return () => {
+      clearInterval(t);
+      clearTimeout(soon);
+      uns.forEach((u) => u.then((f) => f()).catch(() => {}));
+    };
+  });
+
+  /** **Reply in thread**: the person's words to its Claude, as typed in it. */
+  async function send() {
+    const text = reply.trim();
+    const id = doc.thread;
+    if (!text || id == null || sending) return;
+    sending = true;
+    failed = '';
+    try {
+      const call = streamCall('chat_send', { conversationId: id, text }, () => {});
+      reply = '';
+      await call.promise;
+    } catch (e) {
+      failed = String(e?.message || e || 'It couldn’t be sent.');
+      if (!reply) reply = text;
+    } finally {
+      sending = false;
+      again();
+    }
+  }
+
+  function onKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      send();
+    }
+  }
+
+  async function resolve(done) {
+    menuOpen = false;
+    if (open == null) return;
+    threads = threads.map((t) => (t.id === open.id ? { ...t, state: done ? 'done' : 'idle' } : t));
+    try {
+      await invoke('code_thread_resolve', { conversation: open.id, done });
+    } finally {
+      again();
+    }
+  }
+
+  const fold = (state) => (folded = { ...folded, [state]: !folded[state] });
+  const stateWord = (t) => (t.state === 'waiting' ? 'Waiting on you' : t.state === 'working' ? 'Working' : t.state === 'done' ? 'Resolved' : t.failed ? 'Stopped with a problem' : 'Idle');
+  const todoState = (s) => (s === 'completed' ? 'done' : s === 'in_progress' ? 'now' : 'todo');
+</script>
+
+{#snippet ring(state, failedOne = false)}
+  <span class="ring" data-state={state} class:failed={failedOne} aria-hidden="true">
+    {#if state === 'done'}
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5" /><path d="m5.3 8.2 1.8 1.8 3.6-3.8" /></svg>
+    {:else if state === 'waiting'}
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6.5" /><path d="M8 4.8v3.6M8 11h.01" /></svg>
+    {:else}
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6.5" stroke-dasharray={state === 'working' ? '30 11' : '2.2 2.6'} /></svg>
+    {/if}
+  </span>
+{/snippet}
+
+<section class="threads" aria-label="Threads" data-testid="chat-threads">
+  {#if doc.thread == null}
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+      <input type="search" placeholder="Search threads" aria-label="Search threads" bind:value={query} data-testid="chat-threads-search" />
+      {#if !narrow}
+        <button type="button" class="tbtn" onclick={() => (doc.expanded = !doc.expanded)} aria-label={doc.expanded ? 'Back beside the chat' : 'Expand to full width'} title={doc.expanded ? 'Back beside the chat' : 'Expand to full width'}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
+        </button>
+      {/if}
+    </div>
+    <div class="list">
+      {#each groups as g (g.state)}
+        <div class="group" data-testid="chat-threads-group" data-state={g.state}>
+          <button type="button" class="ghead" onclick={() => fold(g.state)} aria-expanded={!folded[g.state]}>
+            {g.label} · {g.items.length}
+            <svg class="chev" class:shut={folded[g.state]} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          {#if !folded[g.state]}
+            {#each g.items as t (t.id)}
+              <button type="button" class="row" onclick={() => doc.showThreads(t.id)} data-testid="chat-thread-row" data-id={t.id} data-state={t.state}>
+                {@render ring(t.state, t.failed)}
+                <span class="rmain">
+                  <span class="rtop">
+                    <span class="rtitle">{t.title || 'New thread'}</span>
+                    {#if checklistCount(t) && t.state === 'working'}<span class="count" data-testid="chat-thread-count">{checklistCount(t)}</span>{/if}
+                    <span class="age">{shortAge(t.updatedTs, now)}</span>
+                  </span>
+                  {#if t.line}<span class="rline">{t.line}</span>{/if}
+                  <span class="rmeta">
+                    <span class="model" data-testid="chat-thread-model">{threadModel(t)}</span>
+                    {#if t.branch}
+                      <span class="branch" title={`Its own branch: ${t.branch}`}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10a6 6 0 0 1-6 6H6" /></svg>{t.branch}
+                      </span>
+                    {/if}
+                  </span>
+                </span>
+              </button>
+            {/each}
+          {/if}
+        </div>
+      {:else}
+        {#if loaded}
+          <div class="empty" data-testid="chat-threads-empty">
+            <span class="icons" aria-hidden="true">
+              <span class="ic a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" /></svg></span>
+              <span class="ic b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg></span>
+              <span class="ic c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10a6 6 0 0 1-6 6H6" /></svg></span>
+            </span>
+            <p>{query ? 'No threads match.' : 'No threads yet. Ask for some work and it will show up here.'}</p>
+          </div>
+        {/if}
+      {/each}
+    </div>
+  {:else}
+    <header class="thead">
+      <button type="button" class="tbtn" onclick={() => (doc.thread = null)} aria-label="All threads" title="All threads" data-testid="chat-thread-back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+      </button>
+      <h2 class="ttitle" data-testid="chat-thread-title">{open?.title || conv?.title || 'Thread'}</h2>
+      <div class="menuwrap">
+        <button type="button" class="tbtn" onclick={() => (menuOpen = !menuOpen)} aria-label="More" aria-haspopup="menu" aria-expanded={menuOpen} data-testid="chat-thread-more">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
+        </button>
+        {#if menuOpen}
+          <div class="menu" role="menu">
+            <button type="button" role="menuitem" onclick={() => { menuOpen = false; onopen(doc.thread); }} data-testid="chat-thread-open">Open as a chat</button>
+            {#if open?.state === 'done'}
+              <button type="button" role="menuitem" onclick={() => resolve(false)} data-testid="chat-thread-reopen">Reopen</button>
+            {:else}
+              <button type="button" role="menuitem" onclick={() => resolve(true)} data-testid="chat-thread-resolve">Mark resolved</button>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    </header>
+    <div class="tbody" bind:this={bodyEl}>
+      {#each shown as m, k (k)}
+        {#if m.who === 'claude'}
+          <div class="said markdown" data-testid="chat-thread-said">{@html renderMarkdown(m.text)}</div>
+        {:else}
+          <div class="bubblewrap">
+            <div class="bubble" class:fromchat={m.who !== 'me'} data-testid="chat-thread-bubble">{m.text}</div>
+            {#if m.who === 'chat'}<span class="from">{m.kind === 'brief' ? 'Brief from' : 'From'} {m.from || 'the workspace chat'}</span>{/if}
+            {#if m.who === 'github'}<span class="from">From GitHub · {m.from}</span>{/if}
+          </div>
+        {/if}
+      {/each}
+      {#if todos.length}
+        <div class="todos" data-testid="chat-thread-todos">
+          {#each todosShown as t, k (k)}
+            <div class="todo" data-state={todoState(t.status)}>
+              {@render ring(t.status === 'completed' ? 'done' : t.status === 'in_progress' ? 'working' : 'idle')}
+              <span>{t.status === 'in_progress' && t.activeForm ? t.activeForm : t.content}</span>
+            </div>
+          {/each}
+          {#if todos.length > todosShown.length}
+            <button type="button" class="more" onclick={() => (showAllTodos = true)}>Show {todos.length - todosShown.length} more</button>
+          {/if}
+        </div>
+      {/if}
+      {#if open?.state === 'working'}
+        <div class="working" data-testid="chat-thread-working"><span class="dots" aria-hidden="true"></span>{open.line || 'Working'}</div>
+      {:else if open?.state === 'waiting'}
+        <div class="working waiting">Waiting on you: open it as a chat to answer its card, or reply below.</div>
+      {/if}
+    </div>
+    <div class="compose">
+      {#if open?.branch}
+        <span class="chip" title="Its own branch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10a6 6 0 0 1-6 6H6" /></svg>{open.branch}</span>
+      {/if}
+      {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
+      <div class="box">
+        <textarea bind:this={boxEl} rows="1" placeholder="Reply in thread" aria-label="Reply in thread" bind:value={reply} onkeydown={onKey} data-testid="chat-thread-reply"></textarea>
+        <button type="button" class="send" disabled={!reply.trim() || sending} onclick={send} aria-label="Send" data-testid="chat-thread-send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+        </button>
+      </div>
+      <div class="under">
+        <span class="umodel" data-testid="chat-thread-chip"><b>{threadModel(open)}</b>{#if open?.effort} <span>{open.effort.charAt(0).toUpperCase() + open.effort.slice(1)}</span>{/if}</span>
+        {#if open}<span class="ustate">{stateWord(open)}</span>{/if}
+      </div>
+    </div>
+  {/if}
+</section>
+
+<style>
+  .threads {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    color: var(--yap-paper-ink);
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 12px 4px;
+    padding: 0 4px 0 10px;
+    border: 1px solid var(--yap-paper-rule);
+    border-radius: var(--yap-r);
+    background: var(--yap-paper-s1, transparent);
+  }
+  .search > svg {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    color: var(--yap-paper-muted);
+  }
+  .search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 30px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 12.5px;
+    outline: none;
+  }
+  .tbtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--yap-r);
+    background: none;
+    color: var(--yap-paper-muted);
+    cursor: pointer;
+  }
+  .tbtn:hover {
+    background: var(--yap-paper-s2);
+    color: var(--yap-paper-ink);
+  }
+  .tbtn svg {
+    width: 15px;
+    height: 15px;
+  }
+  button:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--yap-focus-ring);
+    outline-offset: 1px;
+  }
+  .list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 8px 16px;
+  }
+  .ghead {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 10px 6px 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--yap-paper-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .chev {
+    width: 12px;
+    height: 12px;
+    transition: transform 0.12s;
+  }
+  .chev.shut {
+    transform: rotate(-90deg);
+  }
+  .row {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 8px;
+    border: 0;
+    border-radius: var(--yap-r);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .row:hover {
+    background: var(--yap-paper-s2);
+  }
+  .ring {
+    flex: 0 0 auto;
+    display: inline-flex;
+    width: 15px;
+    height: 15px;
+    margin-top: 2px;
+    color: var(--yap-paper-muted);
+  }
+  .ring svg {
+    width: 100%;
+    height: 100%;
+  }
+  .ring[data-state='working'] svg {
+    animation: spin 1.1s linear infinite;
+  }
+  .ring[data-state='waiting'] {
+    color: var(--yap-warning);
+  }
+  .ring.failed {
+    color: var(--yap-paper-danger);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ring[data-state='working'] svg {
+      animation: none;
+    }
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .rmain {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .rtop {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .rtitle {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .count {
+    flex: 0 0 auto;
+    color: var(--yap-paper-muted);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .age {
+    flex: 0 0 auto;
+    color: var(--yap-paper-muted);
+    font-size: 11.5px;
+  }
+  .rline {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    color: var(--yap-paper-muted);
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+  .rmeta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--yap-paper-muted);
+    font-size: 11.5px;
+  }
+  .branch,
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--yap-code);
+  }
+  .branch svg,
+  .chip svg {
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+  }
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin: 30% auto 0;
+    max-width: 200px;
+    text-align: center;
+  }
+  .empty p {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+  .icons {
+    display: flex;
+    gap: 8px;
+  }
+  .ic {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid var(--yap-paper-rule);
+    border-radius: var(--yap-r);
+    color: var(--yap-paper-muted);
+  }
+  .ic svg {
+    width: 14px;
+    height: 14px;
+  }
+  .ic.a {
+    color: var(--yap-code);
+  }
+  .thead {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 8px 6px 6px;
+    border-bottom: 1px solid var(--yap-paper-rule);
+  }
+  .ttitle {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--yap-paper-muted);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .menuwrap {
+    position: relative;
+  }
+  .menu {
+    position: absolute;
+    right: 0;
+    top: 32px;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    min-width: 160px;
+    padding: 4px;
+    border: 1px solid var(--yap-paper-rule);
+    border-radius: var(--yap-r-lg);
+    background: var(--yap-paper);
+    box-shadow: var(--yap-shadow-popover);
+  }
+  .menu button {
+    padding: 7px 10px;
+    border: 0;
+    border-radius: var(--yap-r);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .menu button:hover {
+    background: var(--yap-paper-s2);
+  }
+  .tbody {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 16px 16px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .said {
+    margin: 10px 0 14px;
+    overflow-wrap: anywhere;
+  }
+  .said :global(p) {
+    margin: 0 0 8px;
+  }
+  .bubblewrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    margin: 10px 0;
+  }
+  .bubble {
+    max-width: 85%;
+    padding: 8px 12px;
+    border-radius: var(--yap-r-lg);
+    background: var(--yap-paper-s2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 220px;
+    overflow: hidden;
+  }
+  .from {
+    margin-top: 4px;
+    color: var(--yap-paper-muted);
+    font-size: 11.5px;
+  }
+  .todos {
+    margin: 12px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--yap-paper-rule);
+    border-radius: var(--yap-r-lg);
+  }
+  .todo {
+    display: flex;
+    gap: 8px;
+    padding: 3px 0;
+    font-size: 12.5px;
+  }
+  .todo[data-state='done'] span:last-child {
+    color: var(--yap-paper-muted);
+    text-decoration: line-through;
+  }
+  .more {
+    margin: 4px 0 0 23px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--yap-paper-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .working {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0;
+    color: var(--yap-paper-muted);
+    font-size: 12.5px;
+  }
+  .dots {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--yap-code);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dots {
+      animation: none;
+    }
+  }
+  .compose {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px 10px;
+  }
+  .chip {
+    padding: 3px 10px;
+    border: 1px solid var(--yap-paper-rule);
+    border-radius: 999px;
+    font-size: 12px;
+    max-width: 80%;
+  }
+  .failed {
+    margin: 0;
+    color: var(--yap-paper-danger);
+    font-size: 12px;
+  }
+  .box {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 6px 6px 12px;
+    border: 1px solid var(--yap-paper-rule);
+    border-radius: var(--yap-r-lg);
+    background: var(--yap-paper-s1, transparent);
+    box-sizing: border-box;
+  }
+  .box textarea {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-height: 140px;
+    padding: 5px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    resize: none;
+    field-sizing: content;
+    outline: none;
+  }
+  .send {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--yap-paper-ink);
+    color: var(--yap-paper);
+    cursor: pointer;
+  }
+  .send:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .send svg {
+    width: 15px;
+    height: 15px;
+  }
+  .under {
+    display: flex;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 10px;
+    width: 100%;
+    font-size: 11.5px;
+    color: var(--yap-paper-muted);
+  }
+  .umodel b {
+    color: var(--yap-paper-ink);
+    font-weight: 600;
+  }
+</style>
