@@ -20,11 +20,15 @@
   import { onMount, tick, untrack } from 'svelte';
   import { renderMarkdown } from '../../core/markdown.js';
   import { streamCall } from '../../core/streaming.js';
-  import { threadGroups, threadMessages, shortAge, checklistCount, threadModel, waitingCount } from '../../core/threads.js';
+  import { threadGroups, threadMessages, shortAge, checklistCount, threadModel, waitingCount, artifactsOf } from '../../core/threads.js';
   import { chatThreads } from '../../stores/chatThreads.svelte.js';
   import { agents } from '../../stores/agents.svelte.js';
   import { isLive } from '../../core/agentNow.js';
   import { ctxPercent } from '../../core/agentPanel.js';
+  import { outputItems } from './outputs.js';
+  import { openOutput } from './outputsOpen.js';
+  import { made } from './made.svelte.js';
+  import { openContextMenu } from '../../ui/contextMenu.svelte.js';
 
   /** `doc`: the panel's state; `conversationId`: the workspace chat; `onopen(id)`: show a thread as a chat. */
   let { doc, narrow = false, conversationId = null, onopen = () => {} } = $props();
@@ -128,6 +132,7 @@
       if (id !== doc.thread) return;
       const atEnd = !bodyEl || bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight < 60;
       conv = c;
+      if (!made.of(id).length) made.load(id);
       if (atEnd) tick().then(() => bodyEl && (bodyEl.scrollTop = bodyEl.scrollHeight));
     } catch {
       conv = null;
@@ -319,6 +324,19 @@
 
   const fold = (state) => (folded = { ...folded, [state]: !folded[state] });
   const FILTERS = [[null, 'All threads'], ['waiting', 'Waiting on you'], ['working', 'Working'], ['idle', 'Idle'], ['done', 'Resolved']];
+  /** **The thread's artifacts** (the Claude app's strip above its reply box, one row of chips): the pages it keeps
+      and the documents it wrote, newest first (outputs.js, as its Outputs list has them), then the pictures it
+      shared, then its pull request. One of a kind is its own chip, named; several are one chip with their count
+      ("3 images"), opening a menu of them. */
+  const outputs = $derived(conv && open ? outputItems({ messages: conv.messages || [], made: made.of(open.id) }) : []);
+  const artifactGroups = $derived(artifactsOf(outputs));
+  function openArtifacts(e, g) {
+    if (g.items.length === 1) {
+      openOutput(g.items[0], { doc, conversationId: open.id });
+      return;
+    }
+    openContextMenu(e, g.items.map((it) => ({ label: it.name, icon: 'open', onselect: () => openOutput(it, { doc, conversationId: open.id }) })), { label: g.words });
+  }
   const todoState = (s) => (s === 'completed' ? 'done' : s === 'in_progress' ? 'now' : 'todo');
 </script>
 
@@ -502,8 +520,15 @@
       {/if}
     </div>
     <div class="compose">
-      {#if open?.branch}
-        {@render branchChip(open, 'chip')}
+      {#if artifactGroups.length || open?.branch}
+        <div class="strip" data-testid="chat-thread-artifacts">
+          {#each artifactGroups as g (g.kind)}
+            <button type="button" class="chip art" title={g.items.map((it) => it.name).join(', ')} aria-haspopup={g.items.length > 1 ? 'menu' : null} data-more={g.items.length > 1 ? '' : null} onclick={(e) => openArtifacts(e, g)} data-testid="chat-thread-artifact" data-kind={g.kind} data-count={g.items.length}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{#if g.kind === 'image'}<rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" />{:else}<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" />{/if}</svg><span class="artname">{g.words}</span>
+            </button>
+          {/each}
+          {#if open?.branch}{@render branchChip(open, 'chip')}{/if}
+        </div>
       {/if}
       {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
       <div class="box">
@@ -953,6 +978,13 @@
     gap: 6px;
     padding: 8px 12px 10px;
   }
+  .strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+  }
   .chip {
     padding: 3px 10px;
     border: 1px solid var(--yap-paper-rule);
@@ -960,6 +992,28 @@
     font-size: 12px;
     max-width: 80%;
   }
+  .chip.art {
+    max-width: 220px;
+    background: none;
+    color: var(--yap-paper-text-2);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .chip.art:hover {
+    background: var(--yap-paper-s1);
+    color: var(--yap-paper-ink);
+  }
+  .chip.art:focus-visible {
+    outline: 2px solid var(--yap-primary-line);
+    outline-offset: 1px;
+  }
+  .artname {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .failed {
     margin: 0;
     color: var(--yap-paper-danger);

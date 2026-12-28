@@ -980,6 +980,11 @@ Start) are its **threads**: phase 2 of the "Threads for Code chats" plan.
   to repeat it. A step that names another chat uses its title where Yap has it
   (`steps.rs` `chat_named`: "Messaged · Add thirstiest bed feature"). In the open
   thread, the starter's brief and messages say "From the workspace chat".
+- **The artifacts strip** (28 Dec 2026, as the Claude app's row of chips above a
+  thread's reply box): an open thread's pages and documents, then the pictures it
+  shared, then its PR chip. One of a kind is named on its chip; several are one chip
+  with their count ("3 images", `core/threads.js` `artifactsOf`) opening a menu of
+  them. Each opens where its Outputs row would (`outputsOpen.js` `openOutput`).
 - **The panel's tab row** shows while Threads does, even as its only tab (Threads,
   then any other tab, expand at its right), as the Claude app's panel opens. The
   empty state sits in the middle, its three icons badged (✓, the web, a camera).

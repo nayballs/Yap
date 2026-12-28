@@ -27,6 +27,7 @@ import { RUNS } from './support/yap.js';
 import { newCodeChat } from './support/code-chats.js';
 import { nestSideChats, withoutThreads, linkedBlocks, proposalsAt, groupByWorkspace } from '../src/lib/core/codeChats.js';
 import { workSummary, stepKind } from '../src/lib/core/agents.js';
+import { artifactsOf } from '../src/lib/core/threads.js';
 
 const HERE = path.join(RUNS, 'code-chats-linked-spec');
 const SCRIPTS = path.join(HERE, 'scripts');
@@ -583,4 +584,21 @@ test('core/codeChats.js: side chats nest under their starter, their words read b
     'messaged a chat',
   ]);
   expect(workSummary({ steps: [{ step: 'Starting a side chat · Run the tests' }], edits: [] })).toEqual([{ text: 'Started a side chat · Run the tests' }]);
+});
+
+test("core/threads.js: a thread's artifacts strip, one chip a kind, named alone or counted", () => {
+  const doc = (id, name) => ({ key: `doc:${id}`, kind: 'doc', name, id });
+  const pic = (id) => ({ key: `shared:${id}`, kind: 'shared', name: `bed-${id}.png`, picture: true, item: { id } });
+  expect(artifactsOf([])).toEqual([]);
+  expect(artifactsOf(null)).toEqual([]);
+  // One document: named. (A changed file or a shared file that isn't a picture isn't on the strip.)
+  const one = artifactsOf([doc(1, 'Watering plan'), { key: 'changed:a', kind: 'changed', name: 'a.js' }, { key: 'shared:x', kind: 'shared', name: 'notes.txt', picture: false }]);
+  expect(one.map((g) => [g.kind, g.words, g.items.length])).toEqual([['doc', 'Watering plan', 1]]);
+  // Several: counted, pages with documents; pictures after.
+  const many = artifactsOf([{ key: 'page:p', kind: 'page', name: 'Bed map', page: { id: 'p' } }, doc(1, 'Watering plan'), pic(1), pic(2), pic(3)]);
+  expect(many.map((g) => [g.kind, g.words, g.items.length])).toEqual([
+    ['doc', '2 documents', 2],
+    ['image', '3 images', 3],
+  ]);
+  expect(artifactsOf([pic(1)])[0].words).toBe('1 image');
 });
