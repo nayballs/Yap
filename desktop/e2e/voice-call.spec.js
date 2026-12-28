@@ -60,11 +60,14 @@ const test = base.extend({
 const box = (main) => main.getByRole('textbox', { name: 'Message' });
 const thread = (main) => main.locator('.msgs');
 const spoken = (yap) => yap.invoke('tts_e2e_spoken');
+/** Yap's sounds that played (test mode keeps them), oldest first. */
+const sounds = async (yap) => (await yap.invoke('sound_e2e_heard', { clear: false })).filter((h) => !h.preview).map((h) => h.id);
 
 test.beforeEach(async ({ yap }) => {
   await yap.invoke('call_end');
   await yap.invoke('tts_stop');
   await yap.invoke('tts_e2e_spoken', { clear: true });
+  await yap.invoke('sound_e2e_heard', { clear: true });
 });
 
 test('a call in Chat: start, the box says Listening…, mute, a question answered out loud, End call', async ({
@@ -88,6 +91,8 @@ test('a call in Chat: start, the box says Listening…, mute, a question answere
   await expect(main.getByTestId('call-stop')).toBeVisible();
   await expect(start).toHaveCount(0);
   expect((await yap.invoke('call_state')).phase).toBe('listening');
+  // A soft sound: you're on the call.
+  await expect.poll(() => sounds(yap)).toEqual(['classic.callStart']);
   await shot(main, '02-listening');
 
   // The mic mutes the call, and unmutes it.
@@ -117,6 +122,8 @@ test('a call in Chat: start, the box says Listening…, mute, a question answere
   await expect(main.getByRole('button', { name: 'Talk to Yap' })).toBeVisible();
   await expect(main.locator('[data-callphase]')).toHaveCount(0);
   expect((await yap.invoke('call_state')).phase).toBe('off');
+  // And its end's sound.
+  await expect.poll(() => sounds(yap)).toEqual(['classic.callStart', 'classic.callEnd']);
 });
 
 test('Settings: "Call button in Chat" hides the button and refuses a call', async ({ yap, main }) => {

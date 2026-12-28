@@ -21,7 +21,8 @@
 //! - **Minimal**: one quick blip, its pitch gliding up or down.
 //!
 //! Each pack's start rises and its stop falls, so the two are never
-//! confused. Every sound is under 300 ms and peaks at [`MAX_GAIN`] at most
+//! confused. A call's start and end (Chat's Talk button) are the same
+//! shape, softer and lower. Every sound is under 300 ms and peaks at [`MAX_GAIN`] at most
 //! (at full volume): the unit tests hold every pack to that.
 
 use serde::{Deserialize, Serialize};
@@ -58,11 +59,15 @@ pub enum Cue {
     MeetingStop,
     /// A card on the Yap bar.
     Notice,
+    /// A call in Chat started (`chat/call.rs`): softer than a dictation's.
+    CallStart,
+    /// A call in Chat ended.
+    CallEnd,
 }
 
 impl Cue {
     /// Every moment, in the order Settings lists them and a pack's ▶ plays.
-    pub const ALL: [Cue; 9] = [
+    pub const ALL: [Cue; 11] = [
         Cue::Start,
         Cue::Stop,
         Cue::Locked,
@@ -72,6 +77,8 @@ impl Cue {
         Cue::MeetingStart,
         Cue::MeetingStop,
         Cue::Notice,
+        Cue::CallStart,
+        Cue::CallEnd,
     ];
 
     /// Its id, as the pages and the e2e record name it.
@@ -86,6 +93,8 @@ impl Cue {
             Cue::MeetingStart => "meetingStart",
             Cue::MeetingStop => "meetingStop",
             Cue::Notice => "notice",
+            Cue::CallStart => "callStart",
+            Cue::CallEnd => "callEnd",
         }
     }
 
@@ -229,6 +238,8 @@ fn notes(pack: Pack, cue: Cue) -> Vec<Note> {
             MeetingStart => vec![warm(0.0, 0.09, G4, 0.75), warm(0.08, 0.09, B4, 0.75), warm(0.16, 0.11, D5, 0.75)],
             MeetingStop => vec![warm(0.0, 0.09, D5, 0.75), warm(0.08, 0.09, B4, 0.75), warm(0.16, 0.11, G4, 0.75)],
             Notice => vec![warm(0.0, 0.2, G5, 0.5)],
+            CallStart => vec![warm(0.0, 0.13, B4, 0.5), warm(0.11, 0.16, E5, 0.5)],
+            CallEnd => vec![warm(0.0, 0.13, E5, 0.5), warm(0.11, 0.16, B4, 0.5)],
         },
         "crisp" => match cue {
             Start => vec![tick(0.0, 0.25), bell(0.0, 0.08, A5, 0.7), bell(0.07, 0.11, E6, 0.7)],
@@ -248,6 +259,8 @@ fn notes(pack: Pack, cue: Cue) -> Vec<Note> {
                 n
             }
             Notice => vec![glass(0.0, 0.18, B5, 0.5)],
+            CallStart => vec![bell(0.0, 0.1, E5, 0.45), bell(0.09, 0.14, B5, 0.45)],
+            CallEnd => vec![bell(0.0, 0.1, B5, 0.45), bell(0.09, 0.14, E5, 0.45)],
         },
         "minimal" => match cue {
             Start => vec![blip(0.0, 0.07, 520.0, 780.0, 0.8)],
@@ -259,6 +272,8 @@ fn notes(pack: Pack, cue: Cue) -> Vec<Note> {
             MeetingStart => vec![blip(0.0, 0.14, 440.0, 880.0, 0.7)],
             MeetingStop => vec![blip(0.0, 0.14, 880.0, 440.0, 0.7)],
             Notice => vec![blip(0.0, 0.05, 1_050.0, 1_050.0, 0.55)],
+            CallStart => vec![blip(0.0, 0.12, 440.0, 660.0, 0.5)],
+            CallEnd => vec![blip(0.0, 0.12, 660.0, 440.0, 0.5)],
         },
         // Classic: two-note sines, 90 ms notes 25 ms apart (start and stop
         // exactly as Yap has always played them).
@@ -272,6 +287,9 @@ fn notes(pack: Pack, cue: Cue) -> Vec<Note> {
             MeetingStart => run(&[C5, E5, G5], 0.07, 0.015, 0.9, sine),
             MeetingStop => run(&[G5, E5, C5], 0.07, 0.015, 0.9, sine),
             Notice => vec![sine(0.0, 0.14, A5, 0.6)],
+            // A call's: softer and slower than a dictation's, a fourth apart.
+            CallStart => vec![sine(0.0, 0.12, A4, 0.55), sine(0.1, 0.15, D5, 0.55)],
+            CallEnd => vec![sine(0.0, 0.12, D5, 0.55), sine(0.1, 0.15, A4, 0.55)],
         },
     }
 }
@@ -402,6 +420,13 @@ mod tests {
             assert!(b > a, "{}: meeting notes' start rises", pack.id);
             let (a, b) = contour(pack, Cue::MeetingStop);
             assert!(b < a, "{}: meeting notes' stop falls", pack.id);
+            // A call's start and end, and softer than a dictation's.
+            let (a, b) = contour(pack, Cue::CallStart);
+            assert!(b > a, "{}: a call's start rises", pack.id);
+            let (a, b) = contour(pack, Cue::CallEnd);
+            assert!(b < a, "{}: a call's end falls", pack.id);
+            let soft = peak_of(&pack.render(Cue::CallStart, MAX_GAIN));
+            assert!(soft < peak_of(&start) * 0.8, "{}: a call's start is softer than a dictation's", pack.id);
         }
     }
 

@@ -47,6 +47,7 @@ export const FIELD_DEFAULTS = {
   soundSlow: false,
   soundMeeting: false,
   soundNotice: false,
+  soundCall: true,
   useGpu: true,
   // Settings → Speech-to-Text → Runs on (dictation/stt_speed.rs): auto | gpu | cpu.
   sttDevice: 'auto',

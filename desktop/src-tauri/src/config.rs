@@ -543,6 +543,10 @@ pub struct YapConfig {
     pub sound_meeting: bool,
     #[serde(default)]
     pub sound_notice: bool,
+    /// A call in Chat starting and ending (28 Dec 2026, `chat/call.rs`): a
+    /// soft sound, on by default (and for configs from before it).
+    #[serde(default = "default_true")]
+    pub sound_call: bool,
     /// Transcription corrections.
     #[serde(default)]
     pub dictionary: Vec<DictionaryEntry>,
@@ -1778,6 +1782,7 @@ impl Default for YapConfig {
             sound_slow: false,
             sound_meeting: false,
             sound_notice: false,
+            sound_call: true,
             dictionary: Vec::new(),
             dictionary_fuzzy: true,
             learn_words: true,
@@ -3928,6 +3933,8 @@ mod tests {
         assert_eq!(saved["soundPack"], "classic");
         assert_eq!(saved["soundLocked"], true);
         assert_eq!(saved["soundNotice"], false);
+        // A call's sound: on for a new install and for a config from before it.
+        assert!(fresh.sound_call && cfg.sound_call);
     }
 
     /// The core six Skills (2026-10-31, `chat/skills.rs`): an install that

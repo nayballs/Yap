@@ -26,6 +26,9 @@
 //!   passes your requests to the chat's Claude Code session; approvals stay
 //!   on screen.
 //!
+//! A soft sound as it starts and ends (`sound::Cue::CallStart`, Settings →
+//! Sounds), taken out of the mic like Yap's voice.
+//!
 //! Never during a meeting or a detected call (as the Voice Assistant);
 //! a dictation meanwhile pauses its listening; muted, nothing is heard.
 //! Audio is never kept: only the words, in the chat.
@@ -250,6 +253,8 @@ pub fn start(app: &AppHandle, conversation: Option<u64>, code: bool) -> Result<C
     if code {
         code::begin(app, id, conversation);
     }
+    // A soft sound: you're on (through the echo canceller, never heard as you).
+    crate::dictation::sound::cue(crate::dictation::sound::Cue::CallStart);
     tracing::info!(id, code, new_chat = conversation.is_none(), "Call: started");
     let ev = state();
     let _ = app.emit(EVENT, ev.clone());
@@ -271,6 +276,8 @@ pub fn end(app: &AppHandle, why: Option<&'static str>) {
     if crate::voice::tts::speaking() {
         crate::voice::tts::stop();
     }
+    // Its end's sound, unless a meeting ended it (no sound plays into one).
+    crate::dictation::sound::cue(crate::dictation::sound::Cue::CallEnd);
     tracing::info!(id = l.id, why = why.unwrap_or("hung up"), "Call: ended");
     let _ = app.emit(EVENT, CallEvent { phase: Phase::Off, call_id: l.id, conversation_id: l.conversation, code: l.code, muted: false, ended: why });
 }

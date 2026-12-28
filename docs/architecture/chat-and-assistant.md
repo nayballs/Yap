@@ -7757,6 +7757,9 @@ The five-bar button beside Chat's mic ("Talk to Yap"; "Talk to Claude" in a
 Code chat) starts one in the chat on screen; Settings → Voice Assistant →
 **Call button in Chat** (`call_button`, on by default) hides it, and
 `call_start` refuses. Never in a meeting (it ends a call that's on).
+A soft sound as it starts and ends (`sound::Cue::CallStart` / `CallEnd`,
+28 Dec 2026: Settings → Dictation → Sounds → **Calls start and end**,
+`sound_call`, on), lower and quieter than a dictation's in every pack.
 
 - **`chat/call.rs`** — one call at a time (`CALL`): `start(app,
   conversation, code)` holds the dictation mic open (`Holds.call`,
@@ -7807,7 +7810,8 @@ Code chat) starts one in the chat on screen; Settings → Voice Assistant →
   size and SHA-256, into `models/call/` on the first call (never in a test
   run); the call works on loudness meanwhile and switches when they land.
 - **`call/echo.rs`** — **echo cancellation** on speakers: every sound Yap
-  plays goes through `Tap` (`voice/tts/playback.rs`), which keeps a 16 kHz
+  plays goes through `Tap` (`voice/tts/playback.rs`, and Yap's sounds in
+  `dictation/sound.rs` `output`), which keeps a 16 kHz
   copy as the far end while a call is on; `Canceller` is `sonora` (WebRTC
   AEC3 in Rust: echo canceller, moderate noise suppression, high-pass) on
   10 ms chunks. A unit test takes ≥ 15 dB of a delayed, filtered echo out.

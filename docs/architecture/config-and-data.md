@@ -111,7 +111,8 @@
   (their volume) + sound_pack ("classic" — the chime Yap always played —,
   "soft", "crisp", "minimal"; one this build doesn't know plays Classic) +
   a switch per moment: sound_start, sound_stop, sound_locked (push-to-talk
-  gone hands-free), sound_cancelled — on — and sound_error, sound_slow,
+  gone hands-free), sound_cancelled, sound_call (a call in Chat starting and ending, 28 Dec
+  2026; on for every config, no migration) — on — and sound_error, sound_slow,
   sound_meeting (meeting notes' start and stop, one switch), sound_notice (a
   card on the Yap bar) — off. **`migrate_once` v6** turns sound_locked and
   sound_cancelled off for a config from before them, so an existing install
