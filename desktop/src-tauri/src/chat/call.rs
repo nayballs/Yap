@@ -123,7 +123,7 @@ pub const PARTIAL: &str = "yap-call-partial";
 /// anyway, so it costs a finished sentence little.
 const REPLY_AFTER: u64 = 1200;
 /// How long words that stop mid-sentence wait for the rest.
-const HOLD_UNFINISHED: Duration = Duration::from_millis(1800);
+const HOLD_UNFINISHED: Duration = Duration::from_millis(1000);
 /// The words heard so far shown again after this much more of a turn.
 const PARTIAL_EVERY: usize = 6_400;
 static TURN_HEARD: AtomicU64 = AtomicU64::new(0);

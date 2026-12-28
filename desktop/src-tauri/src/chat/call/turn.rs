@@ -24,9 +24,11 @@ pub const FRAME: usize = 480;
 pub const ONSET: u32 = 3;
 /// …while Yap is speaking: a barge-in (300 ms).
 pub const BARGE_IN: u32 = 10;
-/// The audio kept from before the turn starts (300 ms), so its first sound
-/// isn't cut.
-pub const PREROLL: usize = 10 * FRAME;
+/// The audio kept from before the turn starts (750 ms), so its first sound
+/// isn't cut. Talking over Yap needs 300 ms at a higher bar, and a first word
+/// under Yap's voice often scores below it: at 300 ms a Yap Lab run lost it
+/// ("Put the action items first" heard as "The action items first", 28 Dec 2026).
+pub const PREROLL: usize = 25 * FRAME;
 /// Quiet frames before Smart Turn is first asked (300 ms: a breath mid-
 /// sentence is shorter, and each ask is 200 ms or more of CPU).
 pub const FIRST_ASK: u32 = 10;
