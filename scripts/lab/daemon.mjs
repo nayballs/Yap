@@ -22,6 +22,7 @@ import { captureElement, captureLivePage, capturePanel, captureThread, captureWi
 import { labBrowser, makeSheet } from './sheet.mjs';
 import { branchFrom, conversationOf, endOf, cardsOf, pendingOf, routineEnd, summarize, toolsOf, cut, planCommentsOf } from './turns.mjs';
 import { makeGitRepo, makeWorkspace, NAME as WORKSPACE_NAME } from './workspace.mjs';
+import { checkCall, joinVoice, parseSpoken, readCall, readWav, saidWords, spansOfSound, writeVoice } from './call.mjs';
 
 const LAB = path.resolve(process.argv[2] ?? '');
 const START = JSON.parse(fs.readFileSync(path.join(LAB, 'start.json'), 'utf8'));
@@ -1398,7 +1399,7 @@ async function state() {
     .evaluateAll((tabs) => tabs.map((t) => ({ key: t.dataset.key, title: (t.getAttribute('aria-label') || t.textContent || '').trim().replace(/\s+/g, ' '), selected: t.getAttribute('aria-selected') === 'true' })))
     .catch(() => []);
   return {
-    lab: { model: START.model, effort: START.effort ?? null, web: START.web, yapCode: START.yapCode, connectors: START.connectors, fake: !!START.fake, shots: START.shots !== false, theme: START.theme ?? 'both', size: START.size ?? '1280x860', dataDir: yap.dataDir, pid: yap.child.pid, upMs: Date.now() - control.startedAt, workspace },
+    lab: { model: START.model, effort: START.effort ?? null, engines: !!START.engines, web: START.web, yapCode: START.yapCode, connectors: START.connectors, fake: !!START.fake, shots: START.shots !== false, theme: START.theme ?? 'both', size: START.size ?? '1280x860', dataDir: yap.dataDir, pid: yap.child.pid, upMs: Date.now() - control.startedAt, workspace },
     turn: turn ? { n: turn.n, status: turn.status, conversation: turn.conversation, question: cut(turn.question, 120) } : null,
     conversations: Array.isArray(conversations) ? conversations : [],
     panelTabs,
@@ -1498,6 +1499,180 @@ function logs({ since, grep, tail }) {
   }
   if (tail !== undefined && since !== undefined) lines = lines.slice(-Number(tail));
   return { file: yap.logPath, next: all.length, lines: lines.map((l) => `${l.n}: ${cut(l.text, 1000)}`) };
+}
+
+// ---------------------------------------------------------------- calls (28 Dec 2026)
+
+const CALLS = path.join(LAB, 'calls');
+const VOICES = path.join(LAB, 'voices');
+let calls = 0;
+
+/**
+ * **Windows' own voice saying `words`** (System.Speech, straight to a 16 kHz mono WAV: never through the speakers),
+ * kept in the lab's `voices/` by its words, so a script's voice is the same every run. Its samples.
+ */
+function speech(words, { rate = 0 } = {}) {
+  if (process.platform !== 'win32') throw new Error("A call's voice is Windows' own text-to-speech: run the lab on Windows (or call play <file>)");
+  const file = path.join(VOICES, `${crypto.createHash('sha1').update(`${rate}|${words}`).digest('hex').slice(0, 16)}.wav`);
+  if (!fs.existsSync(file) || fs.statSync(file).size <= 44) {
+    fs.mkdirSync(VOICES, { recursive: true });
+    const script = [
+      "$ErrorActionPreference = 'Stop'",
+      'Add-Type -AssemblyName System.Speech',
+      '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+      '$fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)',
+      '$s.SetOutputToWaveFile($env:YAP_TTS_FILE, $fmt)',
+      '$s.Rate = [int]$env:YAP_TTS_RATE',
+      '$s.Speak($env:YAP_TTS_TEXT)',
+      '$s.Dispose()',
+    ].join('\n');
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, YAP_TTS_FILE: file, YAP_TTS_TEXT: words, YAP_TTS_RATE: String(rate) }, windowsHide: true });
+  }
+  return readWav(fs.readFileSync(file));
+}
+
+/** The page now, for a call's timeline: the live words, the box's phase, the chat on screen. */
+function callSample() {
+  return main().evaluate(() => {
+    const visible = (el) => !!el && el.getClientRects().length > 0;
+    const box = [...document.querySelectorAll('.composer')].find(visible) ?? null;
+    const hearing = box?.querySelector('[data-testid="call-hearing"]') ?? null;
+    const active = document.querySelector('.conv.active');
+    const col = document.querySelector('[data-testid="chat-column"]');
+    const words = hearing?.querySelector('span');
+    return {
+      hearing: hearing ? hearing.textContent : '',
+      phase: box?.dataset.callphase ?? null,
+      onCall: !!box && box.dataset.callphase !== undefined,
+      conv: active?.dataset.conv ? Number(active.dataset.conv) : null,
+      users: col ? col.querySelectorAll('.cbubble.user').length : 0,
+      shift: words?.style.transform || '',
+    };
+  });
+}
+
+/** A chat's messages since `from` (an index), or since `sinceMs` for a chat the call made meanwhile. */
+async function messagesSince(conv, from, sinceMs) {
+  if (conv == null) return [];
+  const c = await tryInvoke('chat_get', { id: conv }, null);
+  const all = c?.messages ?? [];
+  const ms = (ts) => (Number(ts) < 1e12 ? Number(ts) * 1000 : Number(ts));
+  return all.slice(from ?? 0).filter((m) => from != null || ms(m.ts) >= sinceMs - 1000);
+}
+
+/**
+ * **A voice played into the call, watched**: the page sampled every ~50 ms from the voice's start until the call
+ * has settled (the voice over, the box back to Listening with nothing over it for 2.5 s), then read with the record's
+ * call events, the messages the call put in the chat and the log's call lines (`readCall`), and checked
+ * (`checkCall`, `expect` over its defaults). The whole timeline in `calls/<n>.json`.
+ */
+async function watchCall(file, { speech: spans, said, speed = 1, expect = null, timeout = null, kind }) {
+  const n = ++calls;
+  readRecord();
+  const before = await invoke('call_state', {});
+  if (!before || before.phase === 'off') throw new Error('No call: call start first');
+  const conv0 = before.conversationId ?? null;
+  const from = conv0 != null ? ((await tryInvoke('chat_get', { id: conv0 }, null))?.messages ?? []).length : null;
+  const seq0 = lastSeq();
+  const log0 = logs({ tail: 0 }).next;
+  // What the voice says from here on (test mode's TTS keeps what it was given).
+  await tryInvoke('tts_e2e_spoken', { clear: true });
+  const played = await invoke('e2e_call_play', { path: file, speed });
+  const t0 = played.startedMs;
+  const voiceSecs = played.seconds / speed;
+  const deadline = Date.now() + (timeout ?? voiceSecs + 60) * 1000;
+  const samples = [];
+  let quietSince = null;
+  while (Date.now() < deadline) {
+    const at = Date.now();
+    const s = await callSample().catch(() => null);
+    if (s) samples.push({ t: (at - t0) / 1000, ...s });
+    const voiceOver = at - t0 > voiceSecs * 1000 && !(await tryInvoke('e2e_call_playing', {}, false));
+    const quiet = s && (s.phase === 'listening' || s.phase === null) && !s.hearing;
+    quietSince = quiet ? (quietSince ?? at) : null;
+    if (voiceOver && quietSince && at - quietSince >= 2500 && at - t0 > voiceSecs * 1000 + 3000) break;
+    await sleep(Math.max(0, 50 - (Date.now() - at)));
+  }
+  await tryInvoke('e2e_call_play_stop', {});
+  readRecord();
+  const t = (ts) => (ts - t0) / 1000;
+  const events = items.filter((it) => it.seq > seq0 && it.kind === 'event');
+  const partials = events.filter((e) => e.name === 'yap-call-partial').map((e) => ({ t: t(e.ts), text: String(e.payload?.text ?? '') }));
+  const phases = events.filter((e) => e.name === 'yap-call').map((e) => ({ t: t(e.ts), phase: e.payload?.phase ?? 'off', conversationId: e.payload?.conversationId ?? null }));
+  const voice = events.filter((e) => e.name === 'yap-call-said').map((e) => String(e.payload?.text ?? ''));
+  const after = await invoke('call_state', {});
+  const conv = after?.conversationId ?? conv0 ?? [...samples].reverse().find((s) => s.conv != null)?.conv ?? null;
+  const added = await messagesSince(conv, conv === conv0 ? from : null, t0);
+  const ms = (ts) => (Number(ts) < 1e12 ? Number(ts) * 1000 : Number(ts));
+  const sent = added.filter((m) => m.role === 'user').map((m) => ({ t: t(ms(m.ts)), text: m.text }));
+  const answers = added.filter((m) => m.role === 'assistant').map((m) => cut(m.text ?? '', 400));
+  const spoken = ((await tryInvoke('tts_e2e_spoken', {}, [])) ?? []).flatMap((x) => x.sentences ?? []);
+  const result = readCall({ samples, partials, phases, sent, speech: spans, said });
+  result.voice = [...voice, ...spoken.map(String)];
+  result.answers = answers;
+  const checks = checkCall(expect, result);
+  const log = logs({ since: log0, grep: 'Call( replay)?:' }).lines.slice(-60);
+  fs.mkdirSync(CALLS, { recursive: true });
+  const timeline = path.join(CALLS, `${String(n).padStart(3, '0')}.json`);
+  fs.writeFileSync(timeline, JSON.stringify({ n, kind, file, speech: spans, said, played, samples, partials, phases, sent, answers, voice: result.voice, log, result, checks }, null, 2));
+  const failed = checks.filter((c) => !c.pass);
+  return { call: n, kind, voiceFile: file, seconds: Math.round(played.seconds * 100) / 100, conversation: conv, ...result, checks, passed: failed.length === 0, failures: failed, log, timeline };
+}
+
+/**
+ * **`call start|say|play|end|state`** (28 Dec 2026): a Call in Chat driven with a voice instead of a mic. `start`
+ * opens the chat (`--chat new|same|<id>|code:<workspace>`) and presses its call button; `say "<words [1.2s] …>"`
+ * plays Windows' own voice saying them, with those pauses; `play <file>` a voice file of your own (a WAV, or a
+ * screen recording's sound: never kept by the lab, never in the repo). Each answers with its timeline read and
+ * checked (`expect`: JSON over the defaults, `call.mjs` CALL_DEFAULTS).
+ */
+async function callCmd(a) {
+  const [sub, ...words] = a._;
+  const expect = typeof a.expect === 'string' ? JSON.parse(a.expect) : (a.expect ?? null);
+  const opts = { speed: a.speed !== undefined ? Number(a.speed) : 1, timeout: a.timeout !== undefined ? Number(a.timeout) : null };
+  switch (sub) {
+    case 'start': {
+      const chat = a.chat ?? 'new';
+      await (chat === 'same' ? sameChat() : openChat(chat));
+      const button = main().getByTestId('call-start');
+      await button.first().click({ timeout: 10_000 });
+      await waitFor(async () => (await invoke('call_state', {}))?.phase !== 'off', 10_000, 'the call to start');
+      const ear = logs({ grep: 'Call: the ear', tail: 400 }).lines.slice(-1)[0] ?? null;
+      return { call: await invoke('call_state', {}), ear };
+    }
+    case 'say': {
+      const text = a.text ?? words.join(' ');
+      const parts = parseSpoken(text);
+      const rate = a.rate !== undefined ? Number(a.rate) : 0;
+      const voice = joinVoice(parts, (w) => speech(w, { rate }), { noise: a.noise !== undefined ? Number(a.noise) : 40 });
+      fs.mkdirSync(CALLS, { recursive: true });
+      const file = writeVoice(path.join(CALLS, `${String(calls + 1).padStart(3, '0')}-voice.wav`), voice.samples);
+      return watchCall(file, { ...opts, speech: voice.speech, said: saidWords(parts), expect, kind: 'say' });
+    }
+    case 'play': {
+      const file = path.resolve(String(a.file ?? words.join(' ')));
+      if (!fs.existsSync(file)) throw new Error(`No file ${file}`);
+      let spans = null;
+      try {
+        spans = spansOfSound(readWav(fs.readFileSync(file)));
+      } catch {
+        /* not a 16 kHz WAV (a recording's sound): where it speaks isn't known, so the whole of it */
+      }
+      // A recording: what was said isn't known, so its turns aren't either unless --turns says.
+      const want = { turns: a.turns !== undefined ? Number(a.turns) : null, recall: null, lastWordSent: false, cutOff: spans ? false : null, ...(expect ?? {}) };
+      const out = await watchCall(file, { ...opts, speech: spans ?? [], said: null, expect: want, kind: 'play' });
+      if (!spans) out.note = 'Not a 16 kHz mono WAV, so where it speaks is unknown: the stall and cut-off checks need a WAV (ffmpeg -i in.mp4 -ac 1 -ar 16000 out.wav)';
+      return out;
+    }
+    case 'end':
+      await tryInvoke('e2e_call_play_stop', {});
+      await invoke('call_end', {});
+      return { call: await invoke('call_state', {}) };
+    case 'state':
+      return { call: await invoke('call_state', {}), playing: await tryInvoke('e2e_call_playing', {}, false) };
+    default:
+      throw new Error('call start [--chat new|same|<id>|code:<workspace>] | call say "<words [1.2s] more words>" [--expect <json>] | call play <file> [--turns N] | call end | call state');
+  }
 }
 
 // ---------------------------------------------------------------- the lab's own turns (16 Nov 2026)
@@ -2112,6 +2287,7 @@ const COMMANDS = {
   archive: async (a) => archiveCmd(a),
   summary: async (a) => summaryCmd(a),
   kept: async (a) => keptCmd(a),
+  call: async (a) => callCmd(a),
   fake: async (a) => {
     if (!fakeLlm) throw new Error('Only with start --fake (and a model that isn’t the plan)');
     // (Placeholders — a ref on a live page, a point of a shot — filled in as each call is made: fake.mjs.)
@@ -2225,6 +2401,25 @@ async function start() {
     prepare = (dir) => installStandInModel(dir, model.model);
   }
   const config = labConfig({ model, effort: START.effort, web: START.web, yapCode: START.yapCode, connectors: START.connectors, key: process.env.YAP_LAB_ANTHROPIC_KEY ?? '', fakeBase });
+  // `--engines` (28 Dec 2026, `call`): the real speech engine on your installed Yap's Parakeet, and the call's two
+  // listening models (Silero VAD, Smart Turn), each copied READ-ONLY from %APPDATA%\yap\models into the lab's
+  // data folder (the robot tests' way: desktop/e2e-real/support/engines.js). Nothing else of %APPDATA%\yap is read.
+  let enginesNote = null;
+  if (START.engines) {
+    const engines = await import(pathToFileURL(path.join(APP, 'e2e-real', 'support', 'engines.js')).href);
+    if (!fs.existsSync(engines.MODEL_SRC)) throw new Error(`No Parakeet V3 model at ${engines.MODEL_SRC}: download it in Yap (Settings → Speech), or set YAP_REAL_MODEL_DIR`);
+    const callModels = path.join(process.env.APPDATA ?? '', 'yap', 'models', 'call');
+    const listening = ['silero_vad_v4.onnx', 'smart-turn-v3.2-cpu.onnx'].filter((f) => fs.existsSync(path.join(callModels, f)));
+    if (listening.length < 2) enginesNote = `The call's listening models aren't all in ${callModels} (start one call in Yap once to download them): the test call hears on loudness, with no Smart Turn`;
+    const before = prepare;
+    prepare = (dir) => {
+      before?.(dir);
+      engines.linkModel(dir);
+      fs.mkdirSync(path.join(dir, 'models', 'call'), { recursive: true });
+      for (const f of listening) fs.copyFileSync(path.join(callModels, f), path.join(dir, 'models', 'call', f));
+    };
+    Object.assign(config, { modelSize: engines.MODEL_ID, streamingPartials: false, callButton: true });
+  }
   fs.rmSync(RECORD, { force: true });
   const { launchYap } = await harness('yap.js');
   log('launching the test Yap', START.exe);
@@ -2245,7 +2440,7 @@ async function start() {
     const s = await size();
     return Math.abs(s.width - wantW) <= 1 && Math.abs(s.height - wantH) <= 1;
   }, 5_000, 'the main window’s size').catch(() => log('the main window isn’t at the size asked for'));
-  const out = { model, dataDir: yap.dataDir, windows: Object.keys(yap.pages), window: await size().catch(() => null), yapPid: yap.child.pid };
+  const out = { model, dataDir: yap.dataDir, windows: Object.keys(yap.pages), window: await size().catch(() => null), yapPid: yap.child.pid, ...(START.engines ? { engines: true, ...(enginesNote ? { enginesNote } : {}) } : {}) };
   // Claude Code, as Yap checks it (found, its version, signed in): never a sign-in.
   if (model.kind === 'plan' || START.yapCode) {
     const status = await invoke('claude_plan_status', { refresh: true });

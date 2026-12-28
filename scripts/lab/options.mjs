@@ -45,6 +45,19 @@ export function targetDir(env = process.env, exists = fs.existsSync, worktree = 
   return path.join(APP, 'src-tauri', 'target', 'lab');
 }
 
+/**
+ * Where `lab build --engines` puts the test Yap with the real speech engine (`engines`: whisper on Vulkan, ONNX on
+ * DirectML; needs the Vulkan SDK) and `start --engines` finds it (28 Dec 2026, `lab call`): `YAP_LAB_ENGINES_TARGET_DIR`,
+ * else a short folder at the checkout's drive's root (`E:\t-lab`: whisper.cpp's CMake build nests paths past Windows'
+ * MAX_PATH under a deep target dir, as `scripts/dev.bat`'s `<drive>:\t` and the robot's `t-real`), else
+ * desktop/src-tauri/target/lab-engines.
+ */
+export function enginesTargetDir(env = process.env, platform = process.platform) {
+  if (env.YAP_LAB_ENGINES_TARGET_DIR) return path.resolve(env.YAP_LAB_ENGINES_TARGET_DIR);
+  if (platform === 'win32') return path.join(path.parse(REPO).root, 't-lab');
+  return path.join(APP, 'src-tauri', 'target', 'lab-engines');
+}
+
 export const exeIn = (target) => path.join(target, 'debug', process.platform === 'win32' ? 'yap.exe' : 'yap');
 export const stampIn = (target) => path.join(target, 'lab-build.json');
 
@@ -70,7 +83,7 @@ export function buildFresh(stamp, head) {
 // ---------------------------------------------------------------- arguments
 
 /** Flags that take no value. */
-const SWITCHES = new Set(['spoken', 'away', 'fake', 'live-web', 'stale-ok', 'no-wait', 'agents', 'keep-workspace', 'no-shots', 'while', 'edit', 'incognito', 'project-page', 'keep', 'close', 'after-meeting', 'with-note', 'outside', 'undo', 'research', 'right', 'hover', 'clear']);
+const SWITCHES = new Set(['engines', 'spoken', 'away', 'fake', 'live-web', 'stale-ok', 'no-wait', 'agents', 'keep-workspace', 'no-shots', 'while', 'edit', 'incognito', 'project-page', 'keep', 'close', 'after-meeting', 'with-note', 'outside', 'undo', 'research', 'right', 'hover', 'clear']);
 
 /**
  * `argv` (after the command) → `{ _: [positional…], flag: value }`.

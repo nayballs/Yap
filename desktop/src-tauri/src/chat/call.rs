@@ -38,6 +38,8 @@ pub mod ear;
 pub mod echo;
 pub mod mel;
 pub mod models;
+#[cfg(debug_assertions)]
+pub mod replay;
 pub mod turn;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -179,8 +181,14 @@ pub fn audio(samples: &[f32]) {
     if l.muted.load(Ordering::Relaxed) {
         return;
     }
+    // Yap Lab plays a voice into the call instead ([`replay`]): the made-up mic is left out.
+    #[cfg(debug_assertions)]
+    if replay::playing() {
+        return;
+    }
     // A test run's made-up mic is a steady tone, never speech: the call
-    // hears silence there (turns are staged with `e2e_call_said`), or the
+    // hears silence there (turns are staged with `e2e_call_said`, or a voice
+    // played in with `replay`), or the
     // tone would start a turn and talk over every answer.
     let heard = if crate::shell::e2e::active() { vec![0.0; samples.len()] } else { samples.to_vec() };
     if let Err(TrySendError::Full(_)) = l.tx.try_send(heard) {
